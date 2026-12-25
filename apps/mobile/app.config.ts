@@ -11,7 +11,7 @@ const config: ExpoConfig = {
   splash: {
     image: './assets/kip/splash.png',
     resizeMode: 'contain',
-    backgroundColor: '#101B20',
+    backgroundColor: '#0D1311',
   },
   ios: {
     supportsTablet: true,
@@ -28,7 +28,7 @@ const config: ExpoConfig = {
     package: 'app.kip.pathfinder',
     adaptiveIcon: {
       foregroundImage: './assets/kip/icon.png',
-      backgroundColor: '#101B20',
+      backgroundColor: '#0B6E4F',
     },
     permissions: [
       'ACCESS_COARSE_LOCATION',
@@ -42,7 +42,6 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-sqlite',
-    'expo-secure-store',
     [
       'expo-location',
       {
