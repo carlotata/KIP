@@ -3,94 +3,145 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KIP — Knowledgeable Intelligent Pathfinder</title>
-  <meta name="description" content="Offline-first navigation, GPS activity tracking, and on-device AI for Android. Find your way. Keep your journey." />
+  <title>KIP — Offline-First Navigation, GPS Tracking &amp; On-Device AI</title>
+  <meta name="description" content="KIP (Knowledgeable Intelligent Pathfinder) — offline-first maps, A* routing, background GPS activity tracking, and private on-device GGUF AI for Android." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #101B20;
+      --bg: #0D161A;
+      --bg-deep: #101B20;
       --primary: #142B32;
-      --surface: #1A2A30;
-      --surface-elevated: #22363E;
-      --border: #2B424B;
+      --surface: #16252B;
+      --surface-elevated: #1E3139;
+      --border: #284049;
+      --border-subtle: rgba(166, 232, 207, 0.14);
       --secondary: #A6E8CF;
+      --secondary-dim: rgba(166, 232, 207, 0.12);
       --accent: #F0C987;
+      --accent-dim: rgba(240, 201, 135, 0.14);
       --text: #F3F7F5;
-      --muted: #9FB3B9;
+      --muted: #9BB0B7;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: var(--bg);
       color: var(--text);
-      line-height: 1.55;
+      line-height: 1.6;
       min-height: 100vh;
-      display: flex;
-      flex-direction: column;
+      overflow-x: hidden;
     }
-    .wrap {
+
+    /* Subtle topographic contour backdrop */
+    .topo-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.35;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
       width: 100%;
-      max-width: 860px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 40px 20px 64px;
-      flex: 1;
+      padding: 0 24px;
     }
-    header {
+
+    /* Navigation */
+    nav {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 48px;
+      padding: 24px 0;
     }
     .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-weight: 800;
-      font-size: 20px;
-      letter-spacing: 0.04em;
-    }
-    .pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text);
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 700;
+      font-size: 22px;
+      letter-spacing: -0.01em;
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .nav-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+    .nav-link:hover { color: var(--text); }
+    .version-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 13px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
-      background: rgba(166, 232, 207, 0.14);
       color: var(--secondary);
-      border: 1px solid rgba(166, 232, 207, 0.25);
+      background: var(--secondary-dim);
+      border: 1px solid var(--border-subtle);
+      font-variant-numeric: tabular-nums;
     }
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--secondary);
+    }
+
+    /* Asymmetric 2-Column Hero */
     .hero {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 36px 28px;
-      text-align: center;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 56px;
+      align-items: center;
+      padding: 36px 0 72px;
     }
-    .mascot {
-      width: 112px;
-      height: 112px;
-      margin: 0 auto 18px;
-      display: block;
-    }
+
     h1 {
-      font-size: clamp(36px, 6vw, 52px);
-      font-weight: 800;
-      letter-spacing: -0.025em;
-      line-height: 1.1;
-      margin-bottom: 14px;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(40px, 5.4vw, 64px);
+      font-weight: 700;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      margin-bottom: 20px;
+      color: var(--text);
     }
-    .lead {
+    h1 .mint { color: var(--secondary); }
+
+    .hero-copy {
+      font-size: 17px;
       color: var(--muted);
-      max-width: 560px;
-      margin: 0 auto 28px;
-      font-size: 16px;
+      max-width: 520px;
+      margin-bottom: 32px;
     }
-    .cta-row {
+
+    .cta-group {
       display: flex;
       flex-wrap: wrap;
-      justify-content: center;
-      gap: 12px;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
     }
     .btn-primary {
       display: inline-flex;
@@ -98,172 +149,492 @@
       justify-content: center;
       gap: 10px;
       background: var(--secondary);
-      color: #101B20;
-      font-weight: 800;
+      color: #0D161A;
+      font-weight: 700;
       font-size: 16px;
-      padding: 15px 28px;
+      padding: 16px 28px;
       border-radius: 14px;
       text-decoration: none;
-      transition: transform 0.12s ease, opacity 0.12s ease;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-    .btn-primary:hover { opacity: 0.92; transform: translateY(-1px); }
-    .btn-secondary {
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 32px rgba(166, 232, 207, 0.22);
+    }
+    .btn-ghost {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      background: var(--surface-elevated);
+      background: var(--surface);
       color: var(--text);
       font-weight: 600;
       font-size: 15px;
-      padding: 15px 22px;
+      padding: 16px 22px;
       border-radius: 14px;
       border: 1px solid var(--border);
       text-decoration: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .meta {
-      margin-top: 14px;
+    .btn-ghost:hover {
+      border-color: var(--secondary);
+      background: var(--surface-elevated);
+    }
+
+    .release-meta {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .release-meta strong { color: var(--text); font-weight: 600; }
+
+    /* Live Interactive Phone Preview */
+    .phone-stage {
+      display: flex;
+      justify-content: center;
+    }
+    .phone-frame {
+      width: 310px;
+      background: var(--bg-deep);
+      border: 2px solid var(--border);
+      border-radius: 38px;
+      padding: 14px;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(166, 232, 207, 0.08);
+    }
+    .phone-screen {
+      background: var(--bg-deep);
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .phone-map {
+      position: relative;
+      height: 250px;
+      background: var(--primary);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .phone-search {
+      background: rgba(16, 27, 32, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 9px 13px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .phone-badges {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .mini-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+    .mini-badge.offline { background: var(--accent-dim); color: var(--accent); }
+    .mini-badge.gps { background: var(--secondary-dim); color: var(--secondary); }
+    .phone-body {
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+    .phone-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .phone-card-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .phone-metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .metric-val {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--secondary);
+    }
+    .metric-lbl {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+    .phone-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 10px 8px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .phone-tabs .active { color: var(--secondary); }
+
+    /* Pillars Band */
+    .section {
+      padding: 56px 0;
+      border-top: 1px solid rgba(40, 64, 73, 0.55);
+    }
+    h2 {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(26px, 3.2vw, 36px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 12px;
+    }
+    .section-lead {
+      color: var(--muted);
+      max-width: 580px;
+      font-size: 16px;
+      margin-bottom: 36px;
+    }
+
+    .pillars {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .pillar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pillar-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--secondary-dim);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--secondary);
+    }
+    .pillar-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .pillar p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* Proof Strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      margin-top: 28px;
+    }
+    .stat-num {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-desc {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Install Steps */
+    .install-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 14px;
+    }
+    .step-card p {
+      font-size: 14px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      background: var(--bg-deep);
+      color: var(--secondary);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      margin-top: 40px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
       font-size: 13px;
       color: var(--muted);
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 16px;
-      margin-top: 28px;
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px;
-    }
-    .card h2 {
-      font-size: 18px;
-      color: var(--text);
-      margin-bottom: 6px;
-    }
-    .card p {
-      font-size: 14px;
-      color: var(--muted);
-    }
-    .steps {
-      margin-top: 28px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 22px 24px;
-    }
-    .steps h2 {
-      font-size: 20px;
-      margin-bottom: 12px;
-      color: var(--accent);
-    }
-    .steps ol {
-      padding-left: 20px;
-      color: var(--muted);
-      font-size: 14px;
-      display: grid;
-      gap: 8px;
-    }
-    footer {
-      text-align: center;
-      padding: 20px;
-      color: var(--muted);
-      font-size: 12px;
-      border-top: 1px solid var(--border);
-    }
     footer a { color: var(--secondary); text-decoration: none; }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; gap: 40px; padding: 20px 0 48px; }
+      .pillars, .install-grid { grid-template-columns: 1fr; }
+      .stats-strip { grid-template-columns: repeat(2, 1fr); }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="brand">
-        <svg width="28" height="28" viewBox="0 0 128 128" aria-hidden="true">
-          <circle cx="64" cy="64" r="56" fill="#142B32" />
+  <svg class="topo-bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path d="M-80 620 Q 280 420, 620 520 T 1520 340" fill="none" stroke="#A6E8CF" stroke-width="1.2" opacity="0.22"/>
+    <path d="M-80 690 Q 320 500, 690 590 T 1520 430" fill="none" stroke="#A6E8CF" stroke-width="1" opacity="0.14"/>
+    <path d="M-80 260 Q 420 120, 820 220 T 1520 100" fill="none" stroke="#F0C987" stroke-width="1" opacity="0.12"/>
+  </svg>
+
+  <div class="container">
+    <nav>
+      <a class="brand" href="#">
+        <svg width="32" height="32" viewBox="0 0 128 128" aria-hidden="true">
+          <circle cx="64" cy="64" r="58" fill="#142B32" stroke="#284049" stroke-width="4" />
           <circle cx="64" cy="66" r="34" fill="#A6E8CF" />
           <polygon points="64,36 69,46 64,56 59,46" fill="#F0C987" />
           <circle cx="53" cy="64" r="4.5" fill="#142B32" />
           <circle cx="75" cy="64" r="4.5" fill="#142B32" />
         </svg>
         <span>KIP</span>
+      </a>
+      <div class="nav-actions">
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#install">Install</a>
+        <a class="nav-link" href="https://github.com/carlotata/KIP">GitHub</a>
+        <span class="version-chip" id="version-pill">
+          <span class="dot-live"></span>
+          Android arm64
+        </span>
       </div>
-      <span class="pill" id="version-pill">Android arm64-v8a</span>
-    </header>
+    </nav>
 
-    <section class="hero">
-      <svg class="mascot" viewBox="0 0 128 128" role="img" aria-label="KIP Mascot">
-        <path d="M92 78 C108 78, 112 62, 104 52" fill="none" stroke="#7ECEB2" stroke-width="10" stroke-linecap="round"/>
-        <circle cx="104" cy="52" r="4" fill="#F0C987"/>
-        <ellipse cx="50" cy="98" rx="9" ry="10" fill="#7ECEB2"/>
-        <ellipse cx="78" cy="98" rx="9" ry="10" fill="#7ECEB2"/>
-        <circle cx="64" cy="64" r="34" fill="#A6E8CF"/>
-        <polygon points="64,34 69,44 64,54 59,44" fill="#F0C987"/>
-        <polygon points="54,44 64,40 74,44 64,48" fill="#F0C987"/>
-        <circle cx="64" cy="44" r="2.5" fill="#142B32"/>
-        <circle cx="53" cy="62" r="4.5" fill="#142B32"/>
-        <circle cx="75" cy="62" r="4.5" fill="#142B32"/>
-        <circle cx="51.5" cy="60.5" r="1.5" fill="#F3F7F5"/>
-        <circle cx="73.5" cy="60.5" r="1.5" fill="#F3F7F5"/>
-        <path d="M58 72 Q64 77 70 72" fill="none" stroke="#142B32" stroke-width="3" stroke-linecap="round"/>
-      </svg>
+    <main>
+      <section class="hero">
+        <div>
+          <h1>Navigate anywhere.<br /><span class="mint">Zero signal required.</span></h1>
+          <p class="hero-copy">
+            <strong>KIP (Knowledgeable Intelligent Pathfinder)</strong> combines offline maps, on-device A* routing, background GPS activity tracking, and private local AI — built to keep your journey even in Airplane Mode.
+          </p>
+          <div class="cta-group">
+            <a
+              id="download-btn"
+              class="btn-primary"
+              href="https://github.com/carlotata/KIP/releases/latest/download/KIP-android-arm64.apk"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0D161A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Download KIP for Android
+            </a>
+            <a class="btn-ghost" href="https://github.com/carlotata/KIP/releases">
+              Release Notes
+            </a>
+          </div>
+          <div class="release-meta" id="release-meta">
+            <span><strong>Direct .apk</strong> · No login required · Android 7.0+ (arm64-v8a)</span>
+          </div>
+        </div>
 
-      <h1>KIP — Find Your Way.</h1>
-      <p class="lead">
-        Knowledgeable Intelligent Pathfinder. True offline-first navigation, background GPS activity tracking, and private on-device AI — built to keep your journey even in Airplane Mode.
-      </p>
+        <div class="phone-stage">
+          <div class="phone-frame" aria-label="KIP Android App Preview">
+            <div class="phone-screen">
+              <div class="phone-map">
+                <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 300 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <path d="M-10 190 Q 80 120, 150 150 T 310 90" fill="none" stroke="rgba(166,232,207,0.22)" stroke-width="2.5"/>
+                  <path d="M40 220 L 145 148 L 220 115" fill="none" stroke="#A6E8CF" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 5"/>
+                  <circle cx="145" cy="148" r="18" fill="rgba(166,232,207,0.18)"/>
+                  <circle cx="145" cy="148" r="6" fill="#A6E8CF" stroke="#101B20" stroke-width="2.5"/>
+                  <circle cx="220" cy="115" r="5" fill="#F0C987"/>
+                </svg>
+                <div style="position:relative;z-index:1">
+                  <div class="phone-search">Search offline places...</div>
+                  <div class="phone-badges">
+                    <span class="mini-badge offline">Offline Mode</span>
+                    <span class="mini-badge gps">GPS ±6m</span>
+                  </div>
+                </div>
+                <div style="position:relative;z-index:1;font-size:10px;color:rgba(243,247,245,0.65)">
+                  © OpenStreetMap contributors
+                </div>
+              </div>
+              <div class="phone-body">
+                <div class="phone-card">
+                  <div class="phone-card-row">
+                    <svg width="36" height="36" viewBox="0 0 128 128" aria-hidden="true">
+                      <circle cx="64" cy="64" r="34" fill="#A6E8CF"/>
+                      <polygon points="64,34 69,44 64,54 59,44" fill="#F0C987"/>
+                      <circle cx="53" cy="62" r="4.5" fill="#142B32"/>
+                      <circle cx="75" cy="62" r="4.5" fill="#142B32"/>
+                    </svg>
+                    <div>
+                      <div style="font-size:13px;font-weight:700">Recording Journey</div>
+                      <div style="font-size:11px;color:var(--muted)">Saved locally in SQLite</div>
+                    </div>
+                  </div>
+                  <div class="phone-metric-grid">
+                    <div>
+                      <div class="metric-lbl">DISTANCE</div>
+                      <div class="metric-val">4.82 km</div>
+                    </div>
+                    <div>
+                      <div class="metric-lbl">DURATION</div>
+                      <div class="metric-val" style="color:var(--text)">42:15</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="phone-tabs">
+                <span class="active">Map</span>
+                <span>Record</span>
+                <span>History</span>
+                <span>KIP AI</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <div class="cta-row">
-        <a
-          id="download-btn"
-          class="btn-primary"
-          href="https://github.com/carlotata/KIP/releases/latest/download/KIP-android-arm64.apk"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#101B20" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          Download KIP for Android (.apk)
-        </a>
-        <a class="btn-secondary" href="https://github.com/carlotata/KIP/releases">
-          All Releases
-        </a>
-      </div>
-      <div class="meta" id="release-meta">
-        Direct APK download · No GitHub login required · Android 7.0+ (arm64-v8a)
-      </div>
-    </section>
+      <section class="section" id="features">
+        <h2>Engineered for the real world</h2>
+        <p class="section-lead">
+          No fake mock routes, no silent cloud AI fallbacks, and no lost GPS tracks when your signal disappears.
+        </p>
 
-    <section class="grid">
-      <div class="card">
-        <h2>True Offline Navigation</h2>
-        <p>Map tiles and routing graphs are managed and SHA-256 verified independently — never faking offline routes.</p>
-      </div>
-      <div class="card">
-        <h2>Reliable GPS Tracking</h2>
-        <p>Background GPS with jump/jitter filtering, crash-recovery snapshots, privacy zones, and dwell-time arrival detection.</p>
-      </div>
-      <div class="card">
-        <h2>Private On-Device AI</h2>
-        <p>Runs quantized GGUF models locally via llama.cpp with strict tool sandboxing and zero cloud fallback.</p>
-      </div>
-    </section>
+        <div class="pillars">
+          <div class="pillar">
+            <div class="pillar-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+                <line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/>
+              </svg>
+            </div>
+            <div class="pillar-title">Independent Offline Regions</div>
+            <p>Map tiles and routing graphs are tracked and SHA-256 verified independently. KIP never claims a region is navigation-ready until its routing graph is verified.</p>
+          </div>
 
-    <section class="steps">
-      <h2>How to Install on Android</h2>
-      <ol>
-        <li>Tap <strong>Download KIP for Android (.apk)</strong> above on your phone.</li>
-        <li>Open the downloaded <code>KIP-android-arm64.apk</code> file from your Downloads notification.</li>
-        <li>If prompted, allow <strong>Install unknown apps</strong> for your browser, then tap <strong>Install</strong>.</li>
-      </ol>
-    </section>
+          <div class="pillar">
+            <div class="pillar-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/>
+              </svg>
+            </div>
+            <div class="pillar-title">Crash-Proof GPS &amp; Arrival</div>
+            <p>Filters implausible GPS jumps and stationary jitter, persists points incrementally to SQLite, and confirms arrival with multi-fix dwell-time and hysteresis.</p>
+          </div>
+
+          <div class="pillar">
+            <div class="pillar-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M12 2.5L14.4 9.6L21.5 12L14.4 14.4L12 21.5L9.6 14.4L2.5 12L9.6 9.6L12 2.5Z"/>
+              </svg>
+            </div>
+            <div class="pillar-title">Private On-Device AI</div>
+            <p>Powered by llama.cpp with hardware RAM gating, strict 8-tool sandboxing, and zero cloud fallback. Your journeys and prompts stay on your device.</p>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div>
+            <div class="stat-num">100%</div>
+            <div class="stat-desc">Guest Mode offline-capable</div>
+          </div>
+          <div>
+            <div class="stat-num">SHA-256</div>
+            <div class="stat-desc">Verified maps &amp; GGUF models</div>
+          </div>
+          <div>
+            <div class="stat-num">18</div>
+            <div class="stat-desc">Local-first SQLite tables</div>
+          </div>
+          <div>
+            <div class="stat-num">0</div>
+            <div class="stat-desc">Hidden trackers or cloud AI leaks</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <h2>Install on Android in 30 seconds</h2>
+        <p class="section-lead">
+          Sideload directly from GitHub Releases — and use Profile → Check Updates inside KIP for future versions.
+        </p>
+        <div class="install-grid">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="pillar-title" style="font-size:17px">Download the APK</div>
+            <p>Tap <strong>Download KIP for Android</strong> above on your phone to save <code>KIP-android-arm64.apk</code> directly.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="pillar-title" style="font-size:17px">Open &amp; Allow</div>
+            <p>Tap the downloaded file in your notifications. If Android asks, enable <strong>Install unknown apps</strong> for your browser.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="pillar-title" style="font-size:17px">Start in Guest Mode</div>
+            <p>Launch KIP with no account required. Record journeys offline or sync later to your optional Neon cloud account.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>KIP — Knowledgeable Intelligent Pathfinder · Find Your Way. Keep Your Journey.</span>
+      <a href="https://github.com/carlotata/KIP">github.com/carlotata/KIP</a>
+    </footer>
   </div>
-
-  <footer>
-    KIP — Knowledgeable Intelligent Pathfinder · <a href="https://github.com/carlotata/KIP">Source on GitHub</a>
-  </footer>
 
   <script>
     fetch('https://api.github.com/repos/carlotata/KIP/releases/latest')
@@ -273,12 +644,12 @@
         const pill = document.getElementById('version-pill');
         const meta = document.getElementById('release-meta');
         const btn = document.getElementById('download-btn');
-        pill.textContent = 'Latest: ' + rel.tag_name;
+        pill.innerHTML = '<span class="dot-live"></span>' + rel.tag_name;
         const apk = (rel.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
         if (apk) {
           btn.href = apk.browser_download_url;
           const mb = (apk.size / (1024 * 1024)).toFixed(1);
-          meta.textContent = `${rel.tag_name} · ${mb} MB · Android arm64-v8a · Direct APK`;
+          meta.innerHTML = '<span><strong>' + rel.tag_name + '</strong> · ' + mb + ' MB · Direct .apk · Android arm64-v8a</span>';
         }
       })
       .catch(() => {});
