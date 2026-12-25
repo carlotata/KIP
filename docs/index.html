@@ -7,7 +7,7 @@
   <meta name="description" content="KIP (Knowledgeable Intelligent Pathfinder) — offline-first maps, A* routing, background GPS activity tracking, and private on-device GGUF AI for Android." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #0D161A;
@@ -32,7 +32,7 @@
     html { scroll-behavior: smooth; }
 
     body {
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.6;
@@ -71,7 +71,7 @@
       gap: 12px;
       text-decoration: none;
       color: var(--text);
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
       font-weight: 700;
       font-size: 22px;
       letter-spacing: -0.01em;
@@ -119,7 +119,7 @@
     }
 
     h1 {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
       font-size: clamp(40px, 5.4vw, 64px);
       font-weight: 700;
       line-height: 1.04;
@@ -159,7 +159,7 @@
     }
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 12px 32px rgba(166, 232, 207, 0.22);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
     }
     .btn-ghost {
       display: inline-flex;
@@ -191,44 +191,64 @@
     }
     .release-meta strong { color: var(--text); font-weight: 600; }
 
-    /* Live Interactive Phone Preview */
+    /* Live Interactive Phone Preview (iOS-Native Craft) */
     .phone-stage {
       display: flex;
       justify-content: center;
     }
     .phone-frame {
-      width: 310px;
-      background: var(--bg-deep);
-      border: 2px solid var(--border);
-      border-radius: 38px;
-      padding: 14px;
-      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(166, 232, 207, 0.08);
+      width: 316px;
+      background: #0B1418;
+      border: 1.5px solid rgba(243, 247, 245, 0.14);
+      border-radius: 44px;
+      padding: 12px;
+      box-shadow: 0 32px 72px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(166, 232, 207, 0.08);
     }
     .phone-screen {
-      background: var(--bg-deep);
-      border-radius: 26px;
+      background: #0B1418;
+      border-radius: 34px;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(243, 247, 245, 0.07);
     }
     .phone-map {
       position: relative;
-      height: 250px;
-      background: var(--primary);
-      padding: 16px;
+      height: 276px;
+      background: #0F2128;
+      padding: 12px 14px 14px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
     }
-    .phone-search {
-      background: rgba(16, 27, 32, 0.88);
-      border: 1px solid var(--border);
+    .phone-island {
+      width: 76px;
+      height: 20px;
       border-radius: 999px;
-      padding: 9px 13px;
+      background: #070E11;
+      margin: 0 auto 10px;
+    }
+    .phone-search {
+      background: rgba(19, 32, 38, 0.88);
+      border: 1px solid rgba(243, 247, 245, 0.12);
+      border-radius: 999px;
+      padding: 10px 14px;
       font-size: 12px;
-      color: var(--muted);
+      color: #8FA6AD;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 8px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+    }
+    .phone-search-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .phone-search-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #5CD6A4;
     }
     .phone-badges {
       display: flex;
@@ -237,21 +257,54 @@
     }
     .mini-badge {
       font-size: 11px;
-      font-weight: 700;
-      padding: 4px 9px;
+      font-weight: 600;
+      padding: 4px 10px;
       border-radius: 999px;
+      font-variant-numeric: tabular-nums;
     }
-    .mini-badge.offline { background: var(--accent-dim); color: var(--accent); }
-    .mini-badge.gps { background: var(--secondary-dim); color: var(--secondary); }
-    .phone-body {
-      padding: 14px;
-      display: grid;
-      gap: 10px;
+    .mini-badge.offline { background: rgba(240, 201, 135, 0.16); color: #F0C987; }
+    .mini-badge.gps { background: rgba(166, 232, 207, 0.14); color: #A6E8CF; }
+    .phone-capsule {
+      position: absolute;
+      right: 12px;
+      bottom: 24px;
+      z-index: 2;
+      width: 34px;
+      border-radius: 999px;
+      background: rgba(19, 32, 38, 0.90);
+      border: 1px solid rgba(243, 247, 245, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 7px 0;
+      gap: 9px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34);
+    }
+    .phone-capsule-div {
+      width: 18px;
+      height: 1px;
+      background: rgba(243, 247, 245, 0.09);
+    }
+    .phone-sheet {
+      margin-top: -16px;
+      position: relative;
+      z-index: 3;
+      background: #0B1418;
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      border-top: 1px solid rgba(243, 247, 245, 0.09);
+      padding: 8px 14px 12px;
+    }
+    .phone-grabber {
+      width: 34px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(243, 247, 245, 0.28);
+      margin: 0 auto 10px;
     }
     .phone-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+      background: #132026;
+      border-radius: 16px;
       padding: 12px;
     }
     .phone-card-row {
@@ -263,32 +316,34 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      margin-top: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(243, 247, 245, 0.09);
     }
     .metric-val {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
       font-size: 18px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
-      color: var(--secondary);
+      color: #A6E8CF;
     }
     .metric-lbl {
       font-size: 11px;
-      color: var(--muted);
-      letter-spacing: 0.06em;
+      color: #8FA6AD;
+      letter-spacing: 0.04em;
     }
     .phone-tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      padding: 10px 8px;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
+      grid-template-columns: repeat(5, 1fr);
+      padding: 10px 6px 12px;
+      background: rgba(19, 32, 38, 0.94);
+      border-top: 1px solid rgba(243, 247, 245, 0.09);
       text-align: center;
       font-size: 11px;
       font-weight: 600;
-      color: var(--muted);
+      color: #8FA6AD;
     }
-    .phone-tabs .active { color: var(--secondary); }
+    .phone-tabs .active { color: #A6E8CF; }
 
     /* Pillars Band */
     .section {
@@ -296,7 +351,7 @@
       border-top: 1px solid rgba(40, 64, 73, 0.55);
     }
     h2 {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
       font-size: clamp(26px, 3.2vw, 36px);
       font-weight: 700;
       letter-spacing: -0.02em;
@@ -334,7 +389,7 @@
       color: var(--secondary);
     }
     .pillar-title {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
       font-size: 19px;
       font-weight: 700;
       color: var(--text);
@@ -356,7 +411,7 @@
       margin-top: 28px;
     }
     .stat-num {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
       font-size: 28px;
       font-weight: 700;
       color: var(--secondary);
@@ -488,39 +543,67 @@
         </div>
 
         <div class="phone-stage">
-          <div class="phone-frame" aria-label="KIP Android App Preview">
+          <div class="phone-frame" aria-label="KIP App Preview">
             <div class="phone-screen">
               <div class="phone-map">
-                <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 300 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                  <path d="M-10 190 Q 80 120, 150 150 T 310 90" fill="none" stroke="rgba(166,232,207,0.22)" stroke-width="2.5"/>
-                  <path d="M40 220 L 145 148 L 220 115" fill="none" stroke="#A6E8CF" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 5"/>
-                  <circle cx="145" cy="148" r="18" fill="rgba(166,232,207,0.18)"/>
-                  <circle cx="145" cy="148" r="6" fill="#A6E8CF" stroke="#101B20" stroke-width="2.5"/>
-                  <circle cx="220" cy="115" r="5" fill="#F0C987"/>
+                <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 300 276" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <path d="M-10 215 Q 75 145, 150 175 T 310 115" fill="none" stroke="rgba(166,232,207,0.18)" stroke-width="2"/>
+                  <path d="M-10 170 Q 90 110, 170 135 T 310 80" fill="none" stroke="rgba(166,232,207,0.11)" stroke-width="1.5"/>
+                  <path d="M36 242 L 138 164 L 214 128" fill="none" stroke="#A6E8CF" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 5"/>
+                  <circle cx="138" cy="164" r="19" fill="rgba(166,232,207,0.18)"/>
+                  <circle cx="138" cy="164" r="6" fill="#A6E8CF" stroke="#0B1418" stroke-width="2.5"/>
+                  <circle cx="214" cy="128" r="5" fill="#F0C987"/>
                 </svg>
                 <div style="position:relative;z-index:1">
-                  <div class="phone-search">Search offline places...</div>
+                  <div class="phone-island" aria-hidden="true"></div>
+                  <div class="phone-search">
+                    <span class="phone-search-left">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8FA6AD" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"/>
+                        <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+                      </svg>
+                      Search places or trailheads
+                    </span>
+                    <span class="phone-search-dot" aria-hidden="true"></span>
+                  </div>
                   <div class="phone-badges">
-                    <span class="mini-badge offline">Offline Mode</span>
+                    <span class="mini-badge offline">Offline Ready</span>
                     <span class="mini-badge gps">GPS ±6m</span>
                   </div>
                 </div>
-                <div style="position:relative;z-index:1;font-size:11px;color:rgba(243,247,245,0.65)">
-                  © OpenStreetMap contributors
+                <div class="phone-capsule" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A6E8CF" stroke-width="2" stroke-linecap="round">
+                    <circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="#A6E8CF"/>
+                    <line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/>
+                    <line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/>
+                  </svg>
+                  <div class="phone-capsule-div"></div>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F3F7F5" stroke-width="2" stroke-linecap="round">
+                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                  <div class="phone-capsule-div"></div>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F3F7F5" stroke-width="2" stroke-linejoin="round">
+                    <polygon points="12 3 21 7.8 12 12.6 3 7.8 12 3"/>
+                    <polyline points="3 12.6 12 17.4 21 12.6"/>
+                  </svg>
+                </div>
+                <div style="position:relative;z-index:1;font-size:11px;color:rgba(243,247,245,0.68);margin-bottom:10px">
+                  © OpenStreetMap
                 </div>
               </div>
-              <div class="phone-body">
+              <div class="phone-sheet">
+                <div class="phone-grabber" aria-hidden="true"></div>
                 <div class="phone-card">
                   <div class="phone-card-row">
-                    <svg width="36" height="36" viewBox="0 0 128 128" aria-hidden="true">
+                    <svg width="34" height="34" viewBox="0 0 128 128" aria-hidden="true">
                       <circle cx="64" cy="64" r="34" fill="#A6E8CF"/>
                       <polygon points="64,34 69,44 64,54 59,44" fill="#F0C987"/>
-                      <circle cx="53" cy="62" r="4.5" fill="#142B32"/>
-                      <circle cx="75" cy="62" r="4.5" fill="#142B32"/>
+                      <circle cx="53" cy="62" r="4.5" fill="#0F2128"/>
+                      <circle cx="75" cy="62" r="4.5" fill="#0F2128"/>
                     </svg>
                     <div>
-                      <div style="font-size:13px;font-weight:700">Recording Journey</div>
-                      <div style="font-size:11px;color:var(--muted)">Saved locally in SQLite</div>
+                      <div style="font-size:13px;font-weight:700">Active Journey</div>
+                      <div style="font-size:11px;color:#8FA6AD">Private SQLite · On Device</div>
                     </div>
                   </div>
                   <div class="phone-metric-grid">
@@ -539,7 +622,8 @@
                 <span class="active">Map</span>
                 <span>Record</span>
                 <span>History</span>
-                <span>KIP AI</span>
+                <span>KIP</span>
+                <span>Profile</span>
               </div>
             </div>
           </div>
