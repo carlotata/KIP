@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -983,6 +983,85 @@ export function SectionHeader({
 }
 
 /* -------------------------------------------------------------------------- */
+/*  KipSkeleton (Material 3 Expressive Tonal Pulse Skeleton Loader)           */
+/* -------------------------------------------------------------------------- */
+
+export interface KipSkeletonProps {
+  width?: number | `${number}%`;
+  height?: number;
+  borderRadius?: number;
+  style?: StyleProp<ViewStyle>;
+}
+
+export function KipSkeleton({
+  width = '100%',
+  height = 16,
+  borderRadius = KIP_RADII.sm,
+  style,
+}: KipSkeletonProps) {
+  const { colors, reduceMotion } = useKipTheme();
+  const pulse = useRef(new Animated.Value(0.45)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0.65);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 820,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0.45,
+          duration: 820,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reduceMotion]);
+
+  return (
+    <Animated.View
+      accessible={false}
+      style={[
+        {
+          width,
+          height,
+          borderRadius,
+          backgroundColor: colors.surfaceContainerHighest,
+          opacity: pulse,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+export function KipSkeletonRow({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { colors } = useKipTheme();
+  return (
+    <View
+      style={[
+        styles.skeletonRow,
+        { backgroundColor: colors.surfaceContainerLow },
+        style,
+      ]}
+    >
+      <KipSkeleton width={40} height={40} borderRadius={12} />
+      <View style={styles.skeletonTextCol}>
+        <KipSkeleton width="62%" height={15} borderRadius={8} />
+        <KipSkeleton width="42%" height={12} borderRadius={6} />
+      </View>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Styles                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -1159,5 +1238,17 @@ const styles = StyleSheet.create({
     minHeight: KIP_TOUCH_TARGET,
     justifyContent: 'center',
     paddingLeft: KIP_SPACING.sm,
+  },
+  skeletonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingVertical: 14,
+    borderRadius: KIP_RADII.lg,
+  },
+  skeletonTextCol: {
+    flex: 1,
+    gap: 8,
   },
 });

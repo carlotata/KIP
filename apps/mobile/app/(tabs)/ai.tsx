@@ -36,6 +36,7 @@ import {
 import {
   InsetGroupedSection,
   InsetRow,
+  KipSkeleton,
   TactilePressable,
 } from '../../src/components/KipUI';
 
@@ -384,48 +385,61 @@ export default function KipAiScreen() {
           }
         />
 
-        {/* Thinking Bar */}
+        {/* Thinking Skeleton Bubble + Stop Bar */}
         {thinking ? (
-          <View
-            style={[
-              styles.thinkingBar,
-              {
-                backgroundColor: colors.surfaceContainerLow,
-              },
-            ]}
-          >
-            <View style={styles.thinkingLeft}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  { color: colors.textSecondary, fontWeight: '600' },
-                ]}
-              >
-                KIP is thinking locally...
-              </Text>
-            </View>
-            <TactilePressable
-              onPress={() => void engineRef.current.cancelGeneration()}
-              haptic="light"
-              scaleTo={0.95}
-              accessibilityRole="button"
-              accessibilityLabel="Stop generating response"
-              contentStyle={[
-                styles.stopBtn,
-                { backgroundColor: colors.dangerMuted },
+          <View style={styles.thinkingStack}>
+            <View
+              style={[
+                styles.bubble,
+                styles.bubbleAssistant,
+                styles.skeletonBubble,
+                { backgroundColor: colors.surfaceContainerLow },
               ]}
             >
-              <StopIcon size={12} color={colors.danger} />
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  { color: colors.danger, fontWeight: '700' },
+              <KipSkeleton width="78%" height={14} borderRadius={7} />
+              <KipSkeleton width="54%" height={14} borderRadius={7} />
+            </View>
+            <View
+              style={[
+                styles.thinkingBar,
+                {
+                  backgroundColor: colors.surfaceContainerLow,
+                },
+              ]}
+            >
+              <View style={styles.thinkingLeft}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.subhead,
+                    { color: colors.textSecondary, fontWeight: '600' },
+                  ]}
+                >
+                  KIP is thinking locally...
+                </Text>
+              </View>
+              <TactilePressable
+                onPress={() => void engineRef.current.cancelGeneration()}
+                haptic="light"
+                scaleTo={0.95}
+                accessibilityRole="button"
+                accessibilityLabel="Stop generating response"
+                contentStyle={[
+                  styles.stopBtn,
+                  { backgroundColor: colors.dangerMuted },
                 ]}
               >
-                Stop
-              </Text>
-            </TactilePressable>
+                <StopIcon size={12} color={colors.danger} />
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.subhead,
+                    { color: colors.danger, fontWeight: '700' },
+                  ]}
+                >
+                  Stop
+                </Text>
+              </TactilePressable>
+            </View>
           </View>
         ) : null}
 
@@ -571,6 +585,14 @@ const styles = StyleSheet.create({
   timestamp: {
     marginTop: 4,
     paddingHorizontal: 6,
+  },
+  thinkingStack: {
+    gap: KIP_SPACING.sm,
+  },
+  skeletonBubble: {
+    marginHorizontal: KIP_SPACING.lg,
+    width: '72%',
+    gap: 8,
   },
   thinkingBar: {
     marginHorizontal: KIP_SPACING.lg,
