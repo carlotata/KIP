@@ -108,6 +108,7 @@
               <span class="chip">Local SQLite</span>
               <span class="chip">llama.cpp GGUF AI</span>
               <span class="chip">Android arm64</span>
+              <span id="downloadCountChip" class="chip" hidden></span>
             </div>
           </div>
 
@@ -355,6 +356,29 @@
           });
         });
       });
+
+      // Live true APK download counter from GitHub Releases API (zero fake numbers)
+      (async () => {
+        try {
+          const res = await fetch('https://api.github.com/repos/carlotata/KIP/releases?per_page=100', {
+            headers: { Accept: 'application/vnd.github+json' },
+          });
+          if (!res.ok) return;
+          const releases = await res.json();
+          if (!Array.isArray(releases)) return;
+          const total = releases.reduce((sum, rel) => {
+            const assets = Array.isArray(rel.assets) ? rel.assets : [];
+            return sum + assets.reduce((aSum, a) => aSum + (Number(a.download_count) || 0), 0);
+          }, 0);
+          const chip = document.getElementById('downloadCountChip');
+          if (chip) {
+            chip.textContent = `${total.toLocaleString()} APK download${total === 1 ? '' : 's'}`;
+            chip.hidden = false;
+          }
+        } catch {
+          // Silently omit counter if GitHub API is unreachable or rate-limited
+        }
+      })();
     </script>
   </body>
 </html>
