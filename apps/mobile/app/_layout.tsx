@@ -1,0 +1,55 @@
+import React, { useEffect } from 'react';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import * as Network from 'expo-network';
+import { KipThemeProvider, useKipTheme } from '../src/theme/ThemeProvider';
+import { initializeKipDatabase } from '../src/database/client';
+import { useKipStore } from '../src/store/useKipStore';
+
+function RootNavigator() {
+  const { colors, isDark } = useKipTheme();
+  const setOfflineStatus = useKipStore((s) => s.setOfflineStatus);
+
+  useEffect(() => {
+    void initializeKipDatabase().catch(() => {
+      // Handled gracefully in UI; local store remains responsive
+    });
+
+    const syncNet = async () => {
+      try {
+        const state = await Network.getNetworkStateAsync();
+        setOfflineStatus(!(state.isConnected && state.isInternetReachable !== false));
+      } catch {
+        setOfflineStatus(true);
+      }
+    };
+    void syncNet();
+    const sub = Network.addNetworkStateListener((state) => {
+      setOfflineStatus(!(state.isConnected && state.isInternetReachable !== false));
+    });
+    return () => sub.remove();
+  }, [setOfflineStatus]);
+
+  return (
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <KipThemeProvider>
+      <RootNavigator />
+    </KipThemeProvider>
+  );
+}

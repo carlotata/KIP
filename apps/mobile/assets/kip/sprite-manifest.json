@@ -1,0 +1,45 @@
+{
+  "width": 1024,
+  "height": 640,
+  "columns": 8,
+  "rows": 5,
+  "frameSize": 128,
+  "totalFrames": 40,
+  "states": {
+    "idle": {
+      "startFrame": 0,
+      "frameCount": 6,
+      "fps": 8
+    },
+    "walking": {
+      "startFrame": 6,
+      "frameCount": 6,
+      "fps": 8
+    },
+    "journey": {
+      "startFrame": 12,
+      "frameCount": 6,
+      "fps": 8
+    },
+    "arrival": {
+      "startFrame": 18,
+      "frameCount": 6,
+      "fps": 8
+    },
+    "thinking": {
+      "startFrame": 24,
+      "frameCount": 6,
+      "fps": 8
+    },
+    "syncing": {
+      "startFrame": 30,
+      "frameCount": 6,
+      "fps": 8
+    },
+    "error": {
+      "startFrame": 36,
+      "frameCount": 4,
+      "fps": 8
+    }
+  }
+}

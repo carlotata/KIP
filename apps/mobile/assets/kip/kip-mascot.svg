@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="KIP Mascot">
+  <title>KIP — Knowledgeable Intelligent Pathfinder</title>
+  <!-- Curved trail-inspired tail -->
+  <path d="M92 78 C108 78, 112 62, 104 52" fill="none" stroke="#7ECEB2" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="104" cy="52" r="4" fill="#F0C987"/>
+  <!-- Short legs -->
+  <ellipse cx="50" cy="98" rx="9" ry="10" fill="#7ECEB2"/>
+  <ellipse cx="78" cy="98" rx="9" ry="10" fill="#7ECEB2"/>
+  <!-- Friendly rounded navigation creature body -->
+  <circle cx="64" cy="64" r="34" fill="#A6E8CF"/>
+  <!-- Compass-inspired forehead mark -->
+  <polygon points="64,34 69,44 64,54 59,44" fill="#F0C987"/>
+  <polygon points="54,44 64,40 74,44 64,48" fill="#F0C987"/>
+  <circle cx="64" cy="44" r="2.5" fill="#142B32"/>
+  <!-- Calm, adventurous expression -->
+  <circle cx="53" cy="62" r="4.5" fill="#142B32"/>
+  <circle cx="75" cy="62" r="4.5" fill="#142B32"/>
+  <circle cx="51.5" cy="60.5" r="1.5" fill="#F3F7F5"/>
+  <circle cx="73.5" cy="60.5" r="1.5" fill="#F3F7F5"/>
+  <path d="M58 72 Q64 77 70 72" fill="none" stroke="#142B32" stroke-width="3" stroke-linecap="round"/>
+</svg>

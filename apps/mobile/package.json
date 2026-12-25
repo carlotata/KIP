@@ -1,0 +1,49 @@
+{
+  "name": "@kip/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@kip/activity-core": "workspace:*",
+    "@kip/routing-core": "workspace:*",
+    "@kip/shared-types": "workspace:*",
+    "@kip/validation": "workspace:*",
+    "@maplibre/maplibre-react-native": "^10.1.2",
+    "drizzle-orm": "^0.41.0",
+    "expo": "~52.0.46",
+    "expo-crypto": "~14.0.2",
+    "expo-device": "~7.0.3",
+    "expo-file-system": "~18.0.12",
+    "expo-haptics": "~14.0.1",
+    "expo-location": "~18.0.10",
+    "expo-network": "~7.0.5",
+    "expo-notifications": "~0.29.14",
+    "expo-router": "~4.0.20",
+    "expo-secure-store": "~14.0.1",
+    "expo-sqlite": "~15.1.4",
+    "expo-status-bar": "~2.0.1",
+    "expo-task-manager": "~12.0.6",
+    "llama.rn": "^0.5.3",
+    "react": "18.3.1",
+    "react-native": "0.76.9",
+    "react-native-reanimated": "~3.16.1",
+    "react-native-safe-area-context": "4.12.0",
+    "react-native-screens": "~4.4.0",
+    "react-native-svg": "15.8.0",
+    "zod": "^3.24.2",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "~18.3.12",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
