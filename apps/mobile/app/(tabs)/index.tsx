@@ -52,6 +52,7 @@ import {
   SheetGrabber,
   TactilePressable,
 } from '../../src/components/KipUI';
+import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 
 function projectPlaceToCanvas(
   lat: number,
@@ -86,6 +87,7 @@ export default function MapScreen() {
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [recenterNonce, setRecenterNonce] = useState(0);
 
   const isOffline = useKipStore((s) => s.isOffline);
   const currentLocation = useKipStore((s) => s.currentLocation);
@@ -180,6 +182,7 @@ export default function MapScreen() {
         { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
         pos.coords.accuracy ?? 15,
       );
+      setRecenterNonce((n) => n + 1);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (err) {
       setLocError(err instanceof Error ? err.message : 'Unable to acquire GPS fix.');
@@ -249,177 +252,13 @@ export default function MapScreen() {
           },
         ]}
       >
-        {/* Layered Vector Topographic Cartography */}
-        <Svg
-          style={StyleSheet.absoluteFill}
-          viewBox="0 0 400 440"
-          preserveAspectRatio="xMidYMid slice"
-          accessible={false}
-        >
-          <Defs>
-            <RadialGradient id="topoGlow" cx="50%" cy="48%" r="55%">
-              <Stop offset="0%" stopColor="#1B3C46" stopOpacity="0.85" />
-              <Stop offset="65%" stopColor="#0F2128" stopOpacity="0.96" />
-              <Stop offset="100%" stopColor="#09151A" stopOpacity="1" />
-            </RadialGradient>
-          </Defs>
-
-          {/* Deep Terrain Base */}
-          <Path d="M0 0 H400 V440 H0 Z" fill="url(#topoGlow)" />
-
-          {/* Subtle Coordinate Graticule */}
-          {[64, 132, 200, 268, 336].map((x) => (
-            <Line
-              key={`vx-${x}`}
-              x1={x}
-              y1="0"
-              x2={x}
-              y2="440"
-              stroke="rgba(166, 232, 207, 0.045)"
-              strokeWidth="1"
-            />
-          ))}
-          {[72, 144, 216, 288, 360].map((y) => (
-            <Line
-              key={`hy-${y}`}
-              x1="0"
-              y1={y}
-              x2="400"
-              y2={y}
-              stroke="rgba(166, 232, 207, 0.045)"
-              strokeWidth="1"
-            />
-          ))}
-
-          {/* Topographic Elevation Contours (Layered Major + Minor) */}
-          <Path
-            d="M-20 120 C 75 84, 150 155, 238 118 C 310 88, 365 130, 420 96"
-            fill="none"
-            stroke="rgba(166, 232, 207, 0.09)"
-            strokeWidth="1"
-          />
-          <Path
-            d="M-20 164 C 68 124, 152 198, 248 158 C 324 128, 365 166, 420 140"
-            fill="none"
-            stroke="rgba(166, 232, 207, 0.14)"
-            strokeWidth="1.25"
-          />
-          <Path
-            d="M-20 226 C 85 182, 168 258, 264 206 C 335 168, 372 204, 420 184"
-            fill="none"
-            stroke="rgba(166, 232, 207, 0.19)"
-            strokeWidth="1.6"
-          />
-          <Path
-            d="M-20 278 C 95 232, 180 302, 276 254 C 344 218, 380 250, 420 236"
-            fill="none"
-            stroke="rgba(240, 201, 135, 0.13)"
-            strokeWidth="1.35"
-          />
-          <Path
-            d="M-20 336 C 102 292, 186 346, 290 302 C 350 276, 385 304, 420 292"
-            fill="none"
-            stroke="rgba(166, 232, 207, 0.09)"
-            strokeWidth="1"
-          />
-
-          {/* Closed Summit Contour Rings */}
-          <Path
-            d="M84 196 C 110 154, 188 156, 218 192 C 244 224, 212 272, 156 268 C 106 264, 62 232, 84 196 Z"
-            fill="rgba(166, 232, 207, 0.03)"
-            stroke="rgba(166, 232, 207, 0.13)"
-            strokeWidth="1.2"
-          />
-          <Path
-            d="M112 202 C 132 178, 178 180, 196 202 C 212 222, 192 248, 156 246 C 122 244, 96 222, 112 202 Z"
-            fill="rgba(166, 232, 207, 0.035)"
-            stroke="rgba(166, 232, 207, 0.18)"
-            strokeWidth="1.1"
-          />
-
-          {/* Active Route Trail Overlay (when routing) */}
-          {activeRoute ? (
-            <Path
-              d="M200 212 C 218 186, 244 176, 272 152 C 292 135, 314 128, 336 112"
-              fill="none"
-              stroke="#A6E8CF"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-              strokeDasharray="6 6"
-            />
-          ) : null}
-
-          {/* Saved-Place Markers Plotted on Map Canvas */}
-          {canvasPins.map(({ place, pos }) => {
-            const isSelected = place.id === selectedPlaceId;
-            return (
-              <G key={place.id}>
-                <Circle
-                  cx={pos.x}
-                  cy={pos.y}
-                  r={isSelected ? 13 : 9}
-                  fill={isSelected ? 'rgba(166, 232, 207, 0.28)' : 'rgba(240, 201, 135, 0.22)'}
-                />
-                <Circle
-                  cx={pos.x}
-                  cy={pos.y}
-                  r={isSelected ? 6 : 4.8}
-                  fill={isSelected ? '#A6E8CF' : '#F0C987'}
-                  stroke="#0B1418"
-                  strokeWidth="2"
-                />
-              </G>
-            );
-          })}
-
-          {/* Subtle Compass Rose (Bottom-Left Cartographic Detail) */}
-          <G transform="translate(36, 324)">
-            <Circle
-              cx="0"
-              cy="0"
-              r="17"
-              fill="rgba(11, 20, 24, 0.56)"
-              stroke="rgba(243, 247, 245, 0.18)"
-              strokeWidth="1"
-            />
-            <Polygon points="0,-11 3.2,-1 0,-3.5 -3.2,-1" fill="#F0C987" />
-            <Polygon points="0,11 3.2,1 0,3.5 -3.2,1" fill="rgba(243, 247, 245, 0.45)" />
-            <Circle cx="0" cy="0" r="1.6" fill="#F3F7F5" />
-          </G>
-        </Svg>
-
-        {/* Centered User GPS Pulsing Beacon */}
-        <View style={styles.beaconLayer} pointerEvents="none">
-          <Animated.View
-            style={[
-              styles.beaconPulse,
-              {
-                backgroundColor: currentLocation ? colors.tint : colors.accent,
-                transform: [{ scale: pulseScale }],
-                opacity: pulseOpacity,
-              },
-            ]}
-          />
-          <View
-            style={[
-              styles.beaconHalo,
-              {
-                backgroundColor: currentLocation
-                  ? 'rgba(166, 232, 207, 0.22)'
-                  : 'rgba(240, 201, 135, 0.22)',
-              },
-            ]}
-          />
-          <View
-            style={[
-              styles.beaconCore,
-              {
-                backgroundColor: currentLocation ? '#A6E8CF' : '#F0C987',
-                borderColor: '#0B1418',
-              },
-            ]}
-          />
-        </View>
+        {/* Live Interactive MapLibre Vector Map */}
+        <KipMapCanvas
+          currentLocation={currentLocation}
+          savedPlaces={savedPlaces}
+          activeRoute={activeRoute}
+          recenterNonce={recenterNonce}
+        />
 
         {/* Floating Top Pill Search Bar + Compact Contextual Status */}
         <View
