@@ -117,14 +117,20 @@ a {
   align-items: center;
   gap: 10px;
   font-weight: 800;
-  font-size: 18px;
-  letter-spacing: -0.03em;
+  font-size: 22px;
+  letter-spacing: -0.04em;
 }
 
 .brand img {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
+}
+
+.brand-wordmark {
+  color: var(--primary);
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
 
 .nav-links {
