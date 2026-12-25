@@ -1,5 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createConfiguredApp } from '../src/createApp';
+// Import the pre-compiled NestJS app from dist/ so TypeScript emitDecoratorMetadata is preserved on Vercel
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { createConfiguredApp } = require('../dist/createApp') as {
+  createConfiguredApp: () => Promise<{
+    init: () => Promise<void>;
+    getHttpAdapter: () => { getInstance: () => (req: IncomingMessage, res: ServerResponse) => void };
+  }>;
+};
 
 type ExpressHandler = (req: IncomingMessage, res: ServerResponse) => void;
 
@@ -9,7 +16,7 @@ async function getHandler(): Promise<ExpressHandler> {
   if (cachedHandler) return cachedHandler;
   const app = await createConfiguredApp();
   await app.init();
-  cachedHandler = app.getHttpAdapter().getInstance() as ExpressHandler;
+  cachedHandler = app.getHttpAdapter().getInstance();
   return cachedHandler;
 }
 
