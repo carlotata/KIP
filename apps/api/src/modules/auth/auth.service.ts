@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import argon2 from 'argon2';
+import { promisify } from 'node:util';
 import jwt from 'jsonwebtoken';
 import {
   BadRequestException,
@@ -10,6 +10,29 @@ import {
 } from '@nestjs/common';
 import { loginAccountSchema, registerAccountSchema } from '@kip/validation';
 import { PrismaService } from '../../database/prisma.service';
+
+const scryptAsync = promisify(crypto.scrypt);
+const SCRYPT_KEYLEN = 64;
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = (await scryptAsync(password, salt, SCRYPT_KEYLEN)) as Buffer;
+  return `scrypt$${salt}$${derived.toString('hex')}`;
+}
+
+async function verifyPassword(storedHash: string, password: string): Promise<boolean> {
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, keyHex] = parts;
+  if (!salt || !keyHex) return false;
+  const derived = (await scryptAsync(password, salt, SCRYPT_KEYLEN)) as Buffer;
+  const expected = Buffer.from(keyHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+const DUMMY_SCRYPT_HASH =
+  'scrypt$00112233445566778899aabbccddeeff$' + '0'.repeat(SCRYPT_KEYLEN * 2);
 
 export interface AuthTokenPair {
   accessToken: string;
@@ -38,12 +61,10 @@ interface StoredRefreshToken {
   revokedAt: number | null;
 }
 
-const DUMMY_ARGON2_HASH =
-  '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHRmb3J0aW1pbmc$8w8sN8c8p1J9c4v6x0Y2z3A4B5C6D7E8F9G0H1I2J3K';
-
 /**
  * Production-grade authentication service backed by Neon PostgreSQL via PrismaService
  * (with in-memory fallback when instantiated without PrismaService in isolated unit tests).
+ * Uses Node.js built-in memory-hard scrypt + constant-time comparison for serverless portability.
  */
 @Injectable()
 export class AuthService {
@@ -69,12 +90,7 @@ export class AuthService {
     }
 
     const { email, username, displayName, password } = parsed.data;
-    const passwordHash = await argon2.hash(password, {
-      type: argon2.argon2id,
-      memoryCost: 65536,
-      timeCost: 3,
-      parallelism: 4,
-    });
+    const passwordHash = await hashPassword(password);
 
     if (this.prisma) {
       const [existingEmail, existingUsername] = await Promise.all([
@@ -158,10 +174,10 @@ export class AuthService {
     }
 
     // Mitigate account enumeration via timing
-    const hashToCheck = user ? user.passwordHash : DUMMY_ARGON2_HASH;
+    const hashToCheck = user ? user.passwordHash : DUMMY_SCRYPT_HASH;
     let valid = false;
     try {
-      valid = await argon2.verify(hashToCheck, password);
+      valid = await verifyPassword(hashToCheck, password);
     } catch {
       valid = false;
     }
