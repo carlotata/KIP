@@ -38,6 +38,11 @@ import {
   scanInstalledModels,
 } from '../../src/features/ai/modelManager';
 import { notifyDownloadVerified } from '../../src/services/notifications';
+import {
+  fetchOfflineRegionManifest,
+  getSharedOfflineRegionManager,
+  hydrateRegionStatus,
+} from '../../src/features/offline-regions/regionManager';
 
 const VISIBILITY_CYCLE: readonly ActivityVisibility[] = [
   'private',
@@ -79,6 +84,8 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [aiStatusNote, setAiStatusNote] = useState<string | null>(null);
+  const [regionStatusNote, setRegionStatusNote] = useState<string | null>(null);
+  const [fetchingRegions, setFetchingRegions] = useState(false);
 
   const user = useKipStore((s) => s.user);
   const activities = useKipStore((s) => s.activities);
@@ -90,6 +97,7 @@ export default function ProfileScreen() {
   const updateAiModel = useKipStore((s) => s.updateAiModel);
   const setLoadedAiModel = useKipStore((s) => s.setLoadedAiModel);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
+  const setOfflineRegions = useKipStore((s) => s.setOfflineRegions);
   const privacyZones = useKipStore((s) => s.privacyZones);
   const addPrivacyZone = useKipStore((s) => s.addPrivacyZone);
   const currentLocation = useKipStore((s) => s.currentLocation);
@@ -159,6 +167,42 @@ export default function ProfileScreen() {
   };
 
   const navReadyCount = offlineRegions.filter((r) => r.navigationReady).length;
+
+  const handleFetchRegions = async () => {
+    setFetchingRegions(true);
+    setRegionStatusNote(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const list = await fetchOfflineRegionManifest();
+      setOfflineRegions(list);
+      setRegionStatusNote(`Loaded ${list.length} region pack${list.length === 1 ? '' : 's'} from manifest.`);
+    } catch (err) {
+      setRegionStatusNote(err instanceof Error ? err.message : 'Unable to fetch region manifest.');
+    } finally {
+      setFetchingRegions(false);
+    }
+  };
+
+  const handleDownloadRegion = async (region: (typeof offlineRegions)[number]) => {
+    setRegionStatusNote(`Downloading ${region.name}...`);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const manager = getSharedOfflineRegionManager();
+      const updated = [];
+      for (const res of region.resources) {
+        updated.push(await manager.downloadResource(res, () => {}));
+      }
+      const next = hydrateRegionStatus({ ...region, resources: updated });
+      setOfflineRegions(offlineRegions.map((r) => (r.id === region.id ? next : r)));
+      setRegionStatusNote(
+        next.navigationReady
+          ? `${region.name} verified & ready for offline navigation.`
+          : `Downloaded ${region.name}. Upload verified .pmtiles & graph assets to complete.`,
+      );
+    } catch (err) {
+      setRegionStatusNote(err instanceof Error ? err.message : 'Region download failed.');
+    }
+  };
 
   const handleAddHomePrivacyZone = () => {
     const now = Date.now();
@@ -240,10 +284,13 @@ export default function ProfileScreen() {
       {/* Offline & Maps */}
       <InsetGroupedSection
         title="Offline & Maps"
+        actionLabel={fetchingRegions ? 'Loading...' : 'Refresh'}
+        onAction={() => void handleFetchRegions()}
         footer={
-          offlineRegions.length === 0
-            ? 'Configure EXPO_PUBLIC_OFFLINE_MANIFEST_URL to download licensed regional packs with independent SHA-256 verification.'
-            : 'Map tiles and routing graphs are verified independently with SHA-256.'
+          regionStatusNote ??
+          (offlineRegions.length === 0
+            ? 'Tap Refresh over Wi-Fi to load downloadable regional packs from your manifest.'
+            : 'Tap any region to download & verify its map tiles and routing graph with SHA-256.')
         }
       >
         <InsetRow
@@ -256,10 +303,11 @@ export default function ProfileScreen() {
           icon={<LayersIcon size={18} color="#FFFFFF" />}
           iconBg={KIP_ICON_BADGE_COLORS.maps}
           value={String(offlineRegions.length)}
+          onPress={() => void handleFetchRegions()}
           rightAccessory={
             <KipBadge
-              label={navReadyCount > 0 ? 'SHA-256' : 'Empty'}
-              tone={navReadyCount > 0 ? 'success' : 'neutral'}
+              label={navReadyCount > 0 ? 'SHA-256' : 'Fetch'}
+              tone={navReadyCount > 0 ? 'success' : 'secondary'}
             />
           }
         />
@@ -270,9 +318,10 @@ export default function ProfileScreen() {
             subtitle={`${Math.round(region.downloadedBytes / 1_000_000)} / ${Math.round(region.totalBytes / 1_000_000)} MB · v${region.version}`}
             icon={<DownloadIcon size={18} color="#FFFFFF" />}
             iconBg={KIP_ICON_BADGE_COLORS.maps}
+            onPress={() => void handleDownloadRegion(region)}
             rightAccessory={
               <KipBadge
-                label={region.navigationReady ? 'Nav Ready' : 'Tiles Only'}
+                label={region.navigationReady ? 'Nav Ready' : 'Download'}
                 tone={region.navigationReady ? 'success' : 'accent'}
               />
             }

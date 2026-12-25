@@ -1,11 +1,16 @@
 import * as FileSystem from 'expo-file-system';
 import * as Crypto from 'expo-crypto';
 import type {
+  OfflineRegion,
   OfflineResource,
   OfflineResourceStatus,
 } from '@kip/shared-types';
+import { hydrateRegionStatus } from './readiness';
 
 export { computeRegionReadiness, hydrateRegionStatus } from './readiness';
+
+export const DEFAULT_OFFLINE_MANIFEST_URL =
+  'https://kipways.vercel.app/regions/manifest.json';
 
 const OFFLINE_ROOT_DIR = `${FileSystem.documentDirectory ?? ''}kip_offline/`;
 
@@ -163,4 +168,29 @@ export class OfflineRegionManager {
       actualSha256,
     };
   }
+}
+
+let sharedManager: OfflineRegionManager | null = null;
+
+export function getSharedOfflineRegionManager(): OfflineRegionManager {
+  if (!sharedManager) {
+    sharedManager = new OfflineRegionManager();
+  }
+  return sharedManager;
+}
+
+export async function fetchOfflineRegionManifest(
+  manifestUrl?: string,
+): Promise<OfflineRegion[]> {
+  const url =
+    manifestUrl ||
+    process.env.EXPO_PUBLIC_OFFLINE_MANIFEST_URL ||
+    DEFAULT_OFFLINE_MANIFEST_URL;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) {
+    throw new Error(`Manifest request failed (HTTP ${res.status})`);
+  }
+  const data = (await res.json()) as { regions?: OfflineRegion[] };
+  const raw = Array.isArray(data?.regions) ? data.regions : [];
+  return raw.map((r) => hydrateRegionStatus(r));
 }

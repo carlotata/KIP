@@ -1,17 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { OfflineRegion } from '@kip/shared-types';
 import { KipMascot } from '../src/components/KipMascot';
 import {
   CheckCircleIcon,
+  DownloadIcon,
   GpsIcon,
   MapIcon,
   ShieldIcon,
   SparkleAiIcon,
 } from '../src/components/KipIcons';
-import { TactileButton } from '../src/components/KipUI';
+import { KipBadge, KipSkeletonRow, TactileButton, TactilePressable } from '../src/components/KipUI';
+import {
+  fetchOfflineRegionManifest,
+  getSharedOfflineRegionManager,
+  hydrateRegionStatus,
+} from '../src/features/offline-regions/regionManager';
 import { useKipTheme } from '../src/theme/ThemeProvider';
 import {
   KIP_ICON_BADGE_COLORS,
@@ -54,11 +61,67 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const completeOnboarding = useKipStore((s) => s.completeOnboarding);
+  const offlineRegions = useKipStore((s) => s.offlineRegions);
+  const setOfflineRegions = useKipStore((s) => s.setOfflineRegions);
   const [permStatus, setPermStatus] = useState<{
     granted: boolean;
     message: string;
   } | null>(null);
   const [requestingPerm, setRequestingPerm] = useState(false);
+  const [loadingRegions, setLoadingRegions] = useState(false);
+  const [downloadingRegionId, setDownloadingRegionId] = useState<string | null>(null);
+  const [regionNote, setRegionNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (offlineRegions.length > 0) return;
+    let active = true;
+    setLoadingRegions(true);
+    void fetchOfflineRegionManifest()
+      .then((regions) => {
+        if (active && regions.length > 0) {
+          setOfflineRegions(regions);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setRegionNote('Connect to Wi-Fi anytime to fetch downloadable region packs.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingRegions(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [offlineRegions.length, setOfflineRegions]);
+
+  const handleDownloadRegion = async (region: OfflineRegion) => {
+    setRegionNote(null);
+    setDownloadingRegionId(region.id);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const manager = getSharedOfflineRegionManager();
+      const updatedResources = [];
+      for (const res of region.resources) {
+        const result = await manager.downloadResource(res, () => {});
+        updatedResources.push(result);
+      }
+      const nextRegion = hydrateRegionStatus({ ...region, resources: updatedResources });
+      setOfflineRegions(
+        offlineRegions.map((r) => (r.id === region.id ? nextRegion : r)),
+      );
+      if (nextRegion.navigationReady) {
+        setRegionNote(`${region.name} verified & ready for airplane-mode navigation.`);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } else {
+        setRegionNote(`Downloaded ${region.name}. Check SHA-256 or upload assets to your release.`);
+      }
+    } catch (err) {
+      setRegionNote(err instanceof Error ? err.message : 'Unable to download region pack.');
+    } finally {
+      setDownloadingRegionId(null);
+    }
+  };
 
   const handleEnableLocation = async () => {
     setRequestingPerm(true);
@@ -158,6 +221,74 @@ export default function OnboardingScreen() {
               </View>
             </View>
           ))}
+        </View>
+
+        {/* Optional First Offline Region Pack */}
+        <View style={styles.regionSection}>
+          <Text
+            style={[
+              KIP_TYPOGRAPHY.subhead,
+              { color: colors.primary, fontWeight: '700', marginBottom: 8 },
+            ]}
+          >
+            Download Your First Offline Region (Optional)
+          </Text>
+          {loadingRegions ? (
+            <KipSkeletonRow />
+          ) : offlineRegions.length > 0 ? (
+            offlineRegions.slice(0, 3).map((region) => {
+              const busy = downloadingRegionId === region.id;
+              return (
+                <TactilePressable
+                  key={region.id}
+                  disabled={busy}
+                  onPress={() => void handleDownloadRegion(region)}
+                  haptic="light"
+                  contentStyle={[
+                    styles.regionRow,
+                    { backgroundColor: colors.surfaceContainerLow },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.regionIcon,
+                      { backgroundColor: KIP_ICON_BADGE_COLORS.maps },
+                    ]}
+                  >
+                    <DownloadIcon size={18} color="#FFFFFF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
+                      {region.name}
+                    </Text>
+                    <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}>
+                      {region.countryCode} · v{region.version}
+                    </Text>
+                  </View>
+                  <KipBadge
+                    label={
+                      busy
+                        ? 'Downloading...'
+                        : region.navigationReady
+                          ? 'Nav Ready'
+                          : 'Download'
+                    }
+                    tone={region.navigationReady ? 'success' : 'secondary'}
+                  />
+                </TactilePressable>
+              );
+            })
+          ) : null}
+          {regionNote ? (
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.footnote,
+                { color: colors.textSecondary, marginTop: 6 },
+              ]}
+            >
+              {regionNote}
+            </Text>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -284,6 +415,24 @@ const styles = StyleSheet.create({
   },
   featureTextCol: {
     flex: 1,
+  },
+  regionSection: {
+    marginTop: KIP_SPACING.xl,
+    gap: KIP_SPACING.sm,
+  },
+  regionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: KIP_SPACING.md,
+    padding: KIP_SPACING.lg,
+    borderRadius: KIP_RADII.xl,
+  },
+  regionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: KIP_RADII.iconBadge,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   footerDock: {
     paddingHorizontal: KIP_SPACING.lg,
