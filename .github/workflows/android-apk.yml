@@ -1,0 +1,76 @@
+name: Build KIP Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    name: Build Android Release APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: pnpm -r --filter ./packages/* run build
+
+      - name: Run typecheck and unit tests
+        run: |
+          pnpm typecheck
+          pnpm test
+
+      - name: Create mobile .env from template
+        run: |
+          cat << 'EOF' > apps/mobile/.env
+          EXPO_PUBLIC_API_URL=http://localhost:3000/api/v1
+          EXPO_PUBLIC_OFFLINE_MANIFEST_URL=https://tiles.example.com/kip/regions/manifest.json
+          EXPO_PUBLIC_AI_MODEL_MANIFEST_URL=https://models.example.com/kip/models/manifest.json
+          EOF
+
+      - name: Expo prebuild (Android)
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --non-interactive --no-install
+
+      - name: Build Android Release APK (arm64-v8a)
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+
+      - name: Upload KIP Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KIP-android-arm64-release-apk
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
