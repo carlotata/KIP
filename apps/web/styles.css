@@ -310,10 +310,10 @@ a {
   justify-content: space-between;
   margin-bottom: 10px;
   font-family: "JetBrains Mono", monospace;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: rgba(235, 243, 239, 0.65);
+  letter-spacing: 0.06em;
+  color: rgba(235, 243, 239, 0.72);
 }
 
 .led-group {
@@ -327,7 +327,7 @@ a {
   height: 8px;
   border-radius: 50%;
   background: #4ef0a3;
-  box-shadow: 0 0 8px #4ef0a3;
+  border: 1px solid rgba(255, 255, 255, 0.45);
 }
 
 .handheld-screen {
@@ -440,7 +440,7 @@ a {
 }
 
 .mock-stat-lbl {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--ink-muted);
 }
