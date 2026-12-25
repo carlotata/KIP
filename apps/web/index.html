@@ -135,6 +135,7 @@
                   <!-- Record Preview -->
                   <div class="phone-panel" data-panel="record">
                     <div class="mock-cockpit">
+                      <img class="mock-mascot" src="./assets/kip-walking.png" alt="KIP recording GPS" />
                       <span class="chip chip-primary">RECORDING OFFLINE</span>
                       <div class="mock-timer">00:42:18</div>
                       <div class="mock-dist">6.48 km</div>
@@ -158,7 +159,10 @@
                   <!-- KIP AI Preview -->
                   <div class="phone-panel" data-panel="ai">
                     <div class="mock-search">
-                      <span>KIP AI · On-Device</span>
+                      <span class="mock-ai-brand">
+                        <img src="./assets/kip-thinking.png" alt="KIP thinking" />
+                        KIP AI · On-Device
+                      </span>
                       <span class="mock-gps-pill">GGUF</span>
                     </div>
                     <div class="mock-bubble user">
@@ -290,12 +294,20 @@
       <section id="download" class="section">
         <div class="container">
           <div class="cta-banner">
-            <div>
-              <h2>Ready to go 100% offline?</h2>
-              <p>
-                Grab the latest arm64 Android release APK directly from GitHub Releases and install
-                it on your device.
-              </p>
+            <div class="cta-left">
+              <img
+                id="ctaMascot"
+                class="cta-mascot"
+                src="./assets/kip-arrival.png"
+                alt="KIP celebrating arrival"
+              />
+              <div>
+                <h2>Ready to go 100% offline?</h2>
+                <p>
+                  Grab the latest arm64 Android release APK directly from GitHub Releases and
+                  install it on your device.
+                </p>
+              </div>
             </div>
             <a
               class="btn btn-primary"

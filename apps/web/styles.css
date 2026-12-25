@@ -594,12 +594,43 @@ a {
   background: var(--primary-container);
   color: var(--on-primary-container);
   border-radius: 32px;
-  padding: 44px 36px;
+  padding: 40px 36px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
+}
+
+.cta-left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.cta-mascot {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.mock-mascot {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+}
+
+.mock-ai-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mock-ai-brand img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
 }
 
 .cta-banner h2 {
