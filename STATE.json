@@ -1,0 +1,26 @@
+{
+  "project": "KIP — Knowledgeable Intelligent Pathfinder",
+  "tagline": "FIND YOUR WAY. KEEP YOUR JOURNEY.",
+  "current_phase": "Phase 9 — Verification & Handoff",
+  "completed_features": [
+    "Monorepo workspace (pnpm + TypeScript strict)",
+    "@kip/shared-types canonical domain models",
+    "@kip/validation strict Zod schemas (coordinates, arrival hysteresis, auth, sync, AI tools)",
+    "@kip/activity-core (Haversine, polyline, GpsTrackProcessor with crash-recovery snapshot, ArrivalDetector with accuracy/dwell/hysteresis, PrivacyZone masking)",
+    "@kip/routing-core (KipLocalGraphRouter A* engine, mode-specific edges, alternatives, maneuvers, off-route detection)",
+    "@kip/mobile (Expo Router 6-tab app + Guest Mode onboarding, Drizzle SQLite 18-table schema & migrations, OfflineRegionManager with independent map/routing readiness, Background GPS TaskManager service, OfflineNavigationService, KipLocalAIEngine llama.rn adapter + 8-tool allowlist + CoT filter, LocalFirstSyncEngine + guest-to-account migration)",
+    "KIP Brand & Mascot assets (SVG vector master, 1024x640 8x5 40-frame PNG sprite atlas, icon.png, splash.png, KipMascot component)",
+    "@kip/api optional NestJS backend (Prisma PostgreSQL schema, Argon2id auth + rotating refresh token families + anti-enumeration, IDOR-protected idempotent SyncService, Helmet/CORS/rate limiting)",
+    "Documentation (README, ARCHITECTURE, SECURITY, PRIVACY_DRAFT, LICENSING_COMPLIANCE, OFFLINE_ACCEPTANCE_TEST)"
+  ],
+  "in_progress_features": [],
+  "pending_features": [
+    "Physical device native Android/iOS build & Mandatory Offline Acceptance Test in airplane mode",
+    "Self-hosted offline tile + routing graph build pipeline (Planetiler/PMTiles + Valhalla/kip-graph-v1)",
+    "Wiring NestJS AuthService & SyncService to live Neon PostgreSQL/PostGIS via PrismaService",
+    "SQLCipher native key derivation wiring for at-rest SQLite encryption"
+  ],
+  "known_bugs": [],
+  "build_status": "passing (packages/* and apps/api compiled cleanly; native Android/iOS builds not executed in this session)",
+  "test_status": "passing (23/23 tests across validation, activity-core, routing-core, mobile, api; typecheck 6/6 passing)"
+}
