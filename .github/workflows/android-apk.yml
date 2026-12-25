@@ -40,6 +40,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build shared workspace packages and Prisma client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/kip_ci
+          DIRECT_URL: postgresql://ci:ci@localhost:5432/kip_ci
         run: |
           pnpm --filter @kip/api prisma:generate
           pnpm -r --filter ./packages/* run build
