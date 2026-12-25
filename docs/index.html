@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIP — Knowledgeable Intelligent Pathfinder</title>
+  <meta name="description" content="Offline-first navigation, GPS activity tracking, and on-device AI for Android. Find your way. Keep your journey." />
+  <style>
+    :root {
+      --bg: #101B20;
+      --primary: #142B32;
+      --surface: #1A2A30;
+      --surface-elevated: #22363E;
+      --border: #2B424B;
+      --secondary: #A6E8CF;
+      --accent: #F0C987;
+      --text: #F3F7F5;
+      --muted: #9FB3B9;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+      flex: 1;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 48px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: 0.04em;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(166, 232, 207, 0.14);
+      color: var(--secondary);
+      border: 1px solid rgba(166, 232, 207, 0.25);
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 36px 28px;
+      text-align: center;
+    }
+    .mascot {
+      width: 112px;
+      height: 112px;
+      margin: 0 auto 18px;
+      display: block;
+    }
+    h1 {
+      font-size: clamp(28px, 5vw, 42px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    .tagline {
+      color: var(--secondary);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .lead {
+      color: var(--muted);
+      max-width: 560px;
+      margin: 0 auto 28px;
+      font-size: 16px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--secondary);
+      color: #101B20;
+      font-weight: 800;
+      font-size: 16px;
+      padding: 15px 28px;
+      border-radius: 14px;
+      text-decoration: none;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn-primary:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--surface-elevated);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 15px;
+      padding: 15px 22px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      text-decoration: none;
+    }
+    .meta {
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin-top: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .card h3 {
+      font-size: 16px;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .card p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .steps {
+      margin-top: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+    }
+    .steps h2 {
+      font-size: 17px;
+      margin-bottom: 12px;
+      color: var(--accent);
+    }
+    .steps ol {
+      padding-left: 20px;
+      color: var(--muted);
+      font-size: 14px;
+      display: grid;
+      gap: 8px;
+    }
+    footer {
+      text-align: center;
+      padding: 20px;
+      color: var(--muted);
+      font-size: 12px;
+      border-top: 1px solid var(--border);
+    }
+    footer a { color: var(--secondary); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 128 128" aria-hidden="true">
+          <circle cx="64" cy="64" r="56" fill="#142B32" />
+          <circle cx="64" cy="66" r="34" fill="#A6E8CF" />
+          <polygon points="64,36 69,46 64,56 59,46" fill="#F0C987" />
+          <circle cx="53" cy="64" r="4.5" fill="#142B32" />
+          <circle cx="75" cy="64" r="4.5" fill="#142B32" />
+        </svg>
+        <span>KIP</span>
+      </div>
+      <span class="pill" id="version-pill">Android arm64-v8a</span>
+    </header>
+
+    <section class="hero">
+      <svg class="mascot" viewBox="0 0 128 128" role="img" aria-label="KIP Mascot">
+        <path d="M92 78 C108 78, 112 62, 104 52" fill="none" stroke="#7ECEB2" stroke-width="10" stroke-linecap="round"/>
+        <circle cx="104" cy="52" r="4" fill="#F0C987"/>
+        <ellipse cx="50" cy="98" rx="9" ry="10" fill="#7ECEB2"/>
+        <ellipse cx="78" cy="98" rx="9" ry="10" fill="#7ECEB2"/>
+        <circle cx="64" cy="64" r="34" fill="#A6E8CF"/>
+        <polygon points="64,34 69,44 64,54 59,44" fill="#F0C987"/>
+        <polygon points="54,44 64,40 74,44 64,48" fill="#F0C987"/>
+        <circle cx="64" cy="44" r="2.5" fill="#142B32"/>
+        <circle cx="53" cy="62" r="4.5" fill="#142B32"/>
+        <circle cx="75" cy="62" r="4.5" fill="#142B32"/>
+        <circle cx="51.5" cy="60.5" r="1.5" fill="#F3F7F5"/>
+        <circle cx="73.5" cy="60.5" r="1.5" fill="#F3F7F5"/>
+        <path d="M58 72 Q64 77 70 72" fill="none" stroke="#142B32" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+
+      <div class="tagline">Find Your Way. Keep Your Journey.</div>
+      <h1>Knowledgeable Intelligent Pathfinder</h1>
+      <p class="lead">
+        True offline-first navigation, background GPS activity tracking, and private on-device AI — built to work even in Airplane Mode.
+      </p>
+
+      <div class="cta-row">
+        <a
+          id="download-btn"
+          class="btn-primary"
+          href="https://github.com/carlotata/KIP/releases/latest/download/KIP-android-arm64.apk"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#101B20" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Download KIP for Android (.apk)
+        </a>
+        <a class="btn-secondary" href="https://github.com/carlotata/KIP/releases">
+          All Releases
+        </a>
+      </div>
+      <div class="meta" id="release-meta">
+        Direct APK download · No GitHub login required · Android 7.0+ (arm64-v8a)
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>True Offline Navigation</h3>
+        <p>Map tiles and routing graphs are managed and SHA-256 verified independently — never faking offline routes.</p>
+      </div>
+      <div class="card">
+        <h3>Reliable GPS Tracking</h3>
+        <p>Background GPS with jump/jitter filtering, crash-recovery snapshots, privacy zones, and dwell-time arrival detection.</p>
+      </div>
+      <div class="card">
+        <h3>Private On-Device AI</h3>
+        <p>Runs quantized GGUF models locally via llama.cpp with strict tool sandboxing and zero cloud fallback.</p>
+      </div>
+    </section>
+
+    <section class="steps">
+      <h2>How to Install on Android</h2>
+      <ol>
+        <li>Tap <strong>Download KIP for Android (.apk)</strong> above on your phone.</li>
+        <li>Open the downloaded <code>KIP-android-arm64.apk</code> file from your Downloads notification.</li>
+        <li>If prompted, allow <strong>Install unknown apps</strong> for your browser, then tap <strong>Install</strong>.</li>
+      </ol>
+    </section>
+  </div>
+
+  <footer>
+    KIP — Knowledgeable Intelligent Pathfinder · <a href="https://github.com/carlotata/KIP">Source on GitHub</a>
+  </footer>
+
+  <script>
+    fetch('https://api.github.com/repos/carlotata/KIP/releases/latest')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rel) => {
+        if (!rel || !rel.tag_name) return;
+        const pill = document.getElementById('version-pill');
+        const meta = document.getElementById('release-meta');
+        const btn = document.getElementById('download-btn');
+        pill.textContent = 'Latest: ' + rel.tag_name;
+        const apk = (rel.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
+        if (apk) {
+          btn.href = apk.browser_download_url;
+          const mb = (apk.size / (1024 * 1024)).toFixed(1);
+          meta.textContent = `${rel.tag_name} · ${mb} MB · Android arm64-v8a · Direct APK`;
+        }
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
