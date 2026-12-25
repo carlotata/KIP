@@ -1,37 +1,54 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Image,
-  type ImageSourcePropType,
+  StyleSheet,
+  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import type { MascotState } from '@kip/shared-types';
 import { useKipTheme } from '../theme/ThemeProvider';
 
-const MASCOT_SPRITES: Record<'idle' | 'walking' | 'thinking' | 'arrival', ImageSourcePropType> = {
-  idle: require('../../assets/kip/kip-idle.png'),
-  walking: require('../../assets/kip/kip-walking.png'),
-  thinking: require('../../assets/kip/kip-thinking.png'),
-  arrival: require('../../assets/kip/kip-arrival.png'),
-};
+const SPRITE_ATLAS = require('../../assets/kip/kip-sprite-atlas.png');
+const ATLAS_COLS = 4;
+const ATLAS_ROWS = 2;
 
-function resolveSprite(state: MascotState): ImageSourcePropType {
-  switch (state) {
-    case 'walking':
-    case 'journey':
-      return MASCOT_SPRITES.walking;
-    case 'thinking':
-    case 'syncing':
-      return MASCOT_SPRITES.thinking;
-    case 'arrival':
-      return MASCOT_SPRITES.arrival;
-    case 'idle':
-    case 'error':
-    default:
-      return MASCOT_SPRITES.idle;
-  }
+interface AtlasCell {
+  col: number;
+  row: number;
 }
+
+/**
+ * 4x2 Sprite Atlas Map (2048x1024, 512x512 per cell):
+ * Row 0: [0] idle, [1] welcome-wave, [2] walk-right, [3] walk-left
+ * Row 1: [4] thinking, [5] journey-lean, [6] arrival-jump, [7] alert-tilt
+ */
+const STATE_SEQUENCES: Record<MascotState, readonly AtlasCell[]> = {
+  idle: [{ col: 0, row: 0 }],
+  walking: [
+    { col: 2, row: 0 },
+    { col: 1, row: 1 },
+  ],
+  journey: [
+    { col: 2, row: 0 },
+    { col: 1, row: 1 },
+    { col: 3, row: 0 },
+  ],
+  thinking: [
+    { col: 0, row: 1 },
+    { col: 3, row: 1 },
+  ],
+  syncing: [
+    { col: 0, row: 1 },
+    { col: 1, row: 0 },
+  ],
+  arrival: [
+    { col: 2, row: 1 },
+    { col: 1, row: 0 },
+  ],
+  error: [{ col: 3, row: 1 }],
+};
 
 export interface KipMascotProps {
   state?: MascotState;
@@ -40,19 +57,25 @@ export interface KipMascotProps {
 }
 
 /**
- * Remodeled 3D KIP pathfinder mascot with transparent-background expression sprites.
- * Honors OS Reduce Motion by keeping all decorative motion strictly optional.
+ * True sprite-sheet KIP pathfinder mascot rendered from kip-sprite-atlas.png (4x2).
+ * Supports multi-angle & reaction frame cycling while honoring OS Reduce Motion.
  */
 export function KipMascot({ state = 'idle', size = 64, style }: KipMascotProps) {
   const { reduceMotion } = useKipTheme();
   const pulseAnim = useRef(new Animated.Value(0)).current;
+  const [frameIdx, setFrameIdx] = useState(0);
 
-  const isAnimatedState =
-    state === 'thinking' ||
-    state === 'syncing' ||
-    state === 'walking' ||
-    state === 'journey' ||
-    state === 'arrival';
+  const frames = STATE_SEQUENCES[state] ?? STATE_SEQUENCES.idle;
+  const isAnimatedState = frames.length > 1;
+
+  useEffect(() => {
+    setFrameIdx(0);
+    if (reduceMotion || !isAnimatedState) return;
+    const interval = setInterval(() => {
+      setFrameIdx((prev) => (prev + 1) % frames.length);
+    }, 650);
+    return () => clearInterval(interval);
+  }, [frames.length, isAnimatedState, reduceMotion, state]);
 
   useEffect(() => {
     if (reduceMotion || !isAnimatedState) {
@@ -64,12 +87,12 @@ export function KipMascot({ state = 'idle', size = 64, style }: KipMascotProps) 
       Animated.sequence([
         Animated.timing(pulseAnim, {
           toValue: 1,
-          duration: 1000,
+          duration: 900,
           useNativeDriver: true,
         }),
         Animated.timing(pulseAnim, {
           toValue: 0,
-          duration: 1000,
+          duration: 900,
           useNativeDriver: true,
         }),
       ]),
@@ -83,8 +106,10 @@ export function KipMascot({ state = 'idle', size = 64, style }: KipMascotProps) 
 
   const translateY = pulseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -3],
+    outputRange: [0, -2.5],
   });
+
+  const cell = frames[frameIdx % frames.length] ?? { col: 0, row: 0 };
 
   return (
     <Animated.View
@@ -96,11 +121,26 @@ export function KipMascot({ state = 'idle', size = 64, style }: KipMascotProps) 
         style,
       ]}
     >
-      <Image
-        source={resolveSprite(state)}
-        style={{ width: size, height: size }}
-        resizeMode="contain"
-      />
+      <View style={[styles.viewport, { width: size, height: size }]}>
+        <Image
+          source={SPRITE_ATLAS}
+          style={{
+            width: size * ATLAS_COLS,
+            height: size * ATLAS_ROWS,
+            transform: [
+              { translateX: -cell.col * size },
+              { translateY: -cell.row * size },
+            ],
+          }}
+          resizeMode="stretch"
+        />
+      </View>
     </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  viewport: {
+    overflow: 'hidden',
+  },
+});
