@@ -55,6 +55,8 @@ export interface KipAppState {
   saveCompletedActivity: (activity: ActivityRecord) => void;
   setActiveRoute: (route: RouteResult | null) => void;
   appendMessage: (msg: ChatMessage) => void;
+  setAiModels: (models: AIModelSpec[]) => void;
+  updateAiModel: (modelId: string, patch: Partial<AIModelSpec>) => void;
   setLoadedAiModel: (modelId: string | null) => void;
   upgradeGuestToRegistered: (profile: UserProfile) => void;
   hydrateFromDisk: (data: HydratedKipData) => void;
@@ -148,6 +150,11 @@ export const useKipStore = create<KipAppState>((set) => ({
       void persistMessage(msg).catch(() => {});
       return { messages: [...s.messages, msg] };
     }),
+  setAiModels: (aiModels) => set({ aiModels }),
+  updateAiModel: (modelId, patch) =>
+    set((s) => ({
+      aiModels: s.aiModels.map((m) => (m.id === modelId ? { ...m, ...patch } : m)),
+    })),
   setLoadedAiModel: (loadedAiModelId) => set({ loadedAiModelId }),
   upgradeGuestToRegistered: (profile) =>
     set((s) => ({

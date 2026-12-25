@@ -24,7 +24,7 @@ import {
 } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import { KipMascot } from '../../src/components/KipMascot';
-import { KipLocalAIEngine } from '../../src/features/ai/localAiEngine';
+import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
 import {
   ActivityIcon,
   ArrowUpIcon,
@@ -66,7 +66,7 @@ export default function KipAiScreen() {
   const { colors, isDark, floatingShadow } = useKipTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const engineRef = useRef(new KipLocalAIEngine());
+  const engineRef = useRef(getSharedLocalAiEngine());
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);

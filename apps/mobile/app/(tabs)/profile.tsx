@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { AIModelStatus, ActivityVisibility } from '@kip/shared-types';
+import type { AIModelSpec, AIModelStatus, ActivityVisibility } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
   KIP_HAIRLINE,
@@ -41,6 +41,13 @@ import {
   openUpdateDownload,
   type AppUpdateCheckResult,
 } from '../../src/services/appUpdater';
+import {
+  cancelGgufDownload,
+  downloadGgufModel,
+  getSharedLocalAiEngine,
+  scanInstalledModels,
+} from '../../src/features/ai/modelManager';
+import { notifyDownloadVerified } from '../../src/services/notifications';
 
 const VISIBILITY_CYCLE: readonly ActivityVisibility[] = [
   'private',
@@ -84,6 +91,7 @@ export default function ProfileScreen() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [aiStatusNote, setAiStatusNote] = useState<string | null>(null);
 
   const user = useKipStore((s) => s.user);
   const isOffline = useKipStore((s) => s.isOffline);
@@ -91,7 +99,75 @@ export default function ProfileScreen() {
   const settings = useKipStore((s) => s.settings);
   const updateSettings = useKipStore((s) => s.updateSettings);
   const aiModels = useKipStore((s) => s.aiModels);
+  const setAiModels = useKipStore((s) => s.setAiModels);
+  const updateAiModel = useKipStore((s) => s.updateAiModel);
+  const setLoadedAiModel = useKipStore((s) => s.setLoadedAiModel);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
+
+  useEffect(() => {
+    void scanInstalledModels(aiModels).then((scanned) => {
+      setAiModels(scanned);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleModelPress = async (model: AIModelSpec) => {
+    setAiStatusNote(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    if (model.status === 'downloading') {
+      await cancelGgufDownload(model.id);
+      updateAiModel(model.id, { status: 'available', downloadedBytes: 0, localPath: null });
+      setAiStatusNote(`Cancelled download of ${model.name}.`);
+      return;
+    }
+
+    if (model.status === 'loaded') {
+      await getSharedLocalAiEngine().unload();
+      updateAiModel(model.id, { status: 'installed' });
+      setLoadedAiModel(null);
+      setAiStatusNote(`Unloaded ${model.name} from memory.`);
+      return;
+    }
+
+    if (model.status === 'installed') {
+      try {
+        setAiStatusNote(`Loading ${model.name} into local RAM...`);
+        await getSharedLocalAiEngine().loadModel(model);
+        for (const other of aiModels) {
+          if (other.id !== model.id && other.status === 'loaded') {
+            updateAiModel(other.id, { status: 'installed' });
+          }
+        }
+        updateAiModel(model.id, { status: 'loaded' });
+        setLoadedAiModel(model.id);
+        setAiStatusNote(`${model.name} is loaded locally and ready in KIP AI.`);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch (err) {
+        setAiStatusNote(err instanceof Error ? err.message : 'Unable to load model.');
+      }
+      return;
+    }
+
+    // Download GGUF model
+    updateAiModel(model.id, { status: 'downloading', downloadedBytes: 0 });
+    const res = await downloadGgufModel(model, (written) => {
+      updateAiModel(model.id, { downloadedBytes: written });
+    });
+    if (res.ok && res.localPath) {
+      updateAiModel(model.id, {
+        status: 'installed',
+        localPath: res.localPath,
+        downloadedBytes: model.fileSizeBytes,
+      });
+      setAiStatusNote(`${model.name} downloaded. Tap again to load into RAM.`);
+      void notifyDownloadVerified(model.name);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } else {
+      updateAiModel(model.id, { status: 'failed', downloadedBytes: 0 });
+      setAiStatusNote(res.error ?? 'Model download failed.');
+    }
+  };
   const privacyZones = useKipStore((s) => s.privacyZones);
   const addPrivacyZone = useKipStore((s) => s.addPrivacyZone);
   const currentLocation = useKipStore((s) => s.currentLocation);
@@ -245,10 +321,25 @@ export default function ProfileScreen() {
       {/* On-Device AI */}
       <InsetGroupedSection
         title="On-Device AI"
-        footer="Quantized GGUF models run locally via llama.cpp for consumer RAM budgets — zero cloud fallback."
+        footer={
+          aiStatusNote ??
+          'Tap a model to Download, then tap again to Load into RAM. Runs 100% locally via llama.cpp — zero cloud fallback.'
+        }
       >
         {aiModels.map((m) => {
           const badge = formatModelStatus(m.status);
+          const pct =
+            m.status === 'downloading' && m.fileSizeBytes > 0
+              ? Math.min(99, Math.round((m.downloadedBytes / m.fileSizeBytes) * 100))
+              : null;
+          const badgeLabel =
+            pct !== null
+              ? `${pct}% (Tap Cancel)`
+              : m.status === 'available'
+                ? 'Download'
+                : m.status === 'installed'
+                  ? 'Tap to Load'
+                  : badge.label;
           return (
             <InsetRow
               key={m.id}
@@ -256,7 +347,8 @@ export default function ProfileScreen() {
               subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · Min ${Math.round(m.minRamMb / 1024)} GB RAM · ${m.license}`}
               icon={<CpuIcon size={16} color="#FFFFFF" />}
               iconBg={KIP_ICON_BADGE_COLORS.ai}
-              rightAccessory={<KipBadge label={badge.label} tone={badge.tone} />}
+              onPress={() => void handleModelPress(m)}
+              rightAccessory={<KipBadge label={badgeLabel} tone={badge.tone} />}
             />
           );
         })}
