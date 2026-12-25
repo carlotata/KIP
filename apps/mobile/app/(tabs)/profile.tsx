@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AIModelSpec, AIModelStatus, ActivityVisibility } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_HAIRLINE,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -15,14 +14,12 @@ import {
 import { useKipStore } from '../../src/store/useKipStore';
 import { KipMascot } from '../../src/components/KipMascot';
 import {
-  CheckCircleIcon,
   CompassIcon,
   CpuIcon,
   DownloadIcon,
   LayersIcon,
   MoonIcon,
   PlusIcon,
-  RefreshIcon,
   SettingsIcon,
   ShieldIcon,
   SunIcon,
@@ -33,14 +30,7 @@ import {
   KipBadge,
   LargeTitleHeader,
   SegmentedControl,
-  TactileButton,
 } from '../../src/components/KipUI';
-import {
-  KIP_CURRENT_VERSION,
-  checkForAppUpdate,
-  openUpdateDownload,
-  type AppUpdateCheckResult,
-} from '../../src/services/appUpdater';
 import {
   cancelGgufDownload,
   downloadGgufModel,
@@ -48,7 +38,6 @@ import {
   scanInstalledModels,
 } from '../../src/features/ai/modelManager';
 import { notifyDownloadVerified } from '../../src/services/notifications';
-import { logoutFromApi, syncPendingOutboxWithApi } from '../../src/services/apiClient';
 
 const VISIBILITY_CYCLE: readonly ActivityVisibility[] = [
   'private',
@@ -89,14 +78,11 @@ export default function ProfileScreen() {
   const { colors, isDark } = useKipTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(null);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [aiStatusNote, setAiStatusNote] = useState<string | null>(null);
 
   const user = useKipStore((s) => s.user);
-  const isOffline = useKipStore((s) => s.isOffline);
   const activities = useKipStore((s) => s.activities);
+  const savedPlaces = useKipStore((s) => s.savedPlaces);
   const settings = useKipStore((s) => s.settings);
   const updateSettings = useKipStore((s) => s.updateSettings);
   const aiModels = useKipStore((s) => s.aiModels);
@@ -104,6 +90,9 @@ export default function ProfileScreen() {
   const updateAiModel = useKipStore((s) => s.updateAiModel);
   const setLoadedAiModel = useKipStore((s) => s.setLoadedAiModel);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
+  const privacyZones = useKipStore((s) => s.privacyZones);
+  const addPrivacyZone = useKipStore((s) => s.addPrivacyZone);
+  const currentLocation = useKipStore((s) => s.currentLocation);
 
   useEffect(() => {
     void scanInstalledModels(aiModels).then((scanned) => {
@@ -150,7 +139,6 @@ export default function ProfileScreen() {
       return;
     }
 
-    // Download GGUF model
     updateAiModel(model.id, { status: 'downloading', downloadedBytes: 0 });
     const res = await downloadGgufModel(model, (written) => {
       updateAiModel(model.id, { downloadedBytes: written });
@@ -169,9 +157,6 @@ export default function ProfileScreen() {
       setAiStatusNote(res.error ?? 'Model download failed.');
     }
   };
-  const privacyZones = useKipStore((s) => s.privacyZones);
-  const addPrivacyZone = useKipStore((s) => s.addPrivacyZone);
-  const currentLocation = useKipStore((s) => s.currentLocation);
 
   const navReadyCount = offlineRegions.filter((r) => r.navigationReady).length;
 
@@ -179,7 +164,7 @@ export default function ProfileScreen() {
     const now = Date.now();
     addPrivacyZone({
       id: `pz_${now}`,
-      userId: user.isGuest ? null : user.id,
+      userId: null,
       name: `Privacy Zone ${privacyZones.length + 1}`,
       centerLat: currentLocation?.latitude ?? 14.5995,
       centerLng: currentLocation?.longitude ?? 120.9842,
@@ -197,44 +182,6 @@ export default function ProfileScreen() {
     updateSettings({ defaultActivityVisibility: next });
   };
 
-  const handleCheckUpdate = async () => {
-    setCheckingUpdate(true);
-    const res = await checkForAppUpdate(KIP_CURRENT_VERSION);
-    setUpdateResult(res);
-    setCheckingUpdate(false);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
-
-  const handleSyncNow = async () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (isOffline) {
-      setSyncMessage('Offline: all journeys remain safely queued in local SQLite outbox.');
-      return;
-    }
-    if (user.isGuest) {
-      router.push('/auth');
-      return;
-    }
-    try {
-      setSyncMessage('Syncing local SQLite outbox to Neon PostgreSQL...');
-      const res = await syncPendingOutboxWithApi();
-      setSyncMessage(res.message);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (err) {
-      setSyncMessage(
-        err instanceof Error
-          ? `Sync paused (${err.message}). Local data is safe.`
-          : 'Sync paused. Local data is safe.',
-      );
-    }
-  };
-
-  const handleSignOut = async () => {
-    await logoutFromApi();
-    setSyncMessage('Signed out. Local SQLite data remains on your device.');
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
-
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -246,14 +193,12 @@ export default function ProfileScreen() {
     >
       <LargeTitleHeader title="Profile" />
 
-      {/* Apple-ID-Style Identity Card */}
+      {/* Material 3 Expressive 100% Offline Device Card */}
       <View
         style={[
           styles.identityCard,
           {
-            backgroundColor: colors.surface,
-            borderColor: isDark ? 'transparent' : colors.separator,
-            borderWidth: isDark ? 0 : KIP_HAIRLINE,
+            backgroundColor: colors.primaryContainer,
           },
         ]}
       >
@@ -261,33 +206,34 @@ export default function ProfileScreen() {
           <View
             style={[
               styles.identityAvatar,
-              { backgroundColor: colors.surfaceElevated },
+              { backgroundColor: colors.surfaceContainerLowest },
             ]}
           >
-            <KipMascot state="idle" size={52} />
+            <KipMascot state="idle" size={50} />
           </View>
           <View style={styles.identityMeta}>
-            <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.title1,
+                { color: colors.onPrimaryContainer },
+              ]}
+            >
               {user.displayName}
             </Text>
             <View style={styles.identityBadges}>
-              <KipBadge
-                label={user.isGuest ? 'Guest Mode' : `@${user.username}`}
-                tone="secondary"
-              />
-              <KipBadge label="Local-First" tone="neutral" />
+              <KipBadge label="100% Offline" tone="neutral" />
+              <KipBadge label="On-Device SQLite" tone="secondary" />
             </View>
           </View>
         </View>
         <Text
           style={[
             KIP_TYPOGRAPHY.subhead,
-            { color: colors.textSecondary, marginTop: KIP_SPACING.md },
+            { color: colors.onPrimaryContainer, opacity: 0.86, marginTop: KIP_SPACING.md },
           ]}
         >
-          {user.isGuest
-            ? 'Maps, GPS tracking, and local AI work without an account. Creating one later safely migrates all local journeys.'
-            : 'Connected to KIP Cloud Sync. Newer local edits always take precedence.'}
+          {activities.length} local journey{activities.length === 1 ? '' : 's'} ·{' '}
+          {savedPlaces.length} saved place{savedPlaces.length === 1 ? '' : 's'}. Zero accounts, zero cloud servers.
         </Text>
       </View>
 
@@ -307,7 +253,7 @@ export default function ProfileScreen() {
               ? 'No regional packs installed yet'
               : `${navReadyCount} of ${offlineRegions.length} navigation-ready`
           }
-          icon={<LayersIcon size={16} color="#FFFFFF" />}
+          icon={<LayersIcon size={18} color="#FFFFFF" />}
           iconBg={KIP_ICON_BADGE_COLORS.maps}
           value={String(offlineRegions.length)}
           rightAccessory={
@@ -322,7 +268,7 @@ export default function ProfileScreen() {
             key={region.id}
             title={region.name}
             subtitle={`${Math.round(region.downloadedBytes / 1_000_000)} / ${Math.round(region.totalBytes / 1_000_000)} MB · v${region.version}`}
-            icon={<DownloadIcon size={16} color="#FFFFFF" />}
+            icon={<DownloadIcon size={18} color="#FFFFFF" />}
             iconBg={KIP_ICON_BADGE_COLORS.maps}
             rightAccessory={
               <KipBadge
@@ -361,7 +307,7 @@ export default function ProfileScreen() {
               key={m.id}
               title={m.name}
               subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · Min ${Math.round(m.minRamMb / 1024)} GB RAM · ${m.license}`}
-              icon={<CpuIcon size={16} color="#FFFFFF" />}
+              icon={<CpuIcon size={18} color="#FFFFFF" />}
               iconBg={KIP_ICON_BADGE_COLORS.ai}
               onPress={() => void handleModelPress(m)}
               rightAccessory={<KipBadge label={badgeLabel} tone={badge.tone} />}
@@ -373,14 +319,14 @@ export default function ProfileScreen() {
       {/* Privacy & Safety */}
       <InsetGroupedSection
         title="Privacy & Safety"
-        footer="Privacy zones automatically trim start and end coordinates before sharing."
+        footer="Privacy zones automatically trim start and end coordinates on exported tracks."
       >
         {privacyZones.map((z) => (
           <InsetRow
             key={z.id}
             title={z.name}
             subtitle={`${z.radiusMeters}m radius · ${z.centerLat.toFixed(4)}, ${z.centerLng.toFixed(4)}`}
-            icon={<ShieldIcon size={16} color="#FFFFFF" />}
+            icon={<ShieldIcon size={18} color="#FFFFFF" />}
             iconBg={KIP_ICON_BADGE_COLORS.privacy}
             rightAccessory={
               <KipBadge
@@ -397,7 +343,7 @@ export default function ProfileScreen() {
               ? 'Protect home or work start/end points'
               : `${privacyZones.length} active zone${privacyZones.length === 1 ? '' : 's'} configured`
           }
-          icon={<PlusIcon size={16} color="#FFFFFF" />}
+          icon={<PlusIcon size={18} color="#FFFFFF" />}
           iconBg={KIP_ICON_BADGE_COLORS.privacy}
           tintTitle
           onPress={handleAddHomePrivacyZone}
@@ -407,40 +353,11 @@ export default function ProfileScreen() {
         <InsetRow
           title="Default Visibility"
           subtitle="Applied to newly recorded journeys"
-          icon={<ShieldIcon size={16} color="#FFFFFF" filled />}
+          icon={<ShieldIcon size={18} color="#FFFFFF" filled />}
           iconBg={KIP_ICON_BADGE_COLORS.privacy}
           value={formatVisibilityLabel(settings.defaultActivityVisibility)}
           onPress={handleCycleVisibility}
           showChevron
-        />
-      </InsetGroupedSection>
-
-      {/* Local-First Sync */}
-      <InsetGroupedSection
-        title="Local-First Sync"
-        footer={
-          syncMessage ??
-          'SQLite outbox syncs automatically when online. Newer local edits always take precedence.'
-        }
-      >
-        <InsetRow
-          title="Sync Now"
-          subtitle={
-            isOffline
-              ? `Offline · ${activities.length} journey${activities.length === 1 ? '' : 's'} queued locally`
-              : `${activities.length} local journey${activities.length === 1 ? '' : 's'} on device`
-          }
-          icon={<RefreshIcon size={16} color="#FFFFFF" />}
-          iconBg={KIP_ICON_BADGE_COLORS.sync}
-          onPress={handleSyncNow}
-          haptic="none"
-          showChevron={false}
-          rightAccessory={
-            <KipBadge
-              label={isOffline ? 'Offline' : 'Outbox OK'}
-              tone={isOffline ? 'accent' : 'success'}
-            />
-          }
         />
       </InsetGroupedSection>
 
@@ -450,9 +367,9 @@ export default function ProfileScreen() {
           title="Appearance"
           icon={
             isDark ? (
-              <MoonIcon size={16} color="#FFFFFF" />
+              <MoonIcon size={18} color="#FFFFFF" />
             ) : (
-              <SunIcon size={16} color="#FFFFFF" />
+              <SunIcon size={18} color="#FFFFFF" />
             )
           }
           iconBg={KIP_ICON_BADGE_COLORS.preferences}
@@ -470,7 +387,7 @@ export default function ProfileScreen() {
         />
         <InsetRow
           title="Units"
-          icon={<SettingsIcon size={16} color="#FFFFFF" />}
+          icon={<SettingsIcon size={18} color="#FFFFFF" />}
           iconBg={KIP_ICON_BADGE_COLORS.preferences}
           rightAccessory={
             <SegmentedControl
@@ -484,48 +401,10 @@ export default function ProfileScreen() {
             />
           }
         />
-      </InsetGroupedSection>
-
-      {/* App Updates & Onboarding */}
-      <InsetGroupedSection
-        title="App Updates"
-        footer={
-          updateResult
-            ? updateResult.message
-            : 'Works offline; check GitHub Releases over Wi-Fi for newer Android APKs.'
-        }
-      >
-        <InsetRow
-          title={checkingUpdate ? 'Checking for Updates...' : 'Check for Updates'}
-          subtitle={`KIP v${KIP_CURRENT_VERSION}`}
-          icon={<DownloadIcon size={16} color="#FFFFFF" />}
-          iconBg={KIP_ICON_BADGE_COLORS.updates}
-          disabled={checkingUpdate}
-          onPress={() => void handleCheckUpdate()}
-          haptic="none"
-          showChevron={updateResult?.status !== 'up_to_date'}
-          rightAccessory={
-            updateResult?.status === 'up_to_date' ? (
-              <CheckCircleIcon size={18} color={colors.success} />
-            ) : undefined
-          }
-        >
-          {updateResult?.status === 'update_available' &&
-          updateResult.downloadUrl ? (
-            <TactileButton
-              label={`Download ${updateResult.latestVersion} APK`}
-              variant="primary"
-              size="md"
-              fullWidth
-              icon={<DownloadIcon size={16} color={colors.textInverse} />}
-              onPress={() => void openUpdateDownload(updateResult.downloadUrl!)}
-            />
-          ) : null}
-        </InsetRow>
         <InsetRow
           title="View Onboarding"
           subtitle="Revisit permissions & offline guide"
-          icon={<CompassIcon size={16} color="#FFFFFF" />}
+          icon={<CompassIcon size={18} color="#FFFFFF" />}
           iconBg={KIP_ICON_BADGE_COLORS.explore}
           onPress={() => router.push('/onboarding')}
           showChevron
@@ -541,8 +420,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: KIP_SPACING.lg,
   },
   identityCard: {
-    borderRadius: KIP_RADII.lg,
-    padding: KIP_SPACING.lg,
+    borderRadius: KIP_RADII.sheet,
+    padding: KIP_SPACING.section,
   },
   identityTop: {
     flexDirection: 'row',
@@ -550,9 +429,9 @@ const styles = StyleSheet.create({
     gap: KIP_SPACING.md,
   },
   identityAvatar: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -567,9 +446,9 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   appearanceSegment: {
-    width: 144,
+    width: 148,
   },
   unitsSegment: {
-    width: 158,
+    width: 162,
   },
 });

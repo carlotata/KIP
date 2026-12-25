@@ -1,6 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "version": 2,
-  "regions": ["sin1"],
-  "buildCommand": "pnpm --filter @kip/api run vercel-build"
-}

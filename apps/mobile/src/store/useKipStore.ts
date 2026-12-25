@@ -44,7 +44,6 @@ export interface KipAppState {
   messages: ChatMessage[];
 
   completeOnboarding: () => void;
-  setOfflineStatus: (isOffline: boolean) => void;
   setMascotState: (state: MascotState) => void;
   setCurrentLocation: (coords: Coordinates, accuracyMeters: number) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
@@ -58,14 +57,13 @@ export interface KipAppState {
   setAiModels: (models: AIModelSpec[]) => void;
   updateAiModel: (modelId: string, patch: Partial<AIModelSpec>) => void;
   setLoadedAiModel: (modelId: string | null) => void;
-  upgradeGuestToRegistered: (profile: UserProfile) => void;
   hydrateFromDisk: (data: HydratedKipData) => void;
 }
 
-const DEFAULT_GUEST_PROFILE: UserProfile = {
-  id: 'guest-local',
-  username: 'guest',
-  displayName: 'Guest Pathfinder',
+const LOCAL_DEVICE_PROFILE: UserProfile = {
+  id: 'local-device',
+  username: 'local',
+  displayName: 'Local Explorer',
   email: null,
   avatarUrl: null,
   bio: null,
@@ -84,7 +82,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   arrivalConfig: DEFAULT_ARRIVAL_CONFIG,
   reducedMotionOverride: null,
   backgroundTrackingEnabled: true,
-  offlineOnlyMode: false,
+  offlineOnlyMode: true,
   cloudSyncEnabled: false,
   selectedAiModelId: null,
 };
@@ -92,11 +90,11 @@ const DEFAULT_SETTINGS: AppSettings = {
 export const useKipStore = create<KipAppState>((set) => ({
   initialized: true,
   onboardingCompleted: false,
-  isOffline: false,
+  isOffline: true,
   mascotState: 'idle',
   currentLocation: null,
   gpsAccuracyMeters: null,
-  user: DEFAULT_GUEST_PROFILE,
+  user: LOCAL_DEVICE_PROFILE,
   settings: DEFAULT_SETTINGS,
   offlineRegions: [],
   savedPlaces: [],
@@ -109,13 +107,12 @@ export const useKipStore = create<KipAppState>((set) => ({
   messages: [],
 
   completeOnboarding: () => set({ onboardingCompleted: true }),
-  setOfflineStatus: (isOffline) => set({ isOffline }),
   setMascotState: (mascotState) => set({ mascotState }),
   setCurrentLocation: (coords, accuracyMeters) =>
     set({ currentLocation: coords, gpsAccuracyMeters: accuracyMeters }),
   updateSettings: (patch) =>
     set((s) => {
-      const next = { ...s.settings, ...patch };
+      const next = { ...s.settings, ...patch, offlineOnlyMode: true, cloudSyncEnabled: false };
       void persistSettings(next).catch(() => {});
       return { settings: next };
     }),
@@ -156,16 +153,6 @@ export const useKipStore = create<KipAppState>((set) => ({
       aiModels: s.aiModels.map((m) => (m.id === modelId ? { ...m, ...patch } : m)),
     })),
   setLoadedAiModel: (loadedAiModelId) => set({ loadedAiModelId }),
-  upgradeGuestToRegistered: (profile) =>
-    set((s) => ({
-      user: profile,
-      activities: s.activities.map((a) =>
-        a.userId === null ? { ...a, userId: profile.id } : a,
-      ),
-      savedPlaces: s.savedPlaces.map((p) =>
-        p.userId === null ? { ...p, userId: profile.id } : p,
-      ),
-    })),
   hydrateFromDisk: (data) =>
     set((s) => ({
       activities: data.activities,
@@ -174,7 +161,7 @@ export const useKipStore = create<KipAppState>((set) => ({
       privacyZones: data.privacyZones,
       messages: data.messages,
       settings: data.settingsPatch
-        ? { ...s.settings, ...data.settingsPatch }
+        ? { ...s.settings, ...data.settingsPatch, offlineOnlyMode: true, cloudSyncEnabled: false }
         : s.settings,
     })),
 }));

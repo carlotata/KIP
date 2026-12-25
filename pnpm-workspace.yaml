@@ -5,9 +5,8 @@ packages:
 nodeLinker: hoisted
 
 allowBuilds:
+  '@nestjs/core': set this to true or false
+  '@prisma/client': set this to true or false
+  '@prisma/engines': set this to true or false
   esbuild: true
-  argon2: true
-  prisma: true
-  "@prisma/engines": true
-  "@prisma/client": true
-  "@nestjs/core": true
+  prisma: set this to true or false

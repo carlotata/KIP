@@ -14,7 +14,6 @@ import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
 import type { ActivityRecord, ActivityType } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_HAIRLINE,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -77,34 +76,34 @@ function getActivityBadgeStyle(type: ActivityType): {
     case 'running':
       return {
         bg: KIP_ICON_BADGE_COLORS.record,
-        icon: <FlameIcon size={16} color="#FFFFFF" />,
+        icon: <FlameIcon size={18} color="#FFFFFF" />,
       };
     case 'cycling':
       return {
         bg: KIP_ICON_BADGE_COLORS.maps,
-        icon: <RouteIcon size={16} color="#FFFFFF" />,
+        icon: <RouteIcon size={18} color="#FFFFFF" />,
       };
     case 'hiking':
       return {
         bg: KIP_ICON_BADGE_COLORS.ai,
-        icon: <MountainIcon size={16} color="#FFFFFF" />,
+        icon: <MountainIcon size={18} color="#FFFFFF" />,
       };
     case 'outdoor':
       return {
         bg: KIP_ICON_BADGE_COLORS.privacy,
-        icon: <CompassIcon size={16} color="#FFFFFF" />,
+        icon: <CompassIcon size={18} color="#FFFFFF" />,
       };
     case 'walking':
     default:
       return {
         bg: KIP_ICON_BADGE_COLORS.explore,
-        icon: <ActivityIcon size={16} color="#FFFFFF" />,
+        icon: <ActivityIcon size={18} color="#FFFFFF" />,
       };
   }
 }
 
 export default function ActivitiesScreen() {
-  const { colors, isDark, reduceMotion } = useKipTheme();
+  const { colors, reduceMotion } = useKipTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const activities = useKipStore((s) => s.activities);
@@ -147,9 +146,7 @@ export default function ActivitiesScreen() {
   );
 
   const renderActivityItem = useCallback(
-    ({ item, index }: { item: ActivityRecord; index: number }) => {
-      const isFirst = index === 0;
-      const isLast = index === visibleActivities.length - 1;
+    ({ item }: { item: ActivityRecord }) => {
       const isExpanded = expandedId === item.id;
       const badge = getActivityBadgeStyle(item.type);
       const dateStr = new Date(item.startedAt).toLocaleDateString(undefined, {
@@ -160,18 +157,9 @@ export default function ActivitiesScreen() {
       return (
         <View
           style={[
-            styles.groupedRowShell,
+            styles.journeyCard,
             {
-              backgroundColor: colors.surface,
-              borderColor: isDark ? 'transparent' : colors.separator,
-              borderLeftWidth: isDark ? 0 : KIP_HAIRLINE,
-              borderRightWidth: isDark ? 0 : KIP_HAIRLINE,
-              borderTopWidth: !isDark && isFirst ? KIP_HAIRLINE : 0,
-              borderBottomWidth: !isDark && isLast ? KIP_HAIRLINE : 0,
-              borderTopLeftRadius: isFirst ? KIP_RADII.lg : 0,
-              borderTopRightRadius: isFirst ? KIP_RADII.lg : 0,
-              borderBottomLeftRadius: isLast ? KIP_RADII.lg : 0,
-              borderBottomRightRadius: isLast ? KIP_RADII.lg : 0,
+              backgroundColor: colors.surfaceContainerLow,
             },
           ]}
         >
@@ -184,7 +172,9 @@ export default function ActivitiesScreen() {
             onPress={() => toggleExpand(item.id)}
             accessibilityLabel={`${item.title}, ${ACTIVITY_TYPE_LABELS[item.type]}, ${formatDistance(item.distanceMeters, units)}, ${formatDuration(item.elapsedDurationMs)}`}
             accessibilityHint={
-              isExpanded ? 'Double tap to collapse journey details' : 'Double tap to inspect elevation, speed, and privacy'
+              isExpanded
+                ? 'Double tap to collapse journey details'
+                : 'Double tap to inspect elevation, speed, and privacy'
             }
             rightAccessory={
               <View style={styles.rowMetricsWrap}>
@@ -193,7 +183,7 @@ export default function ActivitiesScreen() {
                     style={[
                       KIP_TYPOGRAPHY.body,
                       KIP_TABULAR_NUMS,
-                      { color: colors.tint, fontWeight: '600' },
+                      { color: colors.primary, fontWeight: '700' },
                     ]}
                   >
                     {formatDistance(item.distanceMeters, units)}
@@ -209,9 +199,9 @@ export default function ActivitiesScreen() {
                   </Text>
                 </View>
                 {isExpanded ? (
-                  <ChevronDownIcon size={15} color={colors.tint} />
+                  <ChevronDownIcon size={16} color={colors.primary} />
                 ) : (
-                  <ChevronRightIcon size={15} color={colors.textTertiary} />
+                  <ChevronRightIcon size={16} color={colors.textTertiary} />
                 )}
               </View>
             }
@@ -221,8 +211,7 @@ export default function ActivitiesScreen() {
                 style={[
                   styles.detailDrawer,
                   {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.separator,
+                    backgroundColor: colors.surfaceContainerHigh,
                   },
                 ]}
               >
@@ -240,7 +229,7 @@ export default function ActivitiesScreen() {
                     style={[
                       KIP_TYPOGRAPHY.body,
                       KIP_TABULAR_NUMS,
-                      { color: colors.text, fontWeight: '600', marginTop: 3 },
+                      { color: colors.text, fontWeight: '700', marginTop: 4 },
                     ]}
                   >
                     {item.elevationGainMeters !== null
@@ -250,10 +239,6 @@ export default function ActivitiesScreen() {
                       : '—'}
                   </Text>
                 </View>
-
-                <View
-                  style={[styles.detailDivider, { backgroundColor: colors.separator }]}
-                />
 
                 <View style={styles.detailCell}>
                   <View style={styles.detailLabelRow}>
@@ -269,20 +254,16 @@ export default function ActivitiesScreen() {
                     style={[
                       KIP_TYPOGRAPHY.body,
                       KIP_TABULAR_NUMS,
-                      { color: colors.text, fontWeight: '600', marginTop: 3 },
+                      { color: colors.text, fontWeight: '700', marginTop: 4 },
                     ]}
                   >
                     {formatSpeed(item.averageSpeedMps, units)}
                   </Text>
                 </View>
 
-                <View
-                  style={[styles.detailDivider, { backgroundColor: colors.separator }]}
-                />
-
                 <View style={styles.detailCell}>
                   <View style={styles.detailLabelRow}>
-                    <ShieldIcon size={13} color={colors.accent} />
+                    <ShieldIcon size={13} color={colors.tertiary} />
                     <Text
                       style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}
                       maxFontSizeMultiplier={1.25}
@@ -293,7 +274,7 @@ export default function ActivitiesScreen() {
                   <Text
                     style={[
                       KIP_TYPOGRAPHY.body,
-                      { color: colors.text, fontWeight: '600', marginTop: 3 },
+                      { color: colors.text, fontWeight: '700', marginTop: 4 },
                     ]}
                   >
                     {formatVisibility(item.visibility)}
@@ -302,32 +283,20 @@ export default function ActivitiesScreen() {
               </View>
             ) : null}
           </InsetRow>
-
-          {!isLast ? (
-            <View
-              style={[
-                styles.insetDivider,
-                { backgroundColor: colors.separator },
-              ]}
-            />
-          ) : null}
         </View>
       );
     },
     [
-      colors.accent,
-      colors.separator,
-      colors.surface,
-      colors.surfaceElevated,
+      colors.primary,
+      colors.surfaceContainerHigh,
+      colors.surfaceContainerLow,
+      colors.tertiary,
       colors.text,
       colors.textSecondary,
       colors.textTertiary,
-      colors.tint,
       expandedId,
-      isDark,
       toggleExpand,
       units,
-      visibleActivities.length,
     ],
   );
 
@@ -349,35 +318,30 @@ export default function ActivitiesScreen() {
               rightAccessory={<KipBadge label="On Device" tone="neutral" />}
             />
 
-            {/* 7-Day Activity Summary Surface */}
+            {/* Expressive 7-Day Activity Summary Card */}
             <View
               style={[
                 styles.summaryCard,
                 {
-                  backgroundColor: colors.surface,
-                  borderColor: isDark ? 'transparent' : colors.separator,
-                  borderWidth: isDark ? 0 : KIP_HAIRLINE,
+                  backgroundColor: colors.surfaceContainerLow,
                 },
               ]}
             >
               <View style={styles.summaryTop}>
                 <Text
                   accessibilityRole="header"
-                  style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}
+                  style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
                 >
                   Last 7 Days
                 </Text>
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.footnote,
-                    KIP_TABULAR_NUMS,
-                    { color: colors.textSecondary },
-                  ]}
-                >
-                  {weeklyStats.count === 1
-                    ? '1 journey'
-                    : `${weeklyStats.count} journeys`}
-                </Text>
+                <KipBadge
+                  label={
+                    weeklyStats.count === 1
+                      ? '1 journey'
+                      : `${weeklyStats.count} journeys`
+                  }
+                  tone="secondary"
+                />
               </View>
 
               <View style={styles.summaryMetricsRow}>
@@ -397,7 +361,7 @@ export default function ActivitiesScreen() {
 
                 <View style={styles.summaryMetricCol}>
                   <Text
-                    style={[styles.summaryMetricValue, { color: colors.tint }]}
+                    style={[styles.summaryMetricValue, { color: colors.primary }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
@@ -432,7 +396,6 @@ export default function ActivitiesScreen() {
                 </View>
               </View>
 
-              {/* 7-Day Rounded-Cap Bar Chart with Subtle Gridline */}
               <View
                 style={styles.chartWrap}
                 accessible
@@ -444,7 +407,7 @@ export default function ActivitiesScreen() {
                     y1={30}
                     x2={272}
                     y2={30}
-                    stroke={colors.separator}
+                    stroke={colors.outlineVariant}
                     strokeWidth={1}
                     strokeDasharray="3 4"
                   />
@@ -453,31 +416,35 @@ export default function ActivitiesScreen() {
                     y1={60}
                     x2={272}
                     y2={60}
-                    stroke={colors.separator}
+                    stroke={colors.outlineVariant}
                     strokeWidth={1}
                   />
                   {weeklyStats.byDay.map((meters, idx) => {
                     const barH =
                       meters > 0
-                        ? Math.max(10, Math.round((meters / weeklyStats.maxDay) * 50))
-                        : 6;
-                    const x = idx * 40 + 11;
+                        ? Math.max(12, Math.round((meters / weeklyStats.maxDay) * 50))
+                        : 8;
+                    const x = idx * 40 + 10;
                     const y = 60 - barH;
                     return (
                       <React.Fragment key={idx}>
                         <Rect
                           x={x}
                           y={y}
-                          width={18}
+                          width={20}
                           height={barH}
-                          rx={6}
-                          fill={meters > 0 ? colors.tint : colors.surfaceElevated}
+                          rx={8}
+                          fill={
+                            meters > 0
+                              ? colors.primary
+                              : colors.surfaceContainerHighest
+                          }
                         />
                         <SvgText
-                          x={x + 9}
+                          x={x + 10}
                           y={79}
                           fontSize="11"
-                          fontWeight="600"
+                          fontWeight="700"
                           fill={meters > 0 ? colors.text : colors.textSecondary}
                           textAnchor="middle"
                         >
@@ -496,20 +463,27 @@ export default function ActivitiesScreen() {
                 style={[
                   KIP_TYPOGRAPHY.subhead,
                   styles.sectionLabel,
-                  { color: colors.textSecondary },
+                  { color: colors.primary },
                 ]}
               >
-                RECORDED JOURNEYS
+                Recorded Journeys
               </Text>
             ) : null}
           </View>
         }
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <KipMascot state="idle" size={88} />
+            <View
+              style={[
+                styles.emptyMascotRing,
+                { backgroundColor: colors.primaryContainer },
+              ]}
+            >
+              <KipMascot state="idle" size={84} />
+            </View>
             <Text
               style={[
-                KIP_TYPOGRAPHY.title2,
+                KIP_TYPOGRAPHY.title1,
                 { color: colors.text, marginTop: KIP_SPACING.lg, textAlign: 'center' },
               ]}
             >
@@ -532,7 +506,7 @@ export default function ActivitiesScreen() {
               label="Start First Journey"
               variant="primary"
               size="lg"
-              icon={<PlayIcon size={16} color={colors.textInverse} />}
+              icon={<PlayIcon size={16} color={colors.onPrimary} />}
               onPress={() => router.push('/(tabs)/record')}
               style={styles.emptyCta}
             />
@@ -562,8 +536,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: KIP_SPACING.lg,
   },
   summaryCard: {
-    borderRadius: 18,
-    padding: KIP_SPACING.lg,
+    borderRadius: KIP_RADII.sheet,
+    padding: KIP_SPACING.section,
   },
   summaryTop: {
     flexDirection: 'row',
@@ -582,7 +556,7 @@ const styles = StyleSheet.create({
   },
   summaryMetricValue: {
     fontSize: KIP_TYPOGRAPHY.metricValue.fontSize,
-    fontWeight: KIP_TYPOGRAPHY.metricValue.fontWeight,
+    fontWeight: '800',
     lineHeight: KIP_TYPOGRAPHY.metricValue.lineHeight,
     letterSpacing: KIP_TYPOGRAPHY.metricValue.letterSpacing,
     fontVariant: ['tabular-nums'],
@@ -594,18 +568,15 @@ const styles = StyleSheet.create({
     marginTop: KIP_SPACING.lg,
   },
   sectionLabel: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    paddingHorizontal: KIP_SPACING.lg,
+    fontWeight: '700',
+    paddingHorizontal: KIP_SPACING.xs,
     marginTop: KIP_SPACING.xl,
     marginBottom: KIP_SPACING.sm,
   },
-  groupedRowShell: {
+  journeyCard: {
+    borderRadius: KIP_RADII.lg,
+    marginBottom: 10,
     overflow: 'hidden',
-  },
-  insetDivider: {
-    height: KIP_HAIRLINE,
-    marginLeft: 58,
   },
   rowMetricsWrap: {
     flexDirection: 'row',
@@ -619,7 +590,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: KIP_RADII.md,
-    borderWidth: KIP_HAIRLINE,
     paddingVertical: KIP_SPACING.md,
     paddingHorizontal: KIP_SPACING.sm,
   },
@@ -632,18 +602,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  detailDivider: {
-    width: KIP_HAIRLINE,
-    height: 28,
-  },
   sectionFooter: {
-    paddingHorizontal: KIP_SPACING.lg,
+    paddingHorizontal: KIP_SPACING.xs,
     marginTop: KIP_SPACING.sm,
   },
   emptyBox: {
     alignItems: 'center',
-    paddingTop: KIP_SPACING.xxl + KIP_SPACING.sm,
+    paddingTop: KIP_SPACING.xxl,
     paddingHorizontal: KIP_SPACING.lg,
+  },
+  emptyMascotRing: {
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyCta: {
     marginTop: KIP_SPACING.xl,

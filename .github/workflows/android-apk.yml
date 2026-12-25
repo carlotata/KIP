@@ -42,13 +42,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build shared workspace packages and Prisma client
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/kip_ci
-          DIRECT_URL: postgresql://ci:ci@localhost:5432/kip_ci
-        run: |
-          pnpm --filter @kip/api prisma:generate
-          pnpm build
+      - name: Build shared workspace packages
+        run: pnpm build
 
       - name: Run typecheck and unit tests
         run: |
@@ -57,12 +52,10 @@ jobs:
 
       - name: Create mobile .env from template
         env:
-          API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
           OFFLINE_MANIFEST_URL: ${{ vars.EXPO_PUBLIC_OFFLINE_MANIFEST_URL }}
           AI_MANIFEST_URL: ${{ vars.EXPO_PUBLIC_AI_MODEL_MANIFEST_URL }}
         run: |
           cat << EOF > apps/mobile/.env
-          EXPO_PUBLIC_API_URL=${API_URL:-http://localhost:3000/api/v1}
           EXPO_PUBLIC_OFFLINE_MANIFEST_URL=${OFFLINE_MANIFEST_URL:-https://tiles.example.com/kip/regions/manifest.json}
           EXPO_PUBLIC_AI_MODEL_MANIFEST_URL=${AI_MANIFEST_URL:-https://models.example.com/kip/models/manifest.json}
           EOF
@@ -90,5 +83,5 @@ jobs:
           TAG="v0.1.0-build.${{ github.run_number }}"
           gh release create "$TAG" KIP-android-arm64.apk \
             --title "KIP $TAG (Android arm64)" \
-            --notes "Automated Android arm64-v8a release APK for KIP (Knowledgeable Intelligent Pathfinder)." \
+            --notes "Automated Android arm64-v8a release APK for KIP (100% Offline Pathfinder)." \
             --latest

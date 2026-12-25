@@ -1,7 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Animated,
-  Easing,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,19 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
-import Svg, {
-  Circle,
-  Defs,
-  G,
-  Line,
-  Path,
-  Polygon,
-  RadialGradient,
-  Stop,
-} from 'react-native-svg';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_HAIRLINE,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -54,32 +41,8 @@ import {
 } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 
-function projectPlaceToCanvas(
-  lat: number,
-  lng: number,
-  anchorLat: number | null,
-  anchorLng: number | null,
-  index: number,
-): { x: number; y: number } {
-  if (anchorLat !== null && anchorLng !== null) {
-    const dx = (lng - anchorLng) * 1800;
-    const dy = -(lat - anchorLat) * 1800;
-    const clampedX = Math.max(54, Math.min(346, 200 + dx));
-    const clampedY = Math.max(92, Math.min(340, 210 + dy));
-    return { x: clampedX, y: clampedY };
-  }
-  const presets = [
-    { x: 118, y: 158 },
-    { x: 282, y: 146 },
-    { x: 136, y: 274 },
-    { x: 274, y: 266 },
-    { x: 204, y: 122 },
-  ];
-  return presets[index % presets.length] ?? { x: 204, y: 122 };
-}
-
 export default function MapScreen() {
-  const { colors, isDark, reduceMotion, floatingShadow } = useKipTheme();
+  const { colors, floatingShadow } = useKipTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const router = useRouter();
@@ -101,41 +64,6 @@ export default function MapScreen() {
   const setActiveRoute = useKipStore((s) => s.setActiveRoute);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
 
-  // Pulsing GPS beacon animation (respects Reduce Motion)
-  const pulseAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (reduceMotion) {
-      pulseAnim.setValue(0.35);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulseAnim, reduceMotion]);
-
-  const pulseScale = pulseAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.85, 2.35],
-  });
-  const pulseOpacity = pulseAnim.interpolate({
-    inputRange: [0, 0.25, 1],
-    outputRange: [0.45, 0.35, 0],
-  });
-
   const navReadyCount = useMemo(
     () => offlineRegions.filter((r) => r.navigationReady).length,
     [offlineRegions],
@@ -145,25 +73,10 @@ export default function MapScreen() {
     [offlineRegions],
   );
 
-  const canvasPins = useMemo(
-    () =>
-      savedPlaces.slice(0, 6).map((place, idx) => ({
-        place,
-        pos: projectPlaceToCanvas(
-          place.latitude,
-          place.longitude,
-          currentLocation?.latitude ?? null,
-          currentLocation?.longitude ?? null,
-          idx,
-        ),
-      })),
-    [savedPlaces, currentLocation],
-  );
-
   const isLandscape = windowWidth > windowHeight;
   const mapHeight = isLandscape
-    ? Math.max(240, Math.round(windowHeight * 0.56))
-    : Math.max(380, Math.round(windowHeight * 0.62));
+    ? Math.max(240, Math.round(windowHeight * 0.58))
+    : Math.max(410, Math.round(windowHeight * 0.66));
 
   const handleLocateMe = async () => {
     setLocError(null);
@@ -222,7 +135,7 @@ export default function MapScreen() {
     ? colors.warning
     : gpsAccuracyMeters !== null && gpsAccuracyMeters <= 25
       ? colors.success
-      : colors.tint;
+      : colors.primary;
 
   const readinessTitle =
     navReadyCount > 0
@@ -238,21 +151,18 @@ export default function MapScreen() {
         ? 'Download routing graphs in Profile for offline turn-by-turn'
         : 'Download a region pack in Profile for airplane-mode routing';
 
-  const scaleLabel = units === 'imperial' ? '600 ft' : '200 m';
-
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Top 62% Full-Bleed Dark-First Topographic Map Viewport */}
+      {/* Edge-to-Edge Live Interactive MapLibre Viewport */}
       <View
         style={[
           styles.mapViewport,
           {
             height: mapHeight,
-            backgroundColor: colors.primary,
+            backgroundColor: colors.surfaceContainerLowest,
           },
         ]}
       >
-        {/* Live Interactive MapLibre Vector Map */}
         <KipMapCanvas
           currentLocation={currentLocation}
           savedPlaces={savedPlaces}
@@ -260,11 +170,11 @@ export default function MapScreen() {
           recenterNonce={recenterNonce}
         />
 
-        {/* Floating Top Pill Search Bar + Compact Contextual Status */}
+        {/* Material 3 Expressive Floating Search Bar */}
         <View
           style={[
             styles.topChrome,
-            { paddingTop: Math.max(insets.top + 8, 20) },
+            { paddingTop: Math.max(insets.top + 10, 22) },
           ]}
         >
           <TactilePressable
@@ -276,13 +186,12 @@ export default function MapScreen() {
             contentStyle={[
               styles.searchPill,
               {
-                backgroundColor: colors.chromeOverlay,
-                borderColor: colors.borderSubtle,
+                backgroundColor: colors.surfaceContainerHigh,
               },
               floatingShadow,
             ]}
           >
-            <SearchIcon color={colors.textSecondary} size={18} />
+            <SearchIcon color={colors.textSecondary} size={20} />
             <Text
               style={[
                 KIP_TYPOGRAPHY.body,
@@ -292,7 +201,12 @@ export default function MapScreen() {
             >
               Search places or trailheads
             </Text>
-            <View style={styles.searchTrailingStatus}>
+            <View
+              style={[
+                styles.searchStatusChip,
+                { backgroundColor: colors.surfaceContainerLow },
+              ]}
+            >
               <View
                 style={[styles.statusDot, { backgroundColor: statusDotColor }]}
               />
@@ -300,7 +214,7 @@ export default function MapScreen() {
                 style={[
                   KIP_TYPOGRAPHY.caption,
                   KIP_TABULAR_NUMS,
-                  { color: colors.textSecondary },
+                  { color: colors.text },
                 ]}
                 maxFontSizeMultiplier={1.2}
               >
@@ -321,36 +235,37 @@ export default function MapScreen() {
                 <KipBadge
                   label="Offline Mode"
                   tone="accent"
-                  icon={<WifiOffIcon size={13} color={colors.accent} />}
+                  icon={<WifiOffIcon size={13} color={colors.onTertiaryContainer} />}
                 />
               ) : null}
               {locating ? (
                 <KipBadge
                   label="Acquiring GPS..."
-                  tone="secondary"
-                  icon={<GpsIcon size={13} color={colors.tint} />}
+                  tone="success"
+                  icon={<GpsIcon size={13} color={colors.onPrimaryContainer} />}
                 />
               ) : null}
             </View>
           ) : null}
         </View>
 
-        {/* Right-Side Apple Maps-Style Stacked FloatingCapsule (horizontal in landscape) */}
+        {/* Material 3 Expressive Floating Toolbar / FAB Cluster */}
         <View
           style={[
             styles.rightCapsuleAnchor,
-            { bottom: isLandscape ? 64 : 62 },
+            { bottom: isLandscape ? 54 : 58 },
           ]}
         >
           <FloatingCapsule
             orientation={isLandscape ? 'horizontal' : 'vertical'}
-            autoDividers
           >
             <FloatingCapsuleButton
               icon={
                 <GpsIcon
                   size={20}
-                  color={currentLocation ? colors.tint : colors.text}
+                  color={
+                    currentLocation ? colors.onPrimaryContainer : colors.text
+                  }
                 />
               }
               active={Boolean(currentLocation)}
@@ -359,7 +274,7 @@ export default function MapScreen() {
               accessibilityHint="Acquires live GPS coordinates"
             />
             <FloatingCapsuleButton
-              icon={<PlusIcon size={20} color={colors.accent} />}
+              icon={<PlusIcon size={20} color={colors.tertiary} />}
               onPress={handleQuickSaveCurrentPin}
               accessibilityLabel="Save current location as offline pin"
               accessibilityHint="Pins your current GPS coordinates offline"
@@ -373,55 +288,37 @@ export default function MapScreen() {
           </FloatingCapsule>
         </View>
 
-        {/* Bottom Map Footer: Scale Bar, Coordinates & OSM Attribution (>= 11pt) */}
+        {/* Clean Coordinates Pill & OSM Attribution */}
         <View style={styles.mapFooter}>
-          <View style={styles.mapFooterLeft}>
-            <View
+          <View
+            style={[
+              styles.coordPill,
+              {
+                backgroundColor: colors.chromeOverlay,
+              },
+            ]}
+          >
+            <Text
               style={[
-                styles.coordPill,
-                {
-                  backgroundColor: colors.chromeOverlay,
-                  borderColor: colors.borderSubtle,
-                },
+                KIP_TYPOGRAPHY.caption,
+                KIP_TABULAR_NUMS,
+                { color: colors.text },
               ]}
+              maxFontSizeMultiplier={1.2}
+              numberOfLines={1}
             >
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.text },
-                ]}
-                maxFontSizeMultiplier={1.2}
-                numberOfLines={1}
-              >
-                {currentLocation
-                  ? `${currentLocation.latitude.toFixed(4)}, ${currentLocation.longitude.toFixed(4)}`
-                  : 'Tap GPS to locate'}
-              </Text>
-            </View>
-
-            {/* Clean Scale Bar */}
-            <View style={styles.scaleBarWrap} accessible={false}>
-              <View style={styles.scaleBarTicks}>
-                <View style={styles.scaleTickEnd} />
-                <View style={styles.scaleBarLine} />
-                <View style={styles.scaleTickEnd} />
-              </View>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  KIP_TABULAR_NUMS,
-                  styles.scaleBarLabel,
-                ]}
-                maxFontSizeMultiplier={1.15}
-              >
-                {scaleLabel}
-              </Text>
-            </View>
+              {currentLocation
+                ? `${currentLocation.latitude.toFixed(4)}, ${currentLocation.longitude.toFixed(4)}`
+                : 'Tap GPS to locate'}
+            </Text>
           </View>
 
           <Text
-            style={[KIP_TYPOGRAPHY.caption, styles.attribution]}
+            style={[
+              KIP_TYPOGRAPHY.caption,
+              styles.attribution,
+              { color: colors.textSecondary },
+            ]}
             maxFontSizeMultiplier={1.15}
           >
             © OpenStreetMap
@@ -429,13 +326,12 @@ export default function MapScreen() {
         </View>
       </View>
 
-      {/* Rounded Top-Corner Apple Maps Bottom Sheet */}
+      {/* Material 3 Expressive 28dp Bottom Sheet */}
       <View
         style={[
           styles.sheetShell,
           {
             backgroundColor: colors.sheetBackdrop,
-            borderTopColor: isDark ? colors.borderSubtle : colors.separator,
           },
           floatingShadow,
         ]}
@@ -475,15 +371,13 @@ export default function MapScreen() {
             </View>
           ) : null}
 
-          {/* Active Navigation Maneuver Card (when routing) */}
+          {/* Active Navigation Maneuver Card */}
           {activeRoute ? (
             <View
               style={[
                 styles.routeCard,
                 {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.separator,
-                  borderWidth: KIP_HAIRLINE,
+                  backgroundColor: colors.primaryContainer,
                 },
               ]}
             >
@@ -491,17 +385,17 @@ export default function MapScreen() {
                 <View
                   style={[
                     styles.routeIconTile,
-                    { backgroundColor: colors.tintMuted },
+                    { backgroundColor: colors.primary },
                   ]}
                 >
-                  <NavigationIcon size={17} color={colors.tint} filled />
+                  <NavigationIcon size={18} color={colors.onPrimary} filled />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text
                     style={[
                       KIP_TYPOGRAPHY.caption,
                       {
-                        color: colors.tint,
+                        color: colors.onPrimaryContainer,
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
                       },
@@ -513,7 +407,7 @@ export default function MapScreen() {
                     style={[
                       KIP_TYPOGRAPHY.title2,
                       KIP_TABULAR_NUMS,
-                      { color: colors.text, marginTop: 1 },
+                      { color: colors.onPrimaryContainer, marginTop: 2 },
                     ]}
                   >
                     {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
@@ -527,13 +421,13 @@ export default function MapScreen() {
                   accessibilityLabel="End active navigation"
                   contentStyle={[
                     styles.endRouteBtn,
-                    { backgroundColor: colors.dangerMuted },
+                    { backgroundColor: colors.danger },
                   ]}
                 >
                   <Text
                     style={[
                       KIP_TYPOGRAPHY.subhead,
-                      { color: colors.danger, fontWeight: '700' },
+                      { color: colors.onPrimary, fontWeight: '700' },
                     ]}
                   >
                     End
@@ -545,7 +439,11 @@ export default function MapScreen() {
                 <Text
                   style={[
                     KIP_TYPOGRAPHY.body,
-                    { color: colors.accent, marginTop: KIP_SPACING.sm },
+                    {
+                      color: colors.onPrimaryContainer,
+                      fontWeight: '600',
+                      marginTop: KIP_SPACING.sm,
+                    },
                   ]}
                 >
                   {activeRoute.maneuvers[0].instruction}
@@ -554,12 +452,12 @@ export default function MapScreen() {
             </View>
           ) : null}
 
-          {/* Offline Region Readiness Row */}
+          {/* Offline Region Readiness */}
           <InsetGroupedSection style={styles.readinessSection}>
             <InsetRow
               title={readinessTitle}
               subtitle={readinessSubtitle}
-              icon={<LayersIcon size={16} color="#FFFFFF" />}
+              icon={<LayersIcon size={18} color="#FFFFFF" />}
               iconBg={KIP_ICON_BADGE_COLORS.maps}
               value={navReadyCount > 0 ? 'Ready' : 'Manage'}
               showChevron
@@ -568,15 +466,14 @@ export default function MapScreen() {
             />
           </InsetGroupedSection>
 
-          {/* Horizontal Scrollable Saved Places Quick-Chips */}
+          {/* Horizontal Saved Places Assist Chips */}
           <View style={styles.savedSection}>
             <View style={styles.savedHeaderRow}>
               <Text
                 accessibilityRole="header"
                 style={[
                   KIP_TYPOGRAPHY.subhead,
-                  styles.savedHeaderTitle,
-                  { color: colors.textSecondary },
+                  { color: colors.primary, fontWeight: '700' },
                 ]}
               >
                 Saved Places ({savedPlaces.length})
@@ -591,7 +488,7 @@ export default function MapScreen() {
                 <Text
                   style={[
                     KIP_TYPOGRAPHY.subhead,
-                    { color: colors.tint, fontWeight: '600' },
+                    { color: colors.primary, fontWeight: '700' },
                   ]}
                 >
                   Explore
@@ -613,17 +510,14 @@ export default function MapScreen() {
                     accessibilityLabel="Pin current GPS spot offline"
                     contentStyle={[
                       styles.placeChip,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.separator,
-                      },
+                      { backgroundColor: colors.secondaryContainer },
                     ]}
                   >
-                    <PinIcon size={15} color={colors.tint} filled />
+                    <PinIcon size={16} color={colors.onSecondaryContainer} filled />
                     <Text
                       style={[
                         KIP_TYPOGRAPHY.subhead,
-                        { color: colors.text, fontWeight: '600' },
+                        { color: colors.onSecondaryContainer, fontWeight: '700' },
                       ]}
                     >
                       Pin Current Spot
@@ -637,17 +531,14 @@ export default function MapScreen() {
                     accessibilityLabel="Add a saved place in Explore"
                     contentStyle={[
                       styles.placeChip,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.separator,
-                      },
+                      { backgroundColor: colors.surfaceContainerHigh },
                     ]}
                   >
-                    <PlusIcon size={15} color={colors.textSecondary} />
+                    <PlusIcon size={16} color={colors.textSecondary} />
                     <Text
                       style={[
                         KIP_TYPOGRAPHY.subhead,
-                        { color: colors.textSecondary, fontWeight: '600' },
+                        { color: colors.text, fontWeight: '600' },
                       ]}
                     >
                       Add in Explore
@@ -673,25 +564,28 @@ export default function MapScreen() {
                         styles.placeChip,
                         {
                           backgroundColor: selected
-                            ? colors.tintMuted
-                            : colors.surface,
-                          borderColor: selected
-                            ? colors.tint
-                            : colors.separator,
+                            ? colors.primaryContainer
+                            : colors.surfaceContainerHigh,
                         },
                       ]}
                     >
                       <PinIcon
-                        size={15}
-                        color={selected ? colors.tint : colors.accent}
+                        size={16}
+                        color={
+                          selected
+                            ? colors.onPrimaryContainer
+                            : colors.tertiary
+                        }
                         filled
                       />
                       <Text
                         style={[
                           KIP_TYPOGRAPHY.subhead,
                           {
-                            color: selected ? colors.tint : colors.text,
-                            fontWeight: '600',
+                            color: selected
+                              ? colors.onPrimaryContainer
+                              : colors.text,
+                            fontWeight: '700',
                           },
                         ]}
                         numberOfLines={1}
@@ -725,20 +619,22 @@ const styles = StyleSheet.create({
     zIndex: 4,
   },
   searchPill: {
-    minHeight: 48,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: KIP_SPACING.lg,
-    paddingVertical: 10,
+    gap: 12,
+    paddingLeft: 18,
+    paddingRight: 8,
+    paddingVertical: 8,
     borderRadius: KIP_RADII.pill,
-    borderWidth: KIP_HAIRLINE,
   },
-  searchTrailingStatus: {
+  searchStatusChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingLeft: KIP_SPACING.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: KIP_RADII.pill,
   },
   statusDot: {
     width: 7,
@@ -750,89 +646,33 @@ const styles = StyleSheet.create({
     gap: KIP_SPACING.sm,
     flexWrap: 'wrap',
   },
-  beaconLayer: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  beaconPulse: {
-    position: 'absolute',
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-  },
-  beaconHalo: {
-    position: 'absolute',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  beaconCore: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2.5,
-  },
   rightCapsuleAnchor: {
     position: 'absolute',
     right: KIP_SPACING.lg,
-    bottom: 62,
+    bottom: 58,
     zIndex: 5,
   },
   mapFooter: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: KIP_SPACING.lg,
     paddingBottom: 34,
     zIndex: 3,
   },
-  mapFooterLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: KIP_SPACING.sm,
-    flexShrink: 1,
-  },
   coordPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: KIP_RADII.pill,
-    borderWidth: KIP_HAIRLINE,
-  },
-  scaleBarWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  scaleBarTicks: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    width: 42,
-    height: 7,
-  },
-  scaleTickEnd: {
-    width: 1.5,
-    height: 6,
-    backgroundColor: 'rgba(243, 247, 245, 0.72)',
-  },
-  scaleBarLine: {
-    flex: 1,
-    height: 1.5,
-    backgroundColor: 'rgba(243, 247, 245, 0.72)',
-  },
-  scaleBarLabel: {
-    color: 'rgba(243, 247, 245, 0.78)',
   },
   attribution: {
-    color: 'rgba(243, 247, 245, 0.74)',
-    marginLeft: KIP_SPACING.sm,
+    fontWeight: '600',
   },
   sheetShell: {
     flex: 1,
     marginTop: -24,
     borderTopLeftRadius: KIP_RADII.sheet,
     borderTopRightRadius: KIP_RADII.sheet,
-    borderTopWidth: KIP_HAIRLINE,
     overflow: 'hidden',
   },
   sheetScroll: {
@@ -840,18 +680,17 @@ const styles = StyleSheet.create({
   },
   sheetContent: {
     paddingHorizontal: KIP_SPACING.lg,
-    paddingTop: KIP_SPACING.xs,
     paddingBottom: KIP_SPACING.xl,
-    gap: KIP_SPACING.md,
   },
   errorPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: KIP_SPACING.sm,
-    paddingLeft: KIP_SPACING.md,
+    paddingLeft: KIP_SPACING.lg,
     paddingRight: KIP_SPACING.xs,
-    paddingVertical: KIP_SPACING.xs,
-    borderRadius: KIP_RADII.lg,
+    paddingVertical: 6,
+    borderRadius: KIP_RADII.md,
+    marginBottom: KIP_SPACING.md,
   },
   dismissBtn: {
     width: KIP_TOUCH_TARGET,
@@ -860,8 +699,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   routeCard: {
-    borderRadius: KIP_RADII.lg,
+    borderRadius: KIP_RADII.xl,
     padding: KIP_SPACING.lg,
+    marginBottom: KIP_SPACING.md,
   },
   routeTopRow: {
     flexDirection: 'row',
@@ -869,16 +709,15 @@ const styles = StyleSheet.create({
     gap: KIP_SPACING.md,
   },
   routeIconTile: {
-    width: 36,
-    height: 36,
-    borderRadius: KIP_RADII.sm,
+    width: 40,
+    height: 40,
+    borderRadius: KIP_RADII.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   endRouteBtn: {
-    minWidth: 56,
-    minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: KIP_SPACING.md,
+    minHeight: 40,
+    paddingHorizontal: 16,
     borderRadius: KIP_RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -887,22 +726,19 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   savedSection: {
-    gap: KIP_SPACING.sm,
+    marginTop: KIP_SPACING.lg,
   },
   savedHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: KIP_SPACING.xs,
-  },
-  savedHeaderTitle: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    marginBottom: KIP_SPACING.sm,
   },
   seeAllBtn: {
-    minHeight: KIP_TOUCH_TARGET,
+    minHeight: 36,
     justifyContent: 'center',
-    paddingHorizontal: KIP_SPACING.sm,
+    paddingHorizontal: KIP_SPACING.xs,
   },
   quickChipsScroll: {
     gap: KIP_SPACING.sm,
@@ -910,13 +746,10 @@ const styles = StyleSheet.create({
   },
   placeChip: {
     minHeight: KIP_TOUCH_TARGET,
+    paddingHorizontal: 16,
+    borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: KIP_RADII.pill,
-    borderWidth: KIP_HAIRLINE,
-    maxWidth: 220,
   },
 });

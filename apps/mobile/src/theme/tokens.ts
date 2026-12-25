@@ -1,39 +1,58 @@
 import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 export interface KipColorPalette {
-  /** Brand anchor & deep cartographic backdrop */
+  /** Material 3 Expressive Brand & Container Roles */
   primary: string;
-  /** Primary interactive tint (alias of `secondary` for backwards compatibility) */
-  tint: string;
+  onPrimary: string;
+  primaryContainer: string;
+  onPrimaryContainer: string;
+
   secondary: string;
-  tintMuted: string;
-  /** Warm amber accent (offline status, compass, privacy highlights) */
-  accent: string;
-  accentMuted: string;
-  /** Primary app canvas behind grouped lists and screens */
+  onSecondary: string;
+  secondaryContainer: string;
+  onSecondaryContainer: string;
+
+  tertiary: string;
+  onTertiary: string;
+  tertiaryContainer: string;
+  onTertiaryContainer: string;
+
+  /** Material 3 Expressive 5-Step Tonal Surface Ladder */
   background: string;
   canvas: string;
-  /** Secondary grouped surface (InsetGroupedSection, sheets, tab bar) */
+  surfaceContainerLowest: string;
+  surfaceContainerLow: string;
   surface: string;
   groupedSurface: string;
-  /** Tertiary elevated surface (segmented wells, chips, inputs) */
+  surfaceContainer: string;
+  surfaceContainerHigh: string;
   surfaceElevated: string;
   elevatedSurface: string;
-  /** Instant highlight fill for pressed list rows */
+  surfaceContainerHighest: string;
   surfacePressed: string;
-  /** Elevated thumb fill inside SegmentedControl */
   segmentThumb: string;
-  /** Hairline 0.5pt separators & subtle chrome borders */
+
+  /** Outlines & Hairlines */
+  outline: string;
+  outlineVariant: string;
   separator: string;
   borderSubtle: string;
   border: string;
-  /** Typography hierarchy (WCAG AA compliant in both modes) */
+
+  /** Interactive Tint Aliases */
+  tint: string;
+  tintMuted: string;
+  accent: string;
+  accentMuted: string;
+
+  /** Typography Hierarchy (WCAG AA/AAA) */
   text: string;
   textSecondary: string;
   textMuted: string;
   textTertiary: string;
   textInverse: string;
-  /** Semantic feedback roles */
+
+  /** Semantic Feedback Roles */
   success: string;
   successMuted: string;
   warning: string;
@@ -41,7 +60,8 @@ export interface KipColorPalette {
   danger: string;
   destructive: string;
   dangerMuted: string;
-  /** Translucent floating surfaces & bottom sheets */
+
+  /** Floating Chrome, Maps & Sheets */
   chromeOverlay: string;
   floatingMaterial: string;
   mapOverlay: string;
@@ -50,104 +70,156 @@ export interface KipColorPalette {
 }
 
 /**
- * Official KIP Dark-First Palette (iOS-native tonal surface ladder).
+ * Material 3 Expressive — Dark Expedition Palette
+ * Deep obsidian-pine tonal ladder with luminous emerald primary & warm terracotta tertiary.
  */
 export const KIP_DARK_COLORS: KipColorPalette = {
-  primary: '#0F2128',
-  tint: '#A6E8CF',
-  secondary: '#A6E8CF',
-  tintMuted: 'rgba(166, 232, 207, 0.14)',
-  accent: '#F0C987',
-  accentMuted: 'rgba(240, 201, 135, 0.16)',
-  background: '#0B1418',
-  canvas: '#0B1418',
-  surface: '#132026',
-  groupedSurface: '#132026',
-  surfaceElevated: '#1B2C33',
-  elevatedSurface: '#1B2C33',
-  surfacePressed: '#1F333B',
-  segmentThumb: 'rgba(243, 247, 245, 0.14)',
-  separator: 'rgba(243, 247, 245, 0.09)',
-  borderSubtle: 'rgba(243, 247, 245, 0.12)',
-  border: 'rgba(243, 247, 245, 0.10)',
-  text: '#F3F7F5',
-  textSecondary: '#8FA6AD',
-  textMuted: '#8FA6AD',
-  textTertiary: '#738D96',
-  textInverse: '#0B1418',
-  success: '#5CD6A4',
-  successMuted: 'rgba(92, 214, 164, 0.15)',
-  warning: '#F0C987',
-  warningMuted: 'rgba(240, 201, 135, 0.16)',
-  danger: '#F27474',
-  destructive: '#F27474',
-  dangerMuted: 'rgba(242, 116, 116, 0.16)',
-  chromeOverlay: 'rgba(19, 32, 38, 0.88)',
-  floatingMaterial: 'rgba(19, 32, 38, 0.88)',
-  mapOverlay: 'rgba(19, 32, 38, 0.88)',
-  sheetBackdrop: 'rgba(11, 20, 24, 0.95)',
-  grabber: 'rgba(243, 247, 245, 0.28)',
+  primary: '#7EE2BA',
+  onPrimary: '#003826',
+  primaryContainer: '#08523A',
+  onPrimaryContainer: '#B4F8DC',
+
+  secondary: '#B4CCC0',
+  onSecondary: '#1F352C',
+  secondaryContainer: '#2A4338',
+  onSecondaryContainer: '#D0E9DC',
+
+  tertiary: '#FFB87A',
+  onTertiary: '#4B2500',
+  tertiaryContainer: '#69370B',
+  onTertiaryContainer: '#FFDCBE',
+
+  background: '#0D1311',
+  canvas: '#0D1311',
+  surfaceContainerLowest: '#080D0B',
+  surfaceContainerLow: '#141C19',
+  surface: '#18211E',
+  groupedSurface: '#18211E',
+  surfaceContainer: '#18211E',
+  surfaceContainerHigh: '#222D29',
+  surfaceElevated: '#222D29',
+  elevatedSurface: '#222D29',
+  surfaceContainerHighest: '#2C3934',
+  surfacePressed: '#2F3E38',
+  segmentThumb: '#2C3934',
+
+  outline: '#86958E',
+  outlineVariant: 'rgba(180, 204, 192, 0.14)',
+  separator: 'rgba(180, 204, 192, 0.12)',
+  borderSubtle: 'rgba(180, 204, 192, 0.14)',
+  border: 'rgba(180, 204, 192, 0.12)',
+
+  tint: '#7EE2BA',
+  tintMuted: 'rgba(126, 226, 186, 0.16)',
+  accent: '#FFB87A',
+  accentMuted: 'rgba(255, 184, 122, 0.16)',
+
+  text: '#EBF3EF',
+  textSecondary: '#A8B8B0',
+  textMuted: '#A8B8B0',
+  textTertiary: '#7C8E86',
+  textInverse: '#003826',
+
+  success: '#6AE0A8',
+  successMuted: 'rgba(106, 224, 168, 0.16)',
+  warning: '#FFB87A',
+  warningMuted: 'rgba(255, 184, 122, 0.16)',
+  danger: '#FFB4AB',
+  destructive: '#FFB4AB',
+  dangerMuted: 'rgba(255, 180, 171, 0.16)',
+
+  chromeOverlay: 'rgba(20, 28, 25, 0.92)',
+  floatingMaterial: 'rgba(24, 33, 30, 0.94)',
+  mapOverlay: 'rgba(20, 28, 25, 0.92)',
+  sheetBackdrop: '#141C19',
+  grabber: 'rgba(180, 204, 192, 0.34)',
 };
 
 /**
- * First-class Light Mode equivalent with crisp contrast and soft tonal elevation.
+ * Material 3 Expressive — Light Daylight Palette
+ * Crisp warm-alabaster tonal ladder with deep trail-emerald primary & sunlit terracotta tertiary.
  */
 export const KIP_LIGHT_COLORS: KipColorPalette = {
-  primary: '#0F2128',
-  tint: '#127A5C',
-  secondary: '#127A5C',
-  tintMuted: 'rgba(18, 122, 92, 0.12)',
-  accent: '#8C550A',
-  accentMuted: 'rgba(140, 85, 10, 0.12)',
-  background: '#F2F6F4',
-  canvas: '#F2F6F4',
+  primary: '#0B6E4F',
+  onPrimary: '#FFFFFF',
+  primaryContainer: '#BFF4DC',
+  onPrimaryContainer: '#002116',
+
+  secondary: '#4A6359',
+  onSecondary: '#FFFFFF',
+  secondaryContainer: '#D6EBE1',
+  onSecondaryContainer: '#0A2018',
+
+  tertiary: '#A85214',
+  onTertiary: '#FFFFFF',
+  tertiaryContainer: '#FFDFC4',
+  onTertiaryContainer: '#361600',
+
+  background: '#F5F8F6',
+  canvas: '#F5F8F6',
+  surfaceContainerLowest: '#FFFFFF',
+  surfaceContainerLow: '#EFF4F1',
   surface: '#FFFFFF',
   groupedSurface: '#FFFFFF',
-  surfaceElevated: '#E7EFEC',
-  elevatedSurface: '#E7EFEC',
-  surfacePressed: '#E2EBE7',
+  surfaceContainer: '#E9F0EC',
+  surfaceContainerHigh: '#E1EAE5',
+  surfaceElevated: '#E1EAE5',
+  elevatedSurface: '#E1EAE5',
+  surfaceContainerHighest: '#D8E3DD',
+  surfacePressed: '#D4E1DA',
   segmentThumb: '#FFFFFF',
-  separator: 'rgba(11, 20, 24, 0.09)',
-  borderSubtle: 'rgba(11, 20, 24, 0.10)',
-  border: 'rgba(11, 20, 24, 0.09)',
-  text: '#0B1418',
-  textSecondary: '#4C646B',
-  textMuted: '#4C646B',
-  textTertiary: '#5C747B',
+
+  outline: '#6F7E77',
+  outlineVariant: 'rgba(11, 31, 24, 0.10)',
+  separator: 'rgba(11, 31, 24, 0.08)',
+  borderSubtle: 'rgba(11, 31, 24, 0.10)',
+  border: 'rgba(11, 31, 24, 0.09)',
+
+  tint: '#0B6E4F',
+  tintMuted: 'rgba(11, 110, 79, 0.12)',
+  accent: '#A85214',
+  accentMuted: 'rgba(168, 82, 20, 0.12)',
+
+  text: '#111C18',
+  textSecondary: '#475951',
+  textMuted: '#475951',
+  textTertiary: '#63756D',
   textInverse: '#FFFFFF',
-  success: '#15805B',
-  successMuted: 'rgba(21, 128, 91, 0.12)',
-  warning: '#8C550A',
-  warningMuted: 'rgba(140, 85, 10, 0.12)',
-  danger: '#C93636',
-  destructive: '#C93636',
-  dangerMuted: 'rgba(201, 54, 54, 0.12)',
-  chromeOverlay: 'rgba(255, 255, 255, 0.90)',
-  floatingMaterial: 'rgba(255, 255, 255, 0.90)',
-  mapOverlay: 'rgba(255, 255, 255, 0.90)',
-  sheetBackdrop: 'rgba(247, 250, 249, 0.97)',
-  grabber: 'rgba(11, 20, 24, 0.22)',
+
+  success: '#127A54',
+  successMuted: 'rgba(18, 122, 84, 0.12)',
+  warning: '#A85214',
+  warningMuted: 'rgba(168, 82, 20, 0.12)',
+  danger: '#BA1A1A',
+  destructive: '#BA1A1A',
+  dangerMuted: 'rgba(186, 26, 26, 0.12)',
+
+  chromeOverlay: 'rgba(255, 255, 255, 0.94)',
+  floatingMaterial: 'rgba(255, 255, 255, 0.96)',
+  mapOverlay: 'rgba(255, 255, 255, 0.94)',
+  sheetBackdrop: '#F5F8F6',
+  grabber: 'rgba(17, 28, 24, 0.22)',
 };
 
 /**
- * Cohesive iOS Settings rounded-square icon tile fills (30x30pt, radius 8).
+ * Material 3 Expressive semantic icon container fills.
  */
 export const KIP_ICON_BADGE_COLORS = {
-  maps: '#2B7A9E',
-  ai: '#1E8A6E',
-  privacy: '#C98A2E',
-  sync: '#3E6FB8',
-  preferences: '#627882',
-  updates: '#5D6BB5',
-  record: '#D65A5A',
-  explore: '#2E8B7A',
+  maps: '#0F6D8C',
+  ai: '#0B6E4F',
+  privacy: '#B55B1A',
+  sync: '#2B5EA8',
+  preferences: '#4A6359',
+  updates: '#5659A8',
+  record: '#C43E3E',
+  explore: '#197A68',
 } as const;
 
 /**
- * Consistent 4pt spacing scale (4 / 8 / 12 / 16 / 20 / 24 / 32).
+ * Strict 8pt-aligned spatial rhythm (4 / 8 / 12 / 16 / 20 / 24 / 32).
  */
 export const KIP_SPACING = {
-  xxs: 2,
+  xxs: 4,
   xs: 4,
   sm: 8,
   md: 12,
@@ -158,116 +230,117 @@ export const KIP_SPACING = {
 } as const;
 
 /**
- * Squircle-inspired iOS corner radii (12 / 16 / 22 / 28 / 999).
+ * Material 3 Expressive Shape Scale (8 / 12 / 16 / 20 / 28 / full pill).
  */
 export const KIP_RADII = {
-  xs: 7,
-  iconBadge: 8,
-  sm: 10,
-  md: 12,
-  lg: 16,
-  xl: 22,
+  xs: 8,
+  iconBadge: 12,
+  sm: 12,
+  md: 16,
+  lg: 20,
+  xl: 24,
   sheet: 28,
   pill: 999,
 } as const;
 
 export const KIP_HAIRLINE = StyleSheet.hairlineWidth;
-export const KIP_TOUCH_TARGET = 44;
+/** Android Material 3 minimum touch target (48dp). */
+export const KIP_TOUCH_TARGET = 48;
 
 export const KIP_TABULAR_NUMS: Pick<TextStyle, 'fontVariant'> = {
   fontVariant: ['tabular-nums'],
 };
 
 /**
- * iOS-proportioned typography ramp (strict 11pt floor).
- * Retains h1/h2/h3/metric keys for backwards compatibility with existing screens.
+ * Material 3 Expressive Type Scale (Display / Headline / Title / Body / Label).
+ * Includes legacy aliases for backwards compatibility.
  */
 export const KIP_TYPOGRAPHY = {
   largeTitle: {
-    fontSize: 34,
-    fontWeight: '700' as const,
-    lineHeight: 41,
-    letterSpacing: -0.4,
+    fontSize: 32,
+    fontWeight: '800' as const,
+    lineHeight: 38,
+    letterSpacing: -0.6,
   },
   title1: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '700' as const,
-    lineHeight: 34,
-    letterSpacing: -0.3,
+    lineHeight: 32,
+    letterSpacing: -0.4,
   },
   title2: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700' as const,
-    lineHeight: 28,
+    lineHeight: 26,
     letterSpacing: -0.25,
   },
   headline: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '600' as const,
     lineHeight: 22,
-    letterSpacing: -0.2,
+    letterSpacing: -0.1,
   },
   body: {
     fontSize: 15,
     fontWeight: '400' as const,
-    lineHeight: 21,
-    letterSpacing: -0.1,
+    lineHeight: 22,
+    letterSpacing: 0,
   },
   subhead: {
     fontSize: 13,
     fontWeight: '500' as const,
     lineHeight: 18,
-    letterSpacing: 0,
+    letterSpacing: 0.1,
   },
   footnote: {
     fontSize: 12,
     fontWeight: '500' as const,
     lineHeight: 16,
-    letterSpacing: 0,
+    letterSpacing: 0.15,
   },
   caption: {
     fontSize: 11,
-    fontWeight: '600' as const,
+    fontWeight: '700' as const,
     lineHeight: 14,
-    letterSpacing: 0.1,
+    letterSpacing: 0.3,
   },
   metricHero: {
-    fontSize: 56,
+    fontSize: 60,
     fontWeight: '800' as const,
-    lineHeight: 62,
-    letterSpacing: -1.5,
+    lineHeight: 66,
+    letterSpacing: -1.8,
     fontVariant: ['tabular-nums'] as const,
   },
   metricValue: {
     fontSize: 24,
     fontWeight: '700' as const,
-    lineHeight: 29,
+    lineHeight: 30,
     letterSpacing: -0.5,
     fontVariant: ['tabular-nums'] as const,
   },
   // Backwards-compatible aliases
   h1: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '700' as const,
-    lineHeight: 34,
-    letterSpacing: -0.3,
+    lineHeight: 32,
+    letterSpacing: -0.4,
   },
   h2: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700' as const,
-    lineHeight: 28,
+    lineHeight: 26,
     letterSpacing: -0.25,
   },
   h3: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '600' as const,
     lineHeight: 22,
-    letterSpacing: -0.2,
+    letterSpacing: -0.1,
   },
   metric: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '700' as const,
-    lineHeight: 34,
+    lineHeight: 32,
     letterSpacing: -0.5,
     fontVariant: ['tabular-nums'] as const,
   },
@@ -277,9 +350,9 @@ export function getFloatingShadow(isDark: boolean): ViewStyle {
   return {
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: isDark ? 0.34 : 0.1,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOpacity: isDark ? 0.36 : 0.12,
+    shadowRadius: 18,
+    elevation: 6,
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { OfflineRegion, OfflineResource, SyncOperation } from '@kip/shared-types';
+import type { OfflineRegion, OfflineResource } from '@kip/shared-types';
 import { computeRegionReadiness } from '../offline-regions/readiness';
 import {
   CURATED_GGUF_MODELS,
@@ -8,14 +8,9 @@ import {
 } from '../ai/deviceCapability';
 import { KipAIToolRegistry, stripHiddenChainOfThought } from '../ai/toolRegistry';
 import { KipLocalAIEngine } from '../ai/localAiEngine';
-import {
-  LocalFirstSyncEngine,
-  migrateGuestRecordsToUser,
-  shouldAcceptServerRecord,
-} from '../synchronization/syncEngine';
 import { OfflineNavigationService } from '../navigation/navigationService';
 
-describe('KIP mobile core subsystems', () => {
+describe('KIP mobile 100% offline core subsystems', () => {
   it('never marks a region navigationReady when only map_tiles are downloaded', () => {
     const mapOnly: OfflineResource[] = [
       {
@@ -132,43 +127,5 @@ describe('KIP mobile core subsystems', () => {
     });
     expect(reply.ok).toBe(false);
     expect(reply.content).toContain('No local AI model is currently loaded');
-  });
-
-  it('preserves local records on sync failure, protects newer local data, and migrates guest records safely', async () => {
-    expect(shouldAcceptServerRecord(2000, 1500)).toBe(false);
-    expect(shouldAcceptServerRecord(1500, 2000)).toBe(true);
-
-    const guestActivities = [
-      { id: 'a1', userId: null as string | null },
-      { id: 'a2', userId: 'existing-user' as string | null },
-    ];
-    const migrated = migrateGuestRecordsToUser(guestActivities, 'new-user-123');
-    expect(migrated[0]!.userId).toBe('new-user-123');
-    expect(migrated[1]!.userId).toBe('existing-user');
-
-    const failingEngine = new LocalFirstSyncEngine({
-      pushBatch: async () => {
-        throw new Error('Offline');
-      },
-    });
-    const op: SyncOperation = {
-      id: 'op1',
-      idempotencyKey: '11111111-1111-4111-8111-111111111111',
-      entityType: 'activity',
-      entityId: 'a1',
-      operation: 'upsert',
-      payloadJson: '{}',
-      status: 'pending',
-      retryCount: 0,
-      nextRetryAt: null,
-      lastError: null,
-      createdAt: 1000,
-      updatedAt: 1000,
-    };
-    const res = await failingEngine.flushOutbox([op], null, 5000);
-    expect(res.summary.failedCount).toBe(1);
-    expect(res.updatedOps[0]!.status).toBe('failed');
-    expect(res.updatedOps[0]!.retryCount).toBe(1);
-    expect(res.updatedOps[0]!.nextRetryAt).toBeGreaterThan(5000);
   });
 });

@@ -5,7 +5,6 @@ import * as Haptics from 'expo-haptics';
 import type { ActivityRecord, ActivityType } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_HAIRLINE,
   KIP_RADII,
   KIP_SPACING,
   KIP_TABULAR_NUMS,
@@ -41,7 +40,7 @@ function getGpsSignalMeta(
   accuracyMeters: number | null,
   colors: {
     success: string;
-    tint: string;
+    primary: string;
     warning: string;
     danger: string;
     textTertiary: string;
@@ -60,7 +59,7 @@ function getGpsSignalMeta(
   if (accuracyMeters <= 25) {
     return {
       activeBars: 3,
-      color: colors.tint,
+      color: colors.primary,
       label: `±${Math.round(accuracyMeters)}m`,
     };
   }
@@ -120,7 +119,6 @@ export default function RecordScreen() {
     return () => clearInterval(timer);
   }, [activeActivity]);
 
-  // Auto-reset inline Finish confirmation after 5s to prevent stale confirmation state
   useEffect(() => {
     if (!confirmFinish) return;
     const timeout = setTimeout(() => setConfirmFinish(false), 5000);
@@ -208,7 +206,6 @@ export default function RecordScreen() {
 
   const handleFinish = async () => {
     if (!activeActivity) return;
-    // Deliberate friction when live recording is active so mid-run taps cannot drop a session
     if (activeActivity.status === 'recording' && !confirmFinish) {
       setConfirmFinish(true);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -270,11 +267,11 @@ export default function RecordScreen() {
         style={styles.container}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: Math.max(insets.top + 8, 16) },
+          { paddingTop: Math.max(insets.top + 10, 18) },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Bar: Sport Selector Pill + 4-Bar GPS Signal Strength */}
+        {/* Top Bar: Expressive Sport Selector Chip + 4-Bar GPS Signal Chip */}
         <View style={styles.topBar}>
           <TactilePressable
             onPress={() => {
@@ -284,15 +281,13 @@ export default function RecordScreen() {
             }}
             disabled={Boolean(activeActivity)}
             haptic="selection"
-            scaleTo={0.96}
+            scaleTo={0.95}
             accessibilityRole="button"
             accessibilityLabel={`Activity sport: ${ACTIVITY_TYPE_LABELS[activeSport]}${activeActivity ? '' : '. Tap to change sport'}`}
             contentStyle={[
               styles.sportPill,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.separator,
-                borderWidth: KIP_HAIRLINE,
+                backgroundColor: colors.secondaryContainer,
               },
             ]}
           >
@@ -301,22 +296,21 @@ export default function RecordScreen() {
                 style={[styles.livePulseDot, { backgroundColor: colors.danger }]}
               />
             ) : (
-              <RouteIcon size={16} color={colors.tint} />
+              <RouteIcon size={17} color={colors.onSecondaryContainer} />
             )}
             <Text
               style={[
                 KIP_TYPOGRAPHY.subhead,
-                { color: colors.text, fontWeight: '600' },
+                { color: colors.onSecondaryContainer, fontWeight: '700' },
               ]}
             >
               {ACTIVITY_TYPE_LABELS[activeSport]}
             </Text>
             {!activeActivity ? (
-              <ChevronDownIcon size={15} color={colors.textSecondary} />
+              <ChevronDownIcon size={15} color={colors.onSecondaryContainer} />
             ) : null}
           </TactilePressable>
 
-          {/* 4-Bar Live GPS Signal Strength Indicator */}
           <View
             accessible
             accessibilityLabel={
@@ -327,9 +321,7 @@ export default function RecordScreen() {
             style={[
               styles.gpsPill,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.separator,
-                borderWidth: KIP_HAIRLINE,
+                backgroundColor: colors.surfaceContainerLow,
               },
             ]}
           >
@@ -345,7 +337,7 @@ export default function RecordScreen() {
                         height: h,
                         backgroundColor: filled
                           ? signal.color
-                          : colors.separator,
+                          : colors.outlineVariant,
                       },
                     ]}
                   />
@@ -356,7 +348,10 @@ export default function RecordScreen() {
               style={[
                 KIP_TYPOGRAPHY.footnote,
                 KIP_TABULAR_NUMS,
-                { color: signal.activeBars > 0 ? signal.color : colors.textSecondary, fontWeight: '600' },
+                {
+                  color: signal.activeBars > 0 ? signal.color : colors.textSecondary,
+                  fontWeight: '700',
+                },
               ]}
               maxFontSizeMultiplier={1.2}
             >
@@ -365,7 +360,7 @@ export default function RecordScreen() {
           </View>
         </View>
 
-        {/* Expandable Inline Sport Picker (Idle Only) */}
+        {/* Expandable Inline Sport Picker */}
         {!activeActivity && showSportPicker ? (
           <ScrollView
             horizontal
@@ -383,16 +378,16 @@ export default function RecordScreen() {
                     setShowSportPicker(false);
                   }}
                   haptic="selection"
-                  scaleTo={0.96}
+                  scaleTo={0.95}
                   accessibilityRole="tab"
                   accessibilityLabel={ACTIVITY_TYPE_LABELS[type]}
                   accessibilityState={{ selected }}
                   contentStyle={[
                     styles.sportOptionPill,
                     {
-                      backgroundColor: selected ? colors.tint : colors.surface,
-                      borderColor: selected ? colors.tint : colors.separator,
-                      borderWidth: KIP_HAIRLINE,
+                      backgroundColor: selected
+                        ? colors.primary
+                        : colors.surfaceContainerLow,
                     },
                   ]}
                 >
@@ -400,8 +395,8 @@ export default function RecordScreen() {
                     style={[
                       KIP_TYPOGRAPHY.subhead,
                       {
-                        color: selected ? colors.textInverse : colors.text,
-                        fontWeight: '600',
+                        color: selected ? colors.onPrimary : colors.text,
+                        fontWeight: '700',
                       },
                     ]}
                   >
@@ -413,10 +408,20 @@ export default function RecordScreen() {
           </ScrollView>
         ) : null}
 
-        {/* Centered Apple Fitness+ / Strava Live Telemetry Cockpit (Zero Boxy Cards) */}
+        {/* Monumental Outdoor Telemetry Cockpit */}
         <View style={styles.cockpitCenter}>
-          {/* Status Indicator Line */}
-          <View style={styles.statusRow}>
+          <View
+            style={[
+              styles.statusPill,
+              {
+                backgroundColor: isRecording
+                  ? colors.dangerMuted
+                  : isPaused
+                    ? colors.tertiaryContainer
+                    : colors.surfaceContainerLow,
+              },
+            ]}
+          >
             <View
               style={[
                 styles.statusDot,
@@ -424,21 +429,21 @@ export default function RecordScreen() {
                   backgroundColor: isRecording
                     ? colors.danger
                     : isPaused
-                      ? colors.accent
-                      : colors.tint,
+                      ? colors.tertiary
+                      : colors.primary,
                 },
               ]}
             />
             <Text
               style={[
-                KIP_TYPOGRAPHY.footnote,
-                styles.statusLabel,
+                KIP_TYPOGRAPHY.caption,
                 {
                   color: isRecording
                     ? colors.danger
                     : isPaused
-                      ? colors.accent
+                      ? colors.onTertiaryContainer
                       : colors.textSecondary,
+                  letterSpacing: 0.7,
                 },
               ]}
             >
@@ -450,11 +455,16 @@ export default function RecordScreen() {
             </Text>
           </View>
 
-          {/* Massive Centered 56pt Tabular Duration Hero */}
+          {/* 60pt Tabular Duration Hero */}
           <View style={styles.durationBlock}>
             <Text
               style={[
-                styles.durationValue,
+                {
+                  fontSize: KIP_TYPOGRAPHY.metricHero.fontSize,
+                  fontWeight: KIP_TYPOGRAPHY.metricHero.fontWeight,
+                  lineHeight: KIP_TYPOGRAPHY.metricHero.lineHeight,
+                  letterSpacing: KIP_TYPOGRAPHY.metricHero.letterSpacing,
+                },
                 KIP_TABULAR_NUMS,
                 { color: colors.text },
               ]}
@@ -464,7 +474,7 @@ export default function RecordScreen() {
             </Text>
             <Text
               style={[
-                KIP_TYPOGRAPHY.footnote,
+                KIP_TYPOGRAPHY.caption,
                 styles.metricCaption,
                 { color: colors.textSecondary },
               ]}
@@ -473,13 +483,13 @@ export default function RecordScreen() {
             </Text>
           </View>
 
-          {/* High-Contrast Distance Metric Below */}
+          {/* High-Contrast Distance Metric */}
           <View style={styles.distanceBlock}>
             <Text
               style={[
                 styles.distanceValue,
                 KIP_TABULAR_NUMS,
-                { color: colors.tint },
+                { color: colors.primary },
               ]}
               accessibilityLabel={`Distance ${formatDistance(liveDistanceM, units)}`}
             >
@@ -487,7 +497,7 @@ export default function RecordScreen() {
             </Text>
             <Text
               style={[
-                KIP_TYPOGRAPHY.footnote,
+                KIP_TYPOGRAPHY.caption,
                 styles.metricCaption,
                 { color: colors.textSecondary },
               ]}
@@ -496,11 +506,11 @@ export default function RecordScreen() {
             </Text>
           </View>
 
-          {/* Clean 3-Column Metrics Rail Separated by Vertical Hairlines */}
+          {/* Material 3 Tonal 3-Column Telemetry Surface */}
           <View
             style={[
-              styles.metricsRail,
-              { borderTopColor: colors.separator, borderBottomColor: colors.separator },
+              styles.metricsSurface,
+              { backgroundColor: colors.surfaceContainerLow },
             ]}
           >
             <View style={styles.railCol}>
@@ -508,7 +518,7 @@ export default function RecordScreen() {
                 style={[
                   KIP_TYPOGRAPHY.headline,
                   KIP_TABULAR_NUMS,
-                  { color: colors.text },
+                  { color: colors.text, fontWeight: '700' },
                 ]}
                 numberOfLines={1}
               >
@@ -525,19 +535,12 @@ export default function RecordScreen() {
               </Text>
             </View>
 
-            <View
-              style={[
-                styles.railHairline,
-                { backgroundColor: colors.separator },
-              ]}
-            />
-
             <View style={styles.railCol}>
               <Text
                 style={[
                   KIP_TYPOGRAPHY.headline,
                   KIP_TABULAR_NUMS,
-                  { color: colors.text },
+                  { color: colors.text, fontWeight: '700' },
                 ]}
                 numberOfLines={1}
               >
@@ -550,23 +553,16 @@ export default function RecordScreen() {
                   { color: colors.textSecondary },
                 ]}
               >
-                MOVING TIME
+                MOVING
               </Text>
             </View>
-
-            <View
-              style={[
-                styles.railHairline,
-                { backgroundColor: colors.separator },
-              ]}
-            />
 
             <View style={styles.railCol}>
               <Text
                 style={[
                   KIP_TYPOGRAPHY.headline,
                   KIP_TABULAR_NUMS,
-                  { color: colors.text },
+                  { color: colors.text, fontWeight: '700' },
                 ]}
                 numberOfLines={1}
               >
@@ -612,30 +608,30 @@ export default function RecordScreen() {
           ) : null}
         </View>
 
-        {/* Bottom Pinned Tactile Action Dock */}
+        {/* Bottom Thumb-Zone Expressive Extended FAB / Split Controls */}
         <View style={styles.actionDock}>
           {!activeActivity ? (
             <View style={styles.idleDockWrap}>
               <TactilePressable
                 onPress={handleStart}
                 haptic="medium"
-                scaleTo={0.93}
+                scaleTo={0.94}
                 accessibilityRole="button"
                 accessibilityLabel={`Start ${ACTIVITY_TYPE_LABELS[selectedType]} recording`}
                 contentStyle={[
                   styles.startPillBtn,
-                  { backgroundColor: colors.tint },
+                  { backgroundColor: colors.primary },
                   floatingShadow,
                 ]}
               >
-                <PlayIcon size={24} color={colors.textInverse} />
+                <PlayIcon size={24} color={colors.onPrimary} />
                 <Text
                   style={[
                     styles.startPillLabel,
-                    { color: colors.textInverse },
+                    { color: colors.onPrimary },
                   ]}
                 >
-                  Start
+                  Start Recording
                 </Text>
               </TactilePressable>
               <Text
@@ -653,10 +649,10 @@ export default function RecordScreen() {
                 <Text
                   style={[
                     KIP_TYPOGRAPHY.footnote,
-                    { color: colors.accent, textAlign: 'center' },
+                    { color: colors.tertiary, textAlign: 'center', fontWeight: '600' },
                   ]}
                 >
-                  Tap Confirm Finish again to stop GPS & save journey
+                  Tap Confirm again to stop GPS & save journey
                 </Text>
               ) : null}
 
@@ -671,21 +667,19 @@ export default function RecordScreen() {
                   contentStyle={[
                     styles.activeDockBtn,
                     {
-                      backgroundColor: colors.surfaceElevated,
-                      borderColor: colors.separator,
-                      borderWidth: KIP_HAIRLINE,
+                      backgroundColor: colors.secondaryContainer,
                     },
                   ]}
                 >
                   {isRecording ? (
-                    <PauseIcon size={22} color={colors.text} />
+                    <PauseIcon size={22} color={colors.onSecondaryContainer} />
                   ) : (
-                    <PlayIcon size={22} color={colors.tint} />
+                    <PlayIcon size={22} color={colors.onSecondaryContainer} />
                   )}
                   <Text
                     style={[
                       KIP_TYPOGRAPHY.headline,
-                      { color: colors.text },
+                      { color: colors.onSecondaryContainer, fontWeight: '700' },
                     ]}
                   >
                     {isRecording ? 'Pause' : 'Resume'}
@@ -708,16 +702,16 @@ export default function RecordScreen() {
                     {
                       backgroundColor: confirmFinish
                         ? colors.danger
-                        : colors.accent,
+                        : colors.tertiary,
                     },
                     floatingShadow,
                   ]}
                 >
-                  <StopIcon size={18} color={colors.textInverse} />
+                  <StopIcon size={18} color={colors.onTertiary} />
                   <Text
                     style={[
                       KIP_TYPOGRAPHY.headline,
-                      { color: colors.textInverse, fontWeight: '700' },
+                      { color: colors.onTertiary, fontWeight: '700' },
                     ]}
                   >
                     {confirmFinish ? 'Confirm' : 'Finish'}
@@ -750,7 +744,7 @@ const styles = StyleSheet.create({
   },
   sportPill: {
     minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
@@ -763,7 +757,7 @@ const styles = StyleSheet.create({
   },
   gpsPill: {
     minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
@@ -784,8 +778,8 @@ const styles = StyleSheet.create({
     paddingTop: KIP_SPACING.md,
   },
   sportOptionPill: {
-    minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 16,
+    minHeight: 44,
+    paddingHorizontal: 18,
     borderRadius: KIP_RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -795,76 +789,60 @@ const styles = StyleSheet.create({
     paddingVertical: KIP_SPACING.xl,
     gap: KIP_SPACING.lg,
   },
-  statusRow: {
+  statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: KIP_RADII.pill,
   },
   statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  statusLabel: {
-    letterSpacing: 1.1,
-    fontWeight: '600',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   durationBlock: {
     alignItems: 'center',
-    gap: 4,
-  },
-  durationValue: {
-    fontSize: KIP_TYPOGRAPHY.metricHero.fontSize,
-    fontWeight: KIP_TYPOGRAPHY.metricHero.fontWeight,
-    lineHeight: KIP_TYPOGRAPHY.metricHero.lineHeight,
-    letterSpacing: KIP_TYPOGRAPHY.metricHero.letterSpacing,
-    textAlign: 'center',
-  },
-  metricCaption: {
-    letterSpacing: 1.2,
-    fontWeight: '600',
   },
   distanceBlock: {
     alignItems: 'center',
-    gap: 4,
   },
   distanceValue: {
-    fontSize: 34,
-    fontWeight: '700',
-    lineHeight: 40,
-    letterSpacing: -0.6,
+    fontSize: 36,
+    fontWeight: '800',
+    lineHeight: 42,
+    letterSpacing: -0.8,
   },
-  metricsRail: {
+  metricCaption: {
+    marginTop: 4,
+    letterSpacing: 1,
+  },
+  metricsSurface: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: KIP_SPACING.lg,
-    marginTop: KIP_SPACING.sm,
-    borderTopWidth: KIP_HAIRLINE,
-    borderBottomWidth: KIP_HAIRLINE,
+    borderRadius: KIP_RADII.xl,
+    paddingVertical: 18,
+    paddingHorizontal: KIP_SPACING.sm,
   },
   railCol: {
     flex: 1,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 4,
-  },
-  railHairline: {
-    width: KIP_HAIRLINE,
-    height: 36,
   },
   railLabel: {
-    letterSpacing: 0.7,
+    marginTop: 4,
+    letterSpacing: 0.5,
   },
   errorBanner: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: KIP_SPACING.sm,
-    paddingLeft: KIP_SPACING.md,
+    paddingLeft: KIP_SPACING.lg,
     paddingRight: KIP_SPACING.xs,
-    paddingVertical: KIP_SPACING.xs,
-    borderRadius: KIP_RADII.lg,
+    paddingVertical: 6,
+    borderRadius: KIP_RADII.md,
   },
   dismissErrorBtn: {
     width: KIP_TOUCH_TARGET,
@@ -873,30 +851,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionDock: {
-    paddingTop: KIP_SPACING.md,
-    paddingBottom: KIP_SPACING.sm,
+    paddingTop: KIP_SPACING.sm,
   },
   idleDockWrap: {
     alignItems: 'center',
     gap: KIP_SPACING.md,
   },
   startPillBtn: {
-    minWidth: 210,
-    height: 72,
-    borderRadius: 36,
-    paddingHorizontal: KIP_SPACING.xxl,
+    minHeight: 62,
+    width: '100%',
+    borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
   },
   startPillLabel: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.2,
   },
   activeDockWrap: {
-    gap: KIP_SPACING.sm,
+    gap: KIP_SPACING.md,
   },
   activeControlsRow: {
     flexDirection: 'row',
@@ -906,12 +882,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   activeDockBtn: {
-    height: 72,
-    borderRadius: 36,
+    minHeight: 58,
+    borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    paddingHorizontal: KIP_SPACING.lg,
+    gap: 8,
   },
 });

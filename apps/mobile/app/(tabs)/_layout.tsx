@@ -4,7 +4,7 @@ import { Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
-import { KIP_HAIRLINE, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
+import { KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import {
   ActivityIcon,
@@ -23,13 +23,49 @@ function triggerTabHaptic() {
   }
 }
 
+/**
+ * Material 3 Expressive Navigation Bar Icon with Active Pill Indicator (56x32dp).
+ */
+function NavPillIcon({
+  focused,
+  children,
+  badgeDotColor,
+}: {
+  focused: boolean;
+  children: React.ReactNode;
+  badgeDotColor?: string;
+}) {
+  const { colors } = useKipTheme();
+  return (
+    <View
+      style={[
+        styles.pillIndicator,
+        focused ? { backgroundColor: colors.secondaryContainer } : null,
+      ]}
+    >
+      {children}
+      {badgeDotColor ? (
+        <View
+          style={[
+            styles.liveDot,
+            {
+              backgroundColor: badgeDotColor,
+              borderColor: colors.surfaceContainerLow,
+            },
+          ]}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 export default function TabsLayout() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
   const isRecording = useKipStore((s) => s.activeActivity?.status === 'recording');
 
-  const bottomPad = Math.max(insets.bottom, 8);
-  const barHeight = 54 + bottomPad;
+  const bottomPad = Math.max(insets.bottom, 10);
+  const barHeight = 68 + bottomPad;
 
   return (
     <Tabs
@@ -42,26 +78,25 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
-          backgroundColor: colors.chromeOverlay,
-          borderTopColor: colors.separator,
-          borderTopWidth: KIP_HAIRLINE,
+          backgroundColor: colors.surfaceContainerLow,
+          borderTopWidth: 0,
           height: barHeight,
           paddingBottom: bottomPad,
-          paddingTop: 6,
-          elevation: 0,
+          paddingTop: 8,
+          elevation: 8,
         },
         tabBarItemStyle: {
           minHeight: KIP_TOUCH_TARGET,
-          paddingVertical: 1,
+          paddingVertical: 2,
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '600',
-          letterSpacing: 0.1,
-          marginTop: 2,
+          fontWeight: '700',
+          letterSpacing: 0.2,
+          marginTop: 4,
         },
         tabBarAllowFontScaling: true,
-        tabBarActiveTintColor: colors.tint,
+        tabBarActiveTintColor: colors.onSecondaryContainer,
         tabBarInactiveTintColor: colors.textSecondary,
       }}
     >
@@ -71,7 +106,9 @@ export default function TabsLayout() {
           title: 'Map',
           tabBarAccessibilityLabel: 'Map tab',
           tabBarIcon: ({ color, focused }) => (
-            <MapIcon color={color} size={22} filled={focused} />
+            <NavPillIcon focused={focused}>
+              <MapIcon color={color} size={22} filled={focused} />
+            </NavPillIcon>
           ),
         }}
       />
@@ -81,7 +118,9 @@ export default function TabsLayout() {
           title: 'Explore',
           tabBarAccessibilityLabel: 'Explore tab',
           tabBarIcon: ({ color, focused }) => (
-            <CompassIcon color={color} size={22} filled={focused} />
+            <NavPillIcon focused={focused}>
+              <CompassIcon color={color} size={22} filled={focused} />
+            </NavPillIcon>
           ),
         }}
       />
@@ -93,20 +132,12 @@ export default function TabsLayout() {
             ? 'Record tab, recording active'
             : 'Record tab',
           tabBarIcon: ({ color, focused }) => (
-            <View style={styles.iconSlot}>
+            <NavPillIcon
+              focused={focused}
+              badgeDotColor={isRecording ? colors.danger : undefined}
+            >
               <RecordIcon color={color} size={22} filled={focused} />
-              {isRecording ? (
-                <View
-                  style={[
-                    styles.liveDot,
-                    {
-                      backgroundColor: colors.danger,
-                      borderColor: colors.surface,
-                    },
-                  ]}
-                />
-              ) : null}
-            </View>
+            </NavPillIcon>
           ),
         }}
       />
@@ -116,7 +147,9 @@ export default function TabsLayout() {
           title: 'History',
           tabBarAccessibilityLabel: 'History tab',
           tabBarIcon: ({ color, focused }) => (
-            <ActivityIcon color={color} size={22} filled={focused} />
+            <NavPillIcon focused={focused}>
+              <ActivityIcon color={color} size={22} filled={focused} />
+            </NavPillIcon>
           ),
         }}
       />
@@ -126,7 +159,9 @@ export default function TabsLayout() {
           title: 'KIP',
           tabBarAccessibilityLabel: 'KIP on-device AI tab',
           tabBarIcon: ({ color, focused }) => (
-            <SparkleAiIcon color={color} size={22} filled={focused} />
+            <NavPillIcon focused={focused}>
+              <SparkleAiIcon color={color} size={22} filled={focused} />
+            </NavPillIcon>
           ),
         }}
       />
@@ -136,7 +171,9 @@ export default function TabsLayout() {
           title: 'Profile',
           tabBarAccessibilityLabel: 'Profile and offline settings tab',
           tabBarIcon: ({ color, focused }) => (
-            <UserIcon color={color} size={22} filled={focused} />
+            <NavPillIcon focused={focused}>
+              <UserIcon color={color} size={22} filled={focused} />
+            </NavPillIcon>
           ),
         }}
       />
@@ -145,16 +182,17 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  iconSlot: {
+  pillIndicator: {
+    width: 52,
+    height: 30,
+    borderRadius: KIP_RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    width: 28,
-    height: 24,
   },
   liveDot: {
     position: 'absolute',
-    top: -1,
-    right: -1,
+    top: 3,
+    right: 10,
     width: 8,
     height: 8,
     borderRadius: 4,

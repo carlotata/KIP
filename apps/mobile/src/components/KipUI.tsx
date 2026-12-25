@@ -43,7 +43,7 @@ function fireHaptic(kind: KipHapticKind) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  TactilePressable (Spring Press-Scale + Reduce Motion Fallback)            */
+/*  TactilePressable (Material 3 Expressive Spring Physics)                   */
 /* -------------------------------------------------------------------------- */
 
 export interface TactilePressableProps {
@@ -72,7 +72,7 @@ export function TactilePressable({
   onPress,
   onLongPress,
   disabled = false,
-  scaleTo = 0.97,
+  scaleTo = 0.96,
   haptic = 'none',
   hitSlop,
   accessibilityRole = 'button',
@@ -99,8 +99,8 @@ export function TactilePressable({
     Animated.spring(scaleAnim, {
       toValue: scaleTo,
       useNativeDriver: true,
-      speed: 44,
-      bounciness: 3,
+      speed: 48,
+      bounciness: 4,
     }).start();
   }, [disabled, opacityAnim, reduceMotion, scaleAnim, scaleTo]);
 
@@ -116,8 +116,8 @@ export function TactilePressable({
     Animated.spring(scaleAnim, {
       toValue: 1,
       useNativeDriver: true,
-      speed: 36,
-      bounciness: 4,
+      speed: 34,
+      bounciness: 6,
     }).start();
   }, [opacityAnim, reduceMotion, scaleAnim]);
 
@@ -135,7 +135,7 @@ export function TactilePressable({
       style={[
         {
           transform: [{ scale: scaleAnim }],
-          opacity: disabled ? 0.48 : opacityAnim,
+          opacity: disabled ? 0.45 : opacityAnim,
         },
         style,
       ]}
@@ -160,7 +160,7 @@ export function TactilePressable({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  LargeTitleHeader (iOS Large Title Header with Safe Area & Optional Pill)  */
+/*  LargeTitleHeader (Material 3 Expressive Top App Bar)                      */
 /* -------------------------------------------------------------------------- */
 
 export interface LargeTitleHeaderProps {
@@ -171,7 +171,6 @@ export interface LargeTitleHeaderProps {
   onRightAction?: () => void;
   rightActionAccessibilityLabel?: string;
   rightAccessory?: React.ReactNode;
-  /** Adds safe-area top inset automatically (default: true). */
   includeTopInset?: boolean;
   style?: StyleProp<ViewStyle>;
 }
@@ -194,7 +193,7 @@ export function LargeTitleHeader({
     <View
       style={[
         styles.largeTitleWrap,
-        includeTopInset ? { paddingTop: insets.top + KIP_SPACING.sm } : null,
+        includeTopInset ? { paddingTop: insets.top + KIP_SPACING.md } : null,
         style,
       ]}
     >
@@ -210,7 +209,7 @@ export function LargeTitleHeader({
             <Text
               style={[
                 KIP_TYPOGRAPHY.subhead,
-                { color: colors.textSecondary, marginTop: 2 },
+                { color: colors.textSecondary, marginTop: 4 },
               ]}
             >
               {subtitle}
@@ -224,7 +223,7 @@ export function LargeTitleHeader({
           <TactilePressable
             onPress={onRightAction}
             haptic="light"
-            scaleTo={0.95}
+            scaleTo={0.94}
             accessibilityRole="button"
             accessibilityLabel={
               rightActionAccessibilityLabel ?? rightActionLabel ?? 'Action'
@@ -232,9 +231,7 @@ export function LargeTitleHeader({
             contentStyle={[
               styles.headerPillAction,
               {
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.separator,
-                borderWidth: KIP_HAIRLINE,
+                backgroundColor: colors.secondaryContainer,
               },
               !rightActionLabel ? styles.headerIconOnlyAction : null,
             ]}
@@ -244,7 +241,7 @@ export function LargeTitleHeader({
               <Text
                 style={[
                   KIP_TYPOGRAPHY.subhead,
-                  { color: colors.tint, fontWeight: '600' },
+                  { color: colors.onSecondaryContainer, fontWeight: '700' },
                 ]}
                 maxFontSizeMultiplier={1.25}
               >
@@ -259,7 +256,7 @@ export function LargeTitleHeader({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  InsetGroupedSection (iOS Settings Inset Grouped List Container)           */
+/*  InsetGroupedSection (Material 3 Expressive Tonal Container Group)         */
 /* -------------------------------------------------------------------------- */
 
 export interface InsetGroupedSectionProps {
@@ -268,9 +265,7 @@ export interface InsetGroupedSectionProps {
   actionLabel?: string;
   onAction?: () => void;
   children: React.ReactNode;
-  /** Automatically inserts 0.5pt inset hairlines between child rows (default: true). */
   autoDividers?: boolean;
-  /** Adds 16pt horizontal margin around the group (default: false; assumes screen already has 16pt padding). */
   insetHorizontal?: boolean;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -287,7 +282,7 @@ export function InsetGroupedSection({
   style,
   contentStyle,
 }: InsetGroupedSectionProps) {
-  const { colors, isDark } = useKipTheme();
+  const { colors } = useKipTheme();
 
   const validChildren = React.Children.toArray(children).filter(
     (child): child is React.ReactElement<{ icon?: React.ReactNode }> =>
@@ -310,7 +305,7 @@ export function InsetGroupedSection({
               style={[
                 KIP_TYPOGRAPHY.subhead,
                 styles.insetSectionTitle,
-                { color: colors.textSecondary },
+                { color: colors.primary },
               ]}
             >
               {title}
@@ -332,7 +327,7 @@ export function InsetGroupedSection({
               <Text
                 style={[
                   KIP_TYPOGRAPHY.subhead,
-                  { color: colors.tint, fontWeight: '600' },
+                  { color: colors.primary, fontWeight: '700' },
                 ]}
               >
                 {actionLabel}
@@ -346,9 +341,7 @@ export function InsetGroupedSection({
         style={[
           styles.insetSectionCard,
           {
-            backgroundColor: colors.surface,
-            borderColor: isDark ? 'transparent' : colors.separator,
-            borderWidth: isDark ? 0 : KIP_HAIRLINE,
+            backgroundColor: colors.surfaceContainerLow,
           },
           contentStyle,
         ]}
@@ -364,8 +357,8 @@ export function InsetGroupedSection({
                       style={[
                         styles.insetDivider,
                         {
-                          backgroundColor: colors.separator,
-                          marginLeft: hasLeadingIcon ? 58 : KIP_SPACING.lg,
+                          backgroundColor: colors.outlineVariant,
+                          marginLeft: hasLeadingIcon ? 68 : KIP_SPACING.lg,
                         },
                       ]}
                     />
@@ -392,7 +385,7 @@ export function InsetGroupedSection({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  InsetRow (iOS Settings Row with 30x30 Rounded-Square Icon Badge)          */
+/*  InsetRow (Material 3 Expressive ListItem with 40dp Tonal Icon Tile)       */
 /* -------------------------------------------------------------------------- */
 
 export interface InsetRowProps {
@@ -411,7 +404,6 @@ export interface InsetRowProps {
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
-  /** Optional inline expanded content rendered cleanly inside the row below the main line. */
   children?: React.ReactNode;
 }
 
@@ -445,7 +437,7 @@ export function InsetRow({
   const titleColor = destructive
     ? colors.danger
     : tintTitle
-      ? colors.tint
+      ? colors.primary
       : colors.text;
 
   const rowContent = (
@@ -455,7 +447,7 @@ export function InsetRow({
           <View
             style={[
               styles.insetIconBadge,
-              { backgroundColor: iconBg ?? colors.tintMuted },
+              { backgroundColor: iconBg ?? colors.secondaryContainer },
             ]}
           >
             {icon}
@@ -468,7 +460,7 @@ export function InsetRow({
               KIP_TYPOGRAPHY.body,
               {
                 color: titleColor,
-                fontWeight: tintTitle || destructive ? '600' : '500',
+                fontWeight: tintTitle || destructive ? '700' : '600',
               },
             ]}
           >
@@ -490,9 +482,9 @@ export function InsetRow({
           {value ? (
             <Text
               style={[
-                KIP_TYPOGRAPHY.body,
+                KIP_TYPOGRAPHY.subhead,
                 KIP_TABULAR_NUMS,
-                { color: colors.textSecondary },
+                { color: colors.textSecondary, fontWeight: '600' },
               ]}
             >
               {value}
@@ -500,7 +492,7 @@ export function InsetRow({
           ) : null}
           {rightAccessory}
           {shouldShowChevron ? (
-            <ChevronRightIcon size={15} color={colors.textTertiary} />
+            <ChevronRightIcon size={16} color={colors.textTertiary} />
           ) : null}
         </View>
       </View>
@@ -551,7 +543,7 @@ export function InsetRow({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  FloatingCapsule (Apple Maps Translucent Floating Control Capsule)         */
+/*  FloatingCapsule (Material 3 Expressive Floating Toolbar / FAB Cluster)    */
 /* -------------------------------------------------------------------------- */
 
 export interface FloatingCapsuleProps {
@@ -564,7 +556,7 @@ export interface FloatingCapsuleProps {
 export function FloatingCapsule({
   children,
   orientation = 'vertical',
-  autoDividers = orientation === 'vertical',
+  autoDividers = false,
   style,
 }: FloatingCapsuleProps) {
   const { colors, floatingShadow } = useKipTheme();
@@ -580,8 +572,7 @@ export function FloatingCapsule({
           ? styles.floatingCapsuleHorizontal
           : styles.floatingCapsuleVertical,
         {
-          backgroundColor: colors.chromeOverlay,
-          borderColor: colors.borderSubtle,
+          backgroundColor: colors.surfaceContainerHigh,
         },
         floatingShadow,
         style,
@@ -597,11 +588,11 @@ export function FloatingCapsule({
                     orientation === 'vertical'
                       ? [
                           styles.capsuleDividerVertical,
-                          { backgroundColor: colors.separator },
+                          { backgroundColor: colors.outlineVariant },
                         ]
                       : [
                           styles.capsuleDividerHorizontal,
-                          { backgroundColor: colors.separator },
+                          { backgroundColor: colors.outlineVariant },
                         ]
                   }
                 />
@@ -639,7 +630,7 @@ export function FloatingCapsuleButton({
     <TactilePressable
       onPress={onPress}
       disabled={disabled}
-      scaleTo={0.92}
+      scaleTo={0.9}
       haptic={haptic}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -647,7 +638,7 @@ export function FloatingCapsuleButton({
       accessibilityState={{ selected: active, disabled }}
       contentStyle={[
         styles.floatingCapsuleBtn,
-        active ? { backgroundColor: colors.tintMuted } : null,
+        active ? { backgroundColor: colors.primaryContainer } : null,
         style,
       ]}
     >
@@ -657,7 +648,7 @@ export function FloatingCapsuleButton({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  SheetGrabber (36x5 Centered iOS Bottom-Sheet Handle)                      */
+/*  SheetGrabber (Material 3 Bottom Sheet Drag Handle — 32x4dp)               */
 /* -------------------------------------------------------------------------- */
 
 export function SheetGrabber({ style }: { style?: StyleProp<ViewStyle> }) {
@@ -670,7 +661,7 @@ export function SheetGrabber({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  TactileButton (Primary / Secondary / Destructive / Ghost)                 */
+/*  TactileButton (Material 3 Expressive Filled / Tonal / Destructive / Text) */
 /* -------------------------------------------------------------------------- */
 
 export interface TactileButtonProps {
@@ -701,7 +692,7 @@ export function TactileButton({
   loading = false,
   disabled = false,
   fullWidth = false,
-  pill = false,
+  pill = true,
   haptic,
   accessibilityLabel,
   accessibilityHint,
@@ -712,48 +703,49 @@ export function TactileButton({
   const isDisabled = disabled || loading;
 
   const resolvedHaptic: KipHapticKind =
-    haptic ?? (variant === 'primary' || variant === 'destructive' ? 'medium' : 'light');
+    haptic ??
+    (variant === 'primary' || variant === 'destructive' ? 'medium' : 'light');
 
   const palette = {
     primary: {
-      bg: colors.tint,
-      fg: colors.textInverse,
+      bg: colors.primary,
+      fg: colors.onPrimary,
       border: 'transparent',
       borderWidth: 0,
     },
     secondary: {
-      bg: colors.surfaceElevated,
-      fg: colors.text,
-      border: colors.separator,
-      borderWidth: KIP_HAIRLINE,
+      bg: colors.secondaryContainer,
+      fg: colors.onSecondaryContainer,
+      border: 'transparent',
+      borderWidth: 0,
     },
     destructive: {
       bg: colors.danger,
-      fg: colors.textInverse,
+      fg: colors.onPrimary,
       border: 'transparent',
       borderWidth: 0,
     },
     ghost: {
       bg: 'transparent',
-      fg: colors.tint,
+      fg: colors.primary,
       border: 'transparent',
       borderWidth: 0,
     },
   }[variant];
 
-  const minHeight = size === 'lg' ? 50 : KIP_TOUCH_TARGET;
+  const minHeight = size === 'lg' ? 54 : size === 'md' ? 48 : 42;
   const paddingHorizontal =
-    size === 'sm' ? KIP_SPACING.md : size === 'md' ? KIP_SPACING.lg : KIP_SPACING.section;
+    size === 'sm' ? KIP_SPACING.lg : size === 'md' ? KIP_SPACING.section : KIP_SPACING.xl;
   const labelTypo =
     size === 'sm'
-      ? { ...KIP_TYPOGRAPHY.subhead, fontWeight: '600' as const }
-      : KIP_TYPOGRAPHY.headline;
+      ? { ...KIP_TYPOGRAPHY.subhead, fontWeight: '700' as const }
+      : { ...KIP_TYPOGRAPHY.headline, fontWeight: '700' as const };
 
   return (
     <TactilePressable
       onPress={onPress}
       disabled={isDisabled}
-      scaleTo={0.97}
+      scaleTo={0.96}
       haptic={resolvedHaptic}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
@@ -768,7 +760,7 @@ export function TactileButton({
           backgroundColor: palette.bg,
           borderColor: palette.border,
           borderWidth: palette.borderWidth,
-          borderRadius: pill ? KIP_RADII.pill : KIP_RADII.lg,
+          borderRadius: pill ? KIP_RADII.pill : KIP_RADII.md,
         },
       ]}
     >
@@ -791,7 +783,7 @@ export function TactileButton({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  SegmentedControl (Native iOS Segmented Picker)                            */
+/*  SegmentedControl (Material 3 Expressive Segmented Button Group)           */
 /* -------------------------------------------------------------------------- */
 
 export interface SegmentedOption<T extends string> {
@@ -811,14 +803,14 @@ export function SegmentedControl<T extends string>({
   onChange: (next: T) => void;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors, isDark } = useKipTheme();
+  const { colors } = useKipTheme();
 
   return (
     <View
       accessibilityRole="tablist"
       style={[
         styles.segmentedWell,
-        { backgroundColor: colors.surfaceElevated },
+        { backgroundColor: colors.surfaceContainerHigh },
         style,
       ]}
     >
@@ -841,9 +833,7 @@ export function SegmentedControl<T extends string>({
               styles.segmentedItem,
               selected
                 ? {
-                    backgroundColor: colors.segmentThumb,
-                    borderColor: isDark ? colors.borderSubtle : colors.separator,
-                    borderWidth: KIP_HAIRLINE,
+                    backgroundColor: colors.primaryContainer,
                   }
                 : null,
             ]}
@@ -853,8 +843,10 @@ export function SegmentedControl<T extends string>({
               style={[
                 KIP_TYPOGRAPHY.subhead,
                 {
-                  color: selected ? colors.text : colors.textSecondary,
-                  fontWeight: selected ? '600' : '500',
+                  color: selected
+                    ? colors.onPrimaryContainer
+                    : colors.textSecondary,
+                  fontWeight: selected ? '700' : '500',
                 },
               ]}
               numberOfLines={1}
@@ -870,7 +862,7 @@ export function SegmentedControl<T extends string>({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Backwards-Compatible Primitives (Upgraded to iOS Tonal Craft)             */
+/*  Expressive Surface Card & Status Chips                                    */
 /* -------------------------------------------------------------------------- */
 
 export function KipCard({
@@ -882,15 +874,15 @@ export function KipCard({
   style?: StyleProp<ViewStyle>;
   elevated?: boolean;
 }) {
-  const { colors, isDark } = useKipTheme();
+  const { colors } = useKipTheme();
   return (
     <View
       style={[
         styles.card,
         {
-          backgroundColor: elevated ? colors.surfaceElevated : colors.surface,
-          borderColor: isDark ? colors.separator : colors.separator,
-          borderWidth: isDark ? 0 : KIP_HAIRLINE,
+          backgroundColor: elevated
+            ? colors.surfaceContainerHigh
+            : colors.surfaceContainerLow,
         },
         style,
       ]}
@@ -913,18 +905,18 @@ export function KipBadge({
 }) {
   const { colors } = useKipTheme();
   const map = {
-    secondary: { bg: colors.tintMuted, fg: colors.tint },
-    accent: { bg: colors.accentMuted, fg: colors.accent },
+    secondary: { bg: colors.secondaryContainer, fg: colors.onSecondaryContainer },
+    accent: { bg: colors.tertiaryContainer, fg: colors.onTertiaryContainer },
     danger: { bg: colors.dangerMuted, fg: colors.danger },
-    success: { bg: colors.successMuted, fg: colors.success },
-    neutral: { bg: colors.surfaceElevated, fg: colors.textSecondary },
+    success: { bg: colors.primaryContainer, fg: colors.onPrimaryContainer },
+    neutral: { bg: colors.surfaceContainerHigh, fg: colors.textSecondary },
   }[tone];
 
   return (
     <View style={[styles.badge, { backgroundColor: map.bg }, style]}>
       {icon}
       <Text
-        style={[KIP_TYPOGRAPHY.footnote, { color: map.fg, fontWeight: '600' }]}
+        style={[KIP_TYPOGRAPHY.footnote, { color: map.fg, fontWeight: '700' }]}
         maxFontSizeMultiplier={1.25}
       >
         {label}
@@ -979,7 +971,7 @@ export function SectionHeader({
           <Text
             style={[
               KIP_TYPOGRAPHY.subhead,
-              { color: colors.tint, fontWeight: '600' },
+              { color: colors.primary, fontWeight: '700' },
             ]}
           >
             {actionLabel}
@@ -996,7 +988,7 @@ export function SectionHeader({
 
 const styles = StyleSheet.create({
   largeTitleWrap: {
-    paddingBottom: KIP_SPACING.md,
+    paddingBottom: KIP_SPACING.lg,
   },
   largeTitleRow: {
     flexDirection: 'row',
@@ -1010,30 +1002,30 @@ const styles = StyleSheet.create({
   headerPillAction: {
     minHeight: KIP_TOUCH_TARGET,
     minWidth: KIP_TOUCH_TARGET,
-    paddingHorizontal: KIP_SPACING.md,
+    paddingHorizontal: KIP_SPACING.lg,
     borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
   },
   headerIconOnlyAction: {
     width: KIP_TOUCH_TARGET,
     paddingHorizontal: 0,
   },
   insetSectionWrap: {
-    marginTop: KIP_SPACING.section,
+    marginTop: KIP_SPACING.xl,
   },
   insetSectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: KIP_SPACING.lg,
+    paddingHorizontal: KIP_SPACING.sm,
     marginBottom: KIP_SPACING.sm,
   },
   insetSectionTitle: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   insetSectionAction: {
     minHeight: KIP_TOUCH_TARGET,
@@ -1041,30 +1033,30 @@ const styles = StyleSheet.create({
     paddingLeft: KIP_SPACING.sm,
   },
   insetSectionCard: {
-    borderRadius: KIP_RADII.lg,
+    borderRadius: KIP_RADII.xl,
     overflow: 'hidden',
   },
   insetDivider: {
     height: KIP_HAIRLINE,
   },
   insetSectionFooter: {
-    paddingHorizontal: KIP_SPACING.lg,
+    paddingHorizontal: KIP_SPACING.sm,
     marginTop: KIP_SPACING.sm,
   },
   insetRowInner: {
-    minHeight: 52,
+    minHeight: 60,
     paddingHorizontal: KIP_SPACING.lg,
-    paddingVertical: 11,
+    paddingVertical: 12,
     justifyContent: 'center',
   },
   insetRowMain: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: KIP_SPACING.md,
+    gap: 14,
   },
   insetIconBadge: {
-    width: 30,
-    height: 30,
+    width: 38,
+    height: 38,
     borderRadius: KIP_RADII.iconBadge,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1076,33 +1068,35 @@ const styles = StyleSheet.create({
   insetRowTrailing: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   insetRowExpanded: {
     marginTop: KIP_SPACING.md,
   },
   floatingCapsule: {
-    borderWidth: KIP_HAIRLINE,
-    borderRadius: KIP_RADII.pill,
+    borderRadius: KIP_RADII.xl,
+    padding: 4,
+    gap: 4,
     overflow: 'hidden',
   },
   floatingCapsuleVertical: {
-    width: 46,
+    width: 56,
     alignItems: 'center',
   },
   floatingCapsuleHorizontal: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 46,
+    minHeight: 56,
   },
   floatingCapsuleBtn: {
-    width: 46,
-    height: 46,
+    width: 48,
+    height: 48,
+    borderRadius: KIP_RADII.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   capsuleDividerVertical: {
-    width: 26,
+    width: 24,
     height: KIP_HAIRLINE,
   },
   capsuleDividerHorizontal: {
@@ -1112,12 +1106,12 @@ const styles = StyleSheet.create({
   grabberWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 10,
-    paddingBottom: 8,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
   grabberPill: {
-    width: 36,
-    height: 5,
+    width: 34,
+    height: 4,
     borderRadius: KIP_RADII.pill,
   },
   tactileButton: {
@@ -1128,15 +1122,15 @@ const styles = StyleSheet.create({
   },
   segmentedWell: {
     flexDirection: 'row',
-    padding: 3,
-    borderRadius: KIP_RADII.md,
-    gap: 2,
+    padding: 4,
+    borderRadius: KIP_RADII.pill,
+    gap: 4,
   },
   segmentedItem: {
     flex: 1,
     minHeight: 40,
-    paddingHorizontal: KIP_SPACING.sm,
-    borderRadius: KIP_RADII.sm,
+    paddingHorizontal: KIP_SPACING.md,
+    borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1144,14 +1138,14 @@ const styles = StyleSheet.create({
   },
   card: {
     padding: KIP_SPACING.lg,
-    borderRadius: KIP_RADII.lg,
+    borderRadius: KIP_RADII.xl,
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: KIP_RADII.pill,
   },
   sectionHeader: {

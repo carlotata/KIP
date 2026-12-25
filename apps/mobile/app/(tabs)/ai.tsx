@@ -14,7 +14,6 @@ import { useRouter } from 'expo-router';
 import type { ChatMessage } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_HAIRLINE,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -63,7 +62,7 @@ function formatMessageTime(ts: number): string {
 }
 
 export default function KipAiScreen() {
-  const { colors, isDark, floatingShadow } = useKipTheme();
+  const { colors, floatingShadow } = useKipTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const engineRef = useRef(getSharedLocalAiEngine());
@@ -153,24 +152,17 @@ export default function KipAiScreen() {
             style={[
               styles.bubble,
               isUser
-                ? [
-                    styles.bubbleUser,
-                    { backgroundColor: colors.tint },
-                  ]
+                ? [styles.bubbleUser, { backgroundColor: colors.primary }]
                 : [
                     styles.bubbleAssistant,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: isDark ? 'transparent' : colors.separator,
-                      borderWidth: isDark ? 0 : KIP_HAIRLINE,
-                    },
+                    { backgroundColor: colors.surfaceContainerLow },
                   ],
             ]}
           >
             <Text
               style={[
                 KIP_TYPOGRAPHY.body,
-                { color: isUser ? colors.textInverse : colors.text },
+                { color: isUser ? colors.onPrimary : colors.text },
               ]}
             >
               {item.content}
@@ -192,7 +184,7 @@ export default function KipAiScreen() {
         </View>
       );
     },
-    [colors.separator, colors.surface, colors.text, colors.textInverse, colors.textTertiary, colors.tint, isDark],
+    [colors.onPrimary, colors.primary, colors.surfaceContainerLow, colors.text, colors.textTertiary],
   );
 
   return (
@@ -201,13 +193,12 @@ export default function KipAiScreen() {
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        {/* Translucent Companion Top Header */}
+        {/* Material 3 Expressive Top App Bar */}
         <View
           style={[
             styles.header,
             {
-              backgroundColor: colors.chromeOverlay,
-              borderBottomColor: colors.separator,
+              backgroundColor: colors.surfaceContainerLow,
               paddingTop: insets.top + KIP_SPACING.sm,
             },
           ]}
@@ -215,7 +206,7 @@ export default function KipAiScreen() {
           <View
             style={[
               styles.avatarShell,
-              { backgroundColor: colors.surfaceElevated },
+              { backgroundColor: colors.primaryContainer },
             ]}
           >
             <KipMascot state={thinking ? 'thinking' : 'idle'} size={36} />
@@ -224,9 +215,9 @@ export default function KipAiScreen() {
           <View style={styles.headerMeta}>
             <Text
               accessibilityRole="header"
-              style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}
+              style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
             >
-              KIP
+              KIP AI
             </Text>
             <View style={styles.statusRow}>
               <View
@@ -234,8 +225,8 @@ export default function KipAiScreen() {
                   styles.statusDotPill,
                   {
                     backgroundColor: loadedAiModelId
-                      ? colors.successMuted
-                      : colors.accentMuted,
+                      ? colors.primaryContainer
+                      : colors.tertiaryContainer,
                   },
                 ]}
               >
@@ -244,8 +235,8 @@ export default function KipAiScreen() {
                     styles.statusDot,
                     {
                       backgroundColor: loadedAiModelId
-                        ? colors.success
-                        : colors.accent,
+                        ? colors.primary
+                        : colors.tertiary,
                     },
                   ]}
                 />
@@ -253,7 +244,9 @@ export default function KipAiScreen() {
                   style={[
                     KIP_TYPOGRAPHY.caption,
                     {
-                      color: loadedAiModelId ? colors.success : colors.accent,
+                      color: loadedAiModelId
+                        ? colors.onPrimaryContainer
+                        : colors.onTertiaryContainer,
                     },
                   ]}
                   numberOfLines={1}
@@ -267,7 +260,7 @@ export default function KipAiScreen() {
                 <View
                   style={[
                     styles.statusDotPill,
-                    { backgroundColor: colors.surfaceElevated },
+                    { backgroundColor: colors.surfaceContainerHigh },
                   ]}
                 >
                   <WifiOffIcon size={11} color={colors.textSecondary} />
@@ -288,22 +281,21 @@ export default function KipAiScreen() {
           <TactilePressable
             onPress={() => router.push('/(tabs)/profile')}
             haptic="light"
-            scaleTo={0.95}
+            scaleTo={0.94}
             accessibilityRole="button"
             accessibilityLabel="Manage on-device AI models"
             contentStyle={[
               styles.modelsPillBtn,
               {
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.separator,
+                backgroundColor: colors.secondaryContainer,
               },
             ]}
           >
-            <CpuIcon size={14} color={colors.tint} />
+            <CpuIcon size={15} color={colors.onSecondaryContainer} />
             <Text
               style={[
                 KIP_TYPOGRAPHY.subhead,
-                { color: colors.tint, fontWeight: '600' },
+                { color: colors.onSecondaryContainer, fontWeight: '700' },
               ]}
               maxFontSizeMultiplier={1.2}
             >
@@ -328,10 +320,17 @@ export default function KipAiScreen() {
           }}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
-              <KipMascot state="idle" size={82} />
+              <View
+                style={[
+                  styles.emptyMascotRing,
+                  { backgroundColor: colors.primaryContainer },
+                ]}
+              >
+                <KipMascot state="idle" size={76} />
+              </View>
               <Text
                 style={[
-                  KIP_TYPOGRAPHY.title2,
+                  KIP_TYPOGRAPHY.title1,
                   { color: colors.text, marginTop: KIP_SPACING.md, textAlign: 'center' },
                 ]}
               >
@@ -362,11 +361,11 @@ export default function KipAiScreen() {
                     title={item.text}
                     icon={
                       item.kind === 'activity' ? (
-                        <ActivityIcon size={16} color="#FFFFFF" />
+                        <ActivityIcon size={18} color="#FFFFFF" />
                       ) : item.kind === 'maps' ? (
-                        <LayersIcon size={16} color="#FFFFFF" />
+                        <LayersIcon size={18} color="#FFFFFF" />
                       ) : (
-                        <SparkleAiIcon size={16} color="#FFFFFF" />
+                        <SparkleAiIcon size={18} color="#FFFFFF" />
                       )
                     }
                     iconBg={
@@ -385,23 +384,22 @@ export default function KipAiScreen() {
           }
         />
 
-        {/* Thinking Bar with 44pt Stop Button */}
+        {/* Thinking Bar */}
         {thinking ? (
           <View
             style={[
               styles.thinkingBar,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.separator,
+                backgroundColor: colors.surfaceContainerLow,
               },
             ]}
           >
             <View style={styles.thinkingLeft}>
-              <ActivityIndicator size="small" color={colors.tint} />
+              <ActivityIndicator size="small" color={colors.primary} />
               <Text
                 style={[
                   KIP_TYPOGRAPHY.subhead,
-                  { color: colors.textSecondary, fontWeight: '500' },
+                  { color: colors.textSecondary, fontWeight: '600' },
                 ]}
               >
                 KIP is thinking locally...
@@ -422,7 +420,7 @@ export default function KipAiScreen() {
               <Text
                 style={[
                   KIP_TYPOGRAPHY.subhead,
-                  { color: colors.danger, fontWeight: '600' },
+                  { color: colors.danger, fontWeight: '700' },
                 ]}
               >
                 Stop
@@ -431,14 +429,13 @@ export default function KipAiScreen() {
           </View>
         ) : null}
 
-        {/* Floating Pill Composer */}
+        {/* Material 3 Expressive Floating Pill Composer */}
         <View style={styles.composerDock}>
           <View
             style={[
               styles.composerPill,
               {
-                backgroundColor: colors.chromeOverlay,
-                borderColor: colors.borderSubtle,
+                backgroundColor: colors.surfaceContainerHigh,
               },
               floatingShadow,
             ]}
@@ -457,21 +454,21 @@ export default function KipAiScreen() {
               onPress={() => void handleSend()}
               disabled={!canSend}
               haptic="light"
-              scaleTo={0.93}
+              scaleTo={0.92}
               accessibilityRole="button"
               accessibilityLabel="Send message"
               contentStyle={[
                 styles.sendBtn,
                 {
                   backgroundColor: canSend
-                    ? colors.tint
-                    : colors.surfaceElevated,
+                    ? colors.primary
+                    : colors.surfaceContainerHighest,
                 },
               ]}
             >
               <ArrowUpIcon
-                size={19}
-                color={canSend ? colors.textInverse : colors.textTertiary}
+                size={20}
+                color={canSend ? colors.onPrimary : colors.textTertiary}
               />
             </TactilePressable>
           </View>
@@ -489,12 +486,11 @@ const styles = StyleSheet.create({
     gap: KIP_SPACING.md,
     paddingHorizontal: KIP_SPACING.lg,
     paddingBottom: KIP_SPACING.md,
-    borderBottomWidth: KIP_HAIRLINE,
   },
   avatarShell: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -506,14 +502,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 3,
+    marginTop: 4,
     flexWrap: 'wrap',
   },
   statusDotPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: KIP_RADII.pill,
   },
@@ -524,9 +520,8 @@ const styles = StyleSheet.create({
   },
   modelsPillBtn: {
     minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: KIP_RADII.pill,
-    borderWidth: KIP_HAIRLINE,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -542,6 +537,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: KIP_SPACING.xl,
   },
+  emptyMascotRing: {
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   promptsSection: {
     width: '100%',
     marginTop: KIP_SPACING.xl,
@@ -556,9 +558,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   bubble: {
-    paddingHorizontal: 15,
-    paddingVertical: 11,
-    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 22,
   },
   bubbleUser: {
     borderBottomRightRadius: 6,
@@ -574,11 +576,10 @@ const styles = StyleSheet.create({
     marginHorizontal: KIP_SPACING.lg,
     marginBottom: KIP_SPACING.sm,
     paddingLeft: KIP_SPACING.lg,
-    paddingRight: 6,
-    paddingVertical: 4,
-    minHeight: 52,
-    borderRadius: KIP_RADII.lg,
-    borderWidth: KIP_HAIRLINE,
+    paddingRight: 8,
+    paddingVertical: 6,
+    minHeight: 54,
+    borderRadius: KIP_RADII.xl,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -591,7 +592,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   stopBtn: {
-    minHeight: KIP_TOUCH_TARGET,
+    minHeight: 42,
     paddingHorizontal: 14,
     borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
@@ -607,21 +608,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: KIP_SPACING.sm,
-    minHeight: 54,
-    paddingLeft: 18,
-    paddingRight: 5,
+    minHeight: 56,
+    paddingLeft: 20,
+    paddingRight: 6,
     paddingVertical: 5,
-    borderRadius: 27,
-    borderWidth: KIP_HAIRLINE,
+    borderRadius: KIP_RADII.pill,
   },
   input: {
     flex: 1,
     paddingVertical: 8,
   },
   sendBtn: {
-    width: KIP_TOUCH_TARGET,
-    height: KIP_TOUCH_TARGET,
-    borderRadius: KIP_TOUCH_TARGET / 2,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

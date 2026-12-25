@@ -14,7 +14,6 @@ import {
 import { TactileButton } from '../src/components/KipUI';
 import { useKipTheme } from '../src/theme/ThemeProvider';
 import {
-  KIP_HAIRLINE,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -99,10 +98,17 @@ export default function OnboardingScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.hero}>
-          <KipMascot state="idle" size={96} />
+          <View
+            style={[
+              styles.mascotHalo,
+              { backgroundColor: colors.primaryContainer },
+            ]}
+          >
+            <KipMascot state="idle" size={92} />
+          </View>
           <Text
             accessibilityRole="header"
-            style={[styles.heroTitle, { color: colors.text }]}
+            style={[KIP_TYPOGRAPHY.largeTitle, styles.heroTitle, { color: colors.text }]}
           >
             Welcome to KIP
           </Text>
@@ -123,7 +129,13 @@ export default function OnboardingScreen() {
 
         <View style={styles.featureList}>
           {FEATURES.map((feat) => (
-            <View key={feat.key} style={styles.featureRow}>
+            <View
+              key={feat.key}
+              style={[
+                styles.featureCard,
+                { backgroundColor: colors.surfaceContainerLow },
+              ]}
+            >
               <View
                 style={[styles.featureBadge, { backgroundColor: feat.iconBg }]}
               >
@@ -138,7 +150,7 @@ export default function OnboardingScreen() {
                 <Text
                   style={[
                     KIP_TYPOGRAPHY.subhead,
-                    { color: colors.textSecondary, marginTop: 3 },
+                    { color: colors.textSecondary, marginTop: 4 },
                   ]}
                 >
                   {feat.description}
@@ -149,13 +161,12 @@ export default function OnboardingScreen() {
         </View>
       </ScrollView>
 
-      {/* Bottom Pinned CTA Dock */}
+      {/* Bottom Thumb-Zone CTA Dock */}
       <View
         style={[
           styles.footerDock,
           {
-            backgroundColor: colors.background,
-            borderTopColor: colors.separator,
+            backgroundColor: colors.surfaceContainerLow,
             paddingBottom: Math.max(insets.bottom, KIP_SPACING.lg),
           },
         ]}
@@ -166,20 +177,27 @@ export default function OnboardingScreen() {
               styles.permFeedback,
               {
                 backgroundColor: permStatus.granted
-                  ? colors.successMuted
-                  : colors.accentMuted,
+                  ? colors.primaryContainer
+                  : colors.tertiaryContainer,
               },
             ]}
           >
             <CheckCircleIcon
-              size={15}
-              color={permStatus.granted ? colors.success : colors.accent}
+              size={16}
+              color={
+                permStatus.granted
+                  ? colors.onPrimaryContainer
+                  : colors.onTertiaryContainer
+              }
             />
             <Text
               style={[
                 KIP_TYPOGRAPHY.footnote,
                 {
-                  color: permStatus.granted ? colors.success : colors.accent,
+                  color: permStatus.granted
+                    ? colors.onPrimaryContainer
+                    : colors.onTertiaryContainer,
+                  fontWeight: '600',
                   flex: 1,
                 },
               ]}
@@ -197,12 +215,12 @@ export default function OnboardingScreen() {
           size="lg"
           fullWidth
           loading={requestingPerm}
-          icon={<GpsIcon size={18} color={colors.tint} />}
+          icon={<GpsIcon size={18} color={colors.onSecondaryContainer} />}
           onPress={() => void handleEnableLocation()}
         />
 
         <TactileButton
-          label="Continue in Guest Mode"
+          label="Start Exploring"
           variant="primary"
           size="lg"
           fullWidth
@@ -215,7 +233,7 @@ export default function OnboardingScreen() {
             { color: colors.textSecondary, textAlign: 'center', marginTop: 2 },
           ]}
         >
-          No account or AI model download required to start.
+          100% offline. All maps, tracks, and AI stay on your device.
         </Text>
       </View>
     </View>
@@ -226,35 +244,40 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1 },
   content: {
-    paddingHorizontal: KIP_SPACING.xl,
+    paddingHorizontal: KIP_SPACING.lg,
     paddingBottom: KIP_SPACING.xl,
     flexGrow: 1,
     justifyContent: 'center',
   },
   hero: {
     alignItems: 'center',
-    marginBottom: KIP_SPACING.xxl,
+    marginBottom: KIP_SPACING.xl,
+  },
+  mascotHalo: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heroTitle: {
-    fontSize: 32,
-    fontWeight: '700',
-    lineHeight: 38,
-    letterSpacing: -0.4,
     marginTop: KIP_SPACING.lg,
     textAlign: 'center',
   },
   featureList: {
-    gap: KIP_SPACING.xl,
+    gap: KIP_SPACING.md,
   },
-  featureRow: {
+  featureCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: KIP_SPACING.lg,
+    gap: KIP_SPACING.md,
+    padding: KIP_SPACING.lg,
+    borderRadius: KIP_RADII.xl,
   },
   featureBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
+    width: 44,
+    height: 44,
+    borderRadius: KIP_RADII.md,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
@@ -263,9 +286,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   footerDock: {
-    paddingHorizontal: KIP_SPACING.xl,
-    paddingTop: KIP_SPACING.md,
-    borderTopWidth: KIP_HAIRLINE,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingTop: KIP_SPACING.lg,
+    borderTopLeftRadius: KIP_RADII.sheet,
+    borderTopRightRadius: KIP_RADII.sheet,
     gap: KIP_SPACING.md,
   },
   permFeedback: {

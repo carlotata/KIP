@@ -14,7 +14,6 @@ import * as Haptics from 'expo-haptics';
 import type { SavedPlace } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_HAIRLINE,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -25,6 +24,7 @@ import {
 import { useKipStore } from '../../src/store/useKipStore';
 import {
   CheckCircleIcon,
+  CheckIcon,
   CloseIcon,
   GpsIcon,
   PinIcon,
@@ -51,7 +51,7 @@ const SAVE_LABELS: Array<{ label: string; value: SavedPlace['label'] }> = [
 ];
 
 export default function ExploreScreen() {
-  const { colors, isDark } = useKipTheme();
+  const { colors } = useKipTheme();
   const router = useRouter();
 
   const [query, setQuery] = useState('');
@@ -183,9 +183,9 @@ export default function ExploreScreen() {
           }
           rightActionIcon={
             showAddForm ? (
-              <CloseIcon size={18} color={colors.text} />
+              <CloseIcon size={18} color={colors.onSecondaryContainer} />
             ) : (
-              <PlusIcon size={20} color={colors.tint} />
+              <PlusIcon size={20} color={colors.onSecondaryContainer} />
             )
           }
           rightActionAccessibilityLabel={
@@ -194,18 +194,16 @@ export default function ExploreScreen() {
           onRightAction={handleOpenAddSheet}
         />
 
-        {/* iOS-Style Rounded Search Bar with Clear Button */}
+        {/* Material 3 Expressive 56dp Search Bar */}
         <View
           style={[
             styles.searchBar,
             {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: isDark ? 'transparent' : colors.separator,
-              borderWidth: isDark ? 0 : KIP_HAIRLINE,
+              backgroundColor: colors.surfaceContainerHigh,
             },
           ]}
         >
-          <SearchIcon size={18} color={colors.textSecondary} />
+          <SearchIcon size={20} color={colors.textSecondary} />
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -235,7 +233,7 @@ export default function ExploreScreen() {
           ) : null}
         </View>
 
-        {/* Pill Category Filter Bar */}
+        {/* Material 3 Filter Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -249,29 +247,30 @@ export default function ExploreScreen() {
                 key={cat}
                 onPress={() => setSelectedCategory(cat)}
                 haptic="selection"
-                scaleTo={0.96}
+                scaleTo={0.95}
                 accessibilityRole="tab"
                 accessibilityLabel={`Filter by ${cat}`}
                 accessibilityState={{ selected: active }}
                 contentStyle={[
                   styles.categoryPill,
                   {
-                    backgroundColor: active ? colors.tint : colors.surface,
-                    borderColor: active
-                      ? colors.tint
-                      : isDark
-                        ? 'transparent'
-                        : colors.separator,
-                    borderWidth: active || !isDark ? KIP_HAIRLINE : 0,
+                    backgroundColor: active
+                      ? colors.secondaryContainer
+                      : colors.surfaceContainerLow,
                   },
                 ]}
               >
+                {active ? (
+                  <CheckIcon size={14} color={colors.onSecondaryContainer} />
+                ) : null}
                 <Text
                   style={[
                     KIP_TYPOGRAPHY.subhead,
                     {
-                      color: active ? colors.textInverse : colors.text,
-                      fontWeight: '600',
+                      color: active
+                        ? colors.onSecondaryContainer
+                        : colors.textSecondary,
+                      fontWeight: active ? '700' : '600',
                     },
                   ]}
                   maxFontSizeMultiplier={1.25}
@@ -283,29 +282,27 @@ export default function ExploreScreen() {
           })}
         </ScrollView>
 
-        {/* Smooth Inline Save Place Sheet */}
+        {/* Expressive Inline Save Place Card */}
         {showAddForm ? (
           <View
             style={[
               styles.inlineSheet,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.separator,
-                borderWidth: KIP_HAIRLINE,
+                backgroundColor: colors.surfaceContainerLow,
               },
             ]}
           >
             <SheetGrabber style={styles.inlineSheetGrabber} />
             <Text
               accessibilityRole="header"
-              style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}
+              style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
             >
               Save Offline Place
             </Text>
             <Text
               style={[
                 KIP_TYPOGRAPHY.subhead,
-                { color: colors.textSecondary, marginTop: 2 },
+                { color: colors.textSecondary, marginTop: 4 },
               ]}
             >
               Stored locally in SQLite for zero-signal access.
@@ -324,12 +321,11 @@ export default function ExploreScreen() {
                 styles.sheetInput,
                 {
                   color: colors.text,
-                  backgroundColor: colors.surfaceElevated,
+                  backgroundColor: colors.surfaceContainerHigh,
                 },
               ]}
             />
 
-            {/* Label Selector Pills */}
             <View style={styles.labelPickerRow}>
               {SAVE_LABELS.map((item) => {
                 const selected = newLabel === item.value;
@@ -345,10 +341,8 @@ export default function ExploreScreen() {
                       styles.labelPill,
                       {
                         backgroundColor: selected
-                          ? colors.tintMuted
-                          : colors.surfaceElevated,
-                        borderColor: selected ? colors.tint : 'transparent',
-                        borderWidth: selected ? KIP_HAIRLINE : 0,
+                          ? colors.primaryContainer
+                          : colors.surfaceContainerHigh,
                       },
                     ]}
                   >
@@ -356,8 +350,10 @@ export default function ExploreScreen() {
                       style={[
                         KIP_TYPOGRAPHY.footnote,
                         {
-                          color: selected ? colors.tint : colors.textSecondary,
-                          fontWeight: '600',
+                          color: selected
+                            ? colors.onPrimaryContainer
+                            : colors.textSecondary,
+                          fontWeight: '700',
                         },
                       ]}
                     >
@@ -368,20 +364,19 @@ export default function ExploreScreen() {
               })}
             </View>
 
-            {/* Real GPS Capture Row */}
             <View
               style={[
                 styles.gpsCaptureRow,
-                { backgroundColor: colors.surfaceElevated },
+                { backgroundColor: colors.surfaceContainerHigh },
               ]}
             >
-              <GpsIcon size={16} color={colors.tint} />
+              <GpsIcon size={18} color={colors.primary} />
               <View style={{ flex: 1 }}>
                 <Text
                   style={[
                     KIP_TYPOGRAPHY.footnote,
                     KIP_TABULAR_NUMS,
-                    { color: colors.text },
+                    { color: colors.text, fontWeight: '600' },
                   ]}
                 >
                   {currentLocation
@@ -403,7 +398,6 @@ export default function ExploreScreen() {
                 label={currentLocation ? 'Refresh' : 'Capture GPS'}
                 variant="secondary"
                 size="sm"
-                pill
                 loading={capturingGps}
                 onPress={handleCaptureGps}
                 accessibilityLabel="Capture current GPS coordinates"
@@ -430,7 +424,7 @@ export default function ExploreScreen() {
           </View>
         ) : null}
 
-        {/* Offline Search Status InsetGroupedSection */}
+        {/* Offline Search Status */}
         <InsetGroupedSection
           title="Offline Search"
           footer={
@@ -448,9 +442,9 @@ export default function ExploreScreen() {
             }
             icon={
               searchReadyRegions.length > 0 ? (
-                <CheckCircleIcon size={16} color="#FFFFFF" filled />
+                <CheckCircleIcon size={18} color="#FFFFFF" filled />
               ) : (
-                <WifiOffIcon size={16} color="#FFFFFF" />
+                <WifiOffIcon size={18} color="#FFFFFF" />
               )
             }
             iconBg={
@@ -476,7 +470,7 @@ export default function ExploreScreen() {
           />
         </InsetGroupedSection>
 
-        {/* Saved Offline Places InsetGroupedSection */}
+        {/* Saved Offline Places */}
         <InsetGroupedSection
           title={`Saved Offline Places (${filteredSaved.length})`}
           actionLabel={showAddForm ? 'Done' : '+ Save Place'}
@@ -487,14 +481,14 @@ export default function ExploreScreen() {
               <View
                 style={[
                   styles.emptyIconCircle,
-                  { backgroundColor: colors.tintMuted },
+                  { backgroundColor: colors.primaryContainer },
                 ]}
               >
-                <PinIcon size={24} color={colors.tint} filled />
+                <PinIcon size={26} color={colors.onPrimaryContainer} filled />
               </View>
               <Text
                 style={[
-                  KIP_TYPOGRAPHY.headline,
+                  KIP_TYPOGRAPHY.title2,
                   { color: colors.text, textAlign: 'center' },
                 ]}
               >
@@ -517,8 +511,7 @@ export default function ExploreScreen() {
                   label="Save a Place Offline"
                   variant="primary"
                   size="md"
-                  pill
-                  icon={<PlusIcon size={17} color={colors.textInverse} />}
+                  icon={<PlusIcon size={17} color={colors.onPrimary} />}
                   onPress={handleOpenAddSheet}
                   style={{ marginTop: KIP_SPACING.sm }}
                 />
@@ -530,7 +523,7 @@ export default function ExploreScreen() {
                 key={place.id}
                 title={place.name}
                 subtitle={`${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)} · ${place.label}`}
-                icon={<PinIcon size={16} color="#FFFFFF" filled />}
+                icon={<PinIcon size={18} color="#FFFFFF" filled />}
                 iconBg={getBadgeColorForPlace(place.label)}
                 rightAccessory={<KipBadge label="Offline" tone="secondary" />}
                 showChevron
@@ -557,12 +550,12 @@ const styles = StyleSheet.create({
     paddingBottom: KIP_SPACING.xxl,
   },
   searchBar: {
-    minHeight: KIP_TOUCH_TARGET,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     borderRadius: KIP_RADII.pill,
-    paddingLeft: KIP_SPACING.lg,
+    paddingLeft: 18,
     paddingRight: KIP_SPACING.xs,
     marginBottom: KIP_SPACING.md,
   },
@@ -578,9 +571,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   clearCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -589,11 +582,13 @@ const styles = StyleSheet.create({
     paddingBottom: KIP_SPACING.xs,
   },
   categoryPill: {
-    minHeight: KIP_TOUCH_TARGET,
+    minHeight: 42,
     paddingHorizontal: 16,
     borderRadius: KIP_RADII.pill,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   inlineSheet: {
     marginTop: KIP_SPACING.lg,
@@ -607,10 +602,10 @@ const styles = StyleSheet.create({
   },
   sheetInput: {
     marginTop: KIP_SPACING.md,
-    minHeight: 46,
+    minHeight: 52,
     borderRadius: KIP_RADII.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   labelPickerRow: {
     flexDirection: 'row',
@@ -619,8 +614,8 @@ const styles = StyleSheet.create({
     marginTop: KIP_SPACING.md,
   },
   labelPill: {
-    minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 14,
+    minHeight: 42,
+    paddingHorizontal: 16,
     borderRadius: KIP_RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -630,7 +625,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     marginTop: KIP_SPACING.md,
-    paddingLeft: 12,
+    paddingLeft: 14,
     paddingRight: 8,
     paddingVertical: 8,
     borderRadius: KIP_RADII.md,
@@ -647,9 +642,9 @@ const styles = StyleSheet.create({
     gap: KIP_SPACING.sm,
   },
   emptyIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: KIP_SPACING.xs,

@@ -16,7 +16,6 @@ import {
   messages,
   privacyZones,
   savedPlaces,
-  syncOperations,
 } from './schema';
 
 export interface HydratedKipData {
@@ -216,10 +215,6 @@ export async function persistActivity(
         syncVersion: activity.syncVersion,
       },
     });
-
-  if (activity.status === 'completed') {
-    await enqueueSyncOutbox('activity', activity.id, 'upsert', activity);
-  }
 }
 
 export async function persistActivityPoint(
@@ -285,8 +280,6 @@ export async function persistSavedPlace(place: SavedPlace): Promise<void> {
         deletedAt: place.deletedAt,
       },
     });
-
-  await enqueueSyncOutbox('saved_place', place.id, 'upsert', place);
 }
 
 export async function persistPrivacyZone(zone: PrivacyZone): Promise<void> {
@@ -315,8 +308,6 @@ export async function persistPrivacyZone(zone: PrivacyZone): Promise<void> {
         updatedAt: zone.updatedAt,
       },
     });
-
-  await enqueueSyncOutbox('privacy_zone', zone.id, 'upsert', zone);
 }
 
 export async function persistMessage(msg: ChatMessage): Promise<void> {
@@ -368,31 +359,4 @@ export async function persistSettings(settings: AppSettings): Promise<void> {
         updatedAt: now,
       },
     });
-}
-
-async function enqueueSyncOutbox(
-  entityType: 'activity' | 'saved_place' | 'privacy_zone' | 'profile',
-  entityId: string,
-  operation: 'upsert' | 'delete',
-  payload: unknown,
-): Promise<void> {
-  const db = safeDb();
-  if (!db) return;
-
-  const now = Date.now();
-  const id = `sync_${entityType}_${entityId}_${now}`;
-  await db.insert(syncOperations).values({
-    id,
-    idempotencyKey: `${entityType}-${entityId}-${now}`,
-    entityType,
-    entityId,
-    operation,
-    payloadJson: JSON.stringify(payload),
-    status: 'pending',
-    retryCount: 0,
-    nextRetryAt: null,
-    lastError: null,
-    createdAt: now,
-    updatedAt: now,
-  });
 }

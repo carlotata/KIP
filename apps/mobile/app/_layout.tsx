@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import * as Network from 'expo-network';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KipThemeProvider, useKipTheme } from '../src/theme/ThemeProvider';
 import { initializeKipDatabase } from '../src/database/client';
@@ -10,7 +9,6 @@ import { useKipStore } from '../src/store/useKipStore';
 
 function RootNavigator() {
   const { colors, isDark } = useKipTheme();
-  const setOfflineStatus = useKipStore((s) => s.setOfflineStatus);
   const hydrateFromDisk = useKipStore((s) => s.hydrateFromDisk);
 
   useEffect(() => {
@@ -24,21 +22,7 @@ function RootNavigator() {
       .catch(() => {
         // Handled gracefully in UI; local store remains responsive
       });
-
-    const syncNet = async () => {
-      try {
-        const state = await Network.getNetworkStateAsync();
-        setOfflineStatus(!(state.isConnected && state.isInternetReachable !== false));
-      } catch {
-        setOfflineStatus(true);
-      }
-    };
-    void syncNet();
-    const sub = Network.addNetworkStateListener((state) => {
-      setOfflineStatus(!(state.isConnected && state.isInternetReachable !== false));
-    });
-    return () => sub.remove();
-  }, [setOfflineStatus]);
+  }, [hydrateFromDisk]);
 
   return (
     <>
@@ -53,14 +37,6 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="onboarding"
-          options={{
-            presentation: 'modal',
-            animation: 'slide_from_bottom',
-            gestureEnabled: true,
-          }}
-        />
-        <Stack.Screen
-          name="auth"
           options={{
             presentation: 'modal',
             animation: 'slide_from_bottom',
