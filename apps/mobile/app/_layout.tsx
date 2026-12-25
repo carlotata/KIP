@@ -59,6 +59,14 @@ function RootNavigator() {
             gestureEnabled: true,
           }}
         />
+        <Stack.Screen
+          name="auth"
+          options={{
+            presentation: 'modal',
+            animation: 'slide_from_bottom',
+            gestureEnabled: true,
+          }}
+        />
       </Stack>
     </>
   );

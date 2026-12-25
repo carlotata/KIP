@@ -56,11 +56,15 @@ jobs:
           pnpm test
 
       - name: Create mobile .env from template
+        env:
+          API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+          OFFLINE_MANIFEST_URL: ${{ vars.EXPO_PUBLIC_OFFLINE_MANIFEST_URL }}
+          AI_MANIFEST_URL: ${{ vars.EXPO_PUBLIC_AI_MODEL_MANIFEST_URL }}
         run: |
-          cat << 'EOF' > apps/mobile/.env
-          EXPO_PUBLIC_API_URL=http://localhost:3000/api/v1
-          EXPO_PUBLIC_OFFLINE_MANIFEST_URL=https://tiles.example.com/kip/regions/manifest.json
-          EXPO_PUBLIC_AI_MODEL_MANIFEST_URL=https://models.example.com/kip/models/manifest.json
+          cat << EOF > apps/mobile/.env
+          EXPO_PUBLIC_API_URL=${API_URL:-http://localhost:3000/api/v1}
+          EXPO_PUBLIC_OFFLINE_MANIFEST_URL=${OFFLINE_MANIFEST_URL:-https://tiles.example.com/kip/regions/manifest.json}
+          EXPO_PUBLIC_AI_MODEL_MANIFEST_URL=${AI_MANIFEST_URL:-https://models.example.com/kip/models/manifest.json}
           EOF
 
       - name: Expo prebuild (Android)

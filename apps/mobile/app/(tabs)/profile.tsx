@@ -48,6 +48,7 @@ import {
   scanInstalledModels,
 } from '../../src/features/ai/modelManager';
 import { notifyDownloadVerified } from '../../src/services/notifications';
+import { logoutFromApi, syncPendingOutboxWithApi } from '../../src/services/apiClient';
 
 const VISIBILITY_CYCLE: readonly ActivityVisibility[] = [
   'private',
@@ -204,19 +205,34 @@ export default function ProfileScreen() {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  const handleSyncNow = () => {
+  const handleSyncNow = async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (isOffline) {
       setSyncMessage('Offline: all journeys remain safely queued in local SQLite outbox.');
       return;
     }
     if (user.isGuest) {
-      setSyncMessage(
-        `${activities.length} local journey(s) stored in Guest Mode. Sign in to sync with Neon cloud.`,
-      );
+      router.push('/auth');
       return;
     }
-    setSyncMessage('Local-first outbox is up to date with Neon PostgreSQL.');
+    try {
+      setSyncMessage('Syncing local SQLite outbox to Neon PostgreSQL...');
+      const res = await syncPendingOutboxWithApi();
+      setSyncMessage(res.message);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err) {
+      setSyncMessage(
+        err instanceof Error
+          ? `Sync paused (${err.message}). Local data is safe.`
+          : 'Sync paused. Local data is safe.',
+      );
+    }
+  };
+
+  const handleSignOut = async () => {
+    await logoutFromApi();
+    setSyncMessage('Signed out. Local SQLite data remains on your device.');
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
   return (
