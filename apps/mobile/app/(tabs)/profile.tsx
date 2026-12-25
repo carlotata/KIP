@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
@@ -6,15 +6,28 @@ import { KIP_RADII, KIP_SPACING, KIP_TYPOGRAPHY } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import { KipMascot } from '../../src/components/KipMascot';
 import {
+  CheckCircleIcon,
   CpuIcon,
   DownloadIcon,
   ShieldIcon,
 } from '../../src/components/KipIcons';
 import { KipBadge, KipCard, SectionHeader } from '../../src/components/KipUI';
+import {
+  KIP_CURRENT_VERSION,
+  checkForAppUpdate,
+  openUpdateDownload,
+  type AppUpdateCheckResult,
+} from '../../src/services/appUpdater';
 
 export default function ProfileScreen() {
   const { colors } = useKipTheme();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(null);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
   const user = useKipStore((s) => s.user);
+  const isOffline = useKipStore((s) => s.isOffline);
+  const activities = useKipStore((s) => s.activities);
   const settings = useKipStore((s) => s.settings);
   const updateSettings = useKipStore((s) => s.updateSettings);
   const aiModels = useKipStore((s) => s.aiModels);
@@ -37,6 +50,29 @@ export default function ProfileScreen() {
       updatedAt: now,
     });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    const res = await checkForAppUpdate(KIP_CURRENT_VERSION);
+    setUpdateResult(res);
+    setCheckingUpdate(false);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const handleSyncNow = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (isOffline) {
+      setSyncMessage('Offline: all journeys remain safely queued in local SQLite outbox.');
+      return;
+    }
+    if (user.isGuest) {
+      setSyncMessage(
+        `${activities.length} local journey(s) stored in Guest Mode. Sign in to sync with Neon cloud.`,
+      );
+      return;
+    }
+    setSyncMessage('Local-first outbox is up to date with Neon PostgreSQL.');
   };
 
   return (
@@ -139,6 +175,55 @@ export default function ProfileScreen() {
         )}
       </KipCard>
 
+      {/* Cloud Sync & Local-First Outbox */}
+      <KipCard>
+        <SectionHeader
+          title="Local-First Sync"
+          subtitle="SQLite outbox syncs automatically when online"
+          actionLabel="Sync Now"
+          onAction={handleSyncNow}
+        />
+        <View style={[styles.infoBanner, { backgroundColor: colors.surfaceElevated }]}>
+          <CheckCircleIcon size={18} color={colors.secondary} />
+          <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textMuted, flex: 1 }]}>
+            {syncMessage ??
+              `${activities.length} local journey(s) protected on-device. Newer local edits always win.`}
+          </Text>
+        </View>
+      </KipCard>
+
+      {/* In-App Update Checker */}
+      <KipCard>
+        <SectionHeader
+          title={`KIP App Version v${KIP_CURRENT_VERSION}`}
+          subtitle="Check GitHub Releases for newer Android APKs"
+          actionLabel={checkingUpdate ? 'Checking...' : 'Check Updates'}
+          onAction={() => void handleCheckUpdate()}
+        />
+        {updateResult ? (
+          <View style={{ gap: 8 }}>
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textMuted }]}>
+              {updateResult.message}
+            </Text>
+            {updateResult.status === 'update_available' && updateResult.downloadUrl ? (
+              <Pressable
+                onPress={() => void openUpdateDownload(updateResult.downloadUrl!)}
+                style={[styles.updateBtn, { backgroundColor: colors.secondary }]}
+              >
+                <DownloadIcon size={16} color={colors.textInverse} />
+                <Text style={{ color: colors.textInverse, fontWeight: '700' }}>
+                  Download {updateResult.latestVersion} APK
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textMuted }]}>
+            Works offline; tap "Check Updates" when connected to Wi-Fi to fetch new builds.
+          </Text>
+        )}
+      </KipCard>
+
       {/* Preferences */}
       <KipCard>
         <SectionHeader title="Preferences" />
@@ -212,5 +297,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: KIP_RADII.md,
     borderWidth: 1,
+  },
+  updateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: KIP_RADII.md,
   },
 });

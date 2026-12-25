@@ -23,6 +23,7 @@ import {
   StopIcon,
 } from '../../src/components/KipIcons';
 import { KipBadge, KipCard } from '../../src/components/KipUI';
+import { notifyActivitySaved } from '../../src/services/notifications';
 
 const TYPES: ActivityType[] = ['walking', 'running', 'cycling', 'hiking', 'outdoor'];
 
@@ -155,6 +156,7 @@ export default function RecordScreen() {
     setLiveDistanceM(0);
     setLiveAvgSpeedMps(0);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void notifyActivitySaved(completed.title, formatDistance(completed.distanceMeters, units));
   };
 
   const isRecording = activeActivity?.status === 'recording';

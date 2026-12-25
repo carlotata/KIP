@@ -4,12 +4,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import { KIP_RADII, KIP_SPACING, KIP_TYPOGRAPHY } from '../../src/theme/tokens';
@@ -32,6 +32,7 @@ const SUGGESTED_PROMPTS = [
 
 export default function KipAiScreen() {
   const { colors } = useKipTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const engineRef = useRef(new KipLocalAIEngine());
   const [input, setInput] = useState('');
@@ -88,7 +89,7 @@ export default function KipAiScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -97,7 +98,11 @@ export default function KipAiScreen() {
         <View
           style={[
             styles.header,
-            { backgroundColor: colors.surface, borderBottomColor: colors.border },
+            {
+              backgroundColor: colors.surface,
+              borderBottomColor: colors.border,
+              paddingTop: Math.max(insets.top + 10, 20),
+            },
           ]}
         >
           <KipMascot state={thinking ? 'thinking' : loadedAiModelId ? 'idle' : 'error'} size={48} />
@@ -229,7 +234,7 @@ export default function KipAiScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 

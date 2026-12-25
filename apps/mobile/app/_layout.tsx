@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Network from 'expo-network';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KipThemeProvider, useKipTheme } from '../src/theme/ThemeProvider';
 import { initializeKipDatabase } from '../src/database/client';
 import { useKipStore } from '../src/store/useKipStore';
@@ -48,8 +49,10 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <KipThemeProvider>
-      <RootNavigator />
-    </KipThemeProvider>
+    <SafeAreaProvider>
+      <KipThemeProvider>
+        <RootNavigator />
+      </KipThemeProvider>
+    </SafeAreaProvider>
   );
 }

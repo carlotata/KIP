@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
@@ -26,6 +26,7 @@ import { KipBadge, KipCard, SectionHeader } from '../../src/components/KipUI';
 
 export default function MapScreen() {
   const { colors } = useKipTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
@@ -98,9 +99,14 @@ export default function MapScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Full-bleed Map Viewport */}
-      <View style={[styles.mapViewport, { backgroundColor: colors.primary }]}>
+      <View
+        style={[
+          styles.mapViewport,
+          { backgroundColor: colors.primary, paddingTop: Math.max(insets.top + 10, 24) },
+        ]}
+      >
         {/* Topographic Vector Backdrop */}
         <Svg
           style={StyleSheet.absoluteFill}
@@ -306,7 +312,7 @@ export default function MapScreen() {
           )}
         </KipCard>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
