@@ -1,8 +1,11 @@
 import React from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
+import { KIP_HAIRLINE, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
+import { useKipStore } from '../../src/store/useKipStore';
 import {
   ActivityIcon,
   CompassIcon,
@@ -12,59 +15,63 @@ import {
   UserIcon,
 } from '../../src/components/KipIcons';
 
-function TabIconWrap({ focused, children }: { focused: boolean; children: React.ReactNode }) {
-  return (
-    <View
-      style={{
-        paddingHorizontal: 12,
-        paddingVertical: 4,
-        borderRadius: 999,
-        backgroundColor: focused ? 'rgba(166, 232, 207, 0.14)' : 'transparent',
-      }}
-    >
-      {children}
-    </View>
-  );
+function triggerTabHaptic() {
+  try {
+    void Haptics.selectionAsync();
+  } catch {
+    // Gracefully ignore in unsupported simulator environments
+  }
 }
 
 export default function TabsLayout() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
+  const isRecording = useKipStore((s) => s.activeActivity?.status === 'recording');
+
   const bottomPad = Math.max(insets.bottom, 8);
+  const barHeight = 54 + bottomPad;
 
   return (
     <Tabs
+      screenListeners={{
+        tabPress: () => {
+          triggerTabHaptic();
+        },
+      }}
       screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '700', fontSize: 18 },
-        headerShadowVisible: false,
+        headerShown: false,
+        tabBarHideOnKeyboard: true,
         tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: 58 + bottomPad,
+          backgroundColor: colors.chromeOverlay,
+          borderTopColor: colors.separator,
+          borderTopWidth: KIP_HAIRLINE,
+          height: barHeight,
           paddingBottom: bottomPad,
           paddingTop: 6,
+          elevation: 0,
+        },
+        tabBarItemStyle: {
+          minHeight: KIP_TOUCH_TARGET,
+          paddingVertical: 1,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '600',
+          letterSpacing: 0.1,
           marginTop: 2,
         },
-        tabBarActiveTintColor: colors.secondary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarAllowFontScaling: true,
+        tabBarActiveTintColor: colors.tint,
+        tabBarInactiveTintColor: colors.textSecondary,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Map',
-          headerShown: false,
+          tabBarAccessibilityLabel: 'Map tab',
           tabBarIcon: ({ color, focused }) => (
-            <TabIconWrap focused={focused}>
-              <MapIcon color={color} size={20} />
-            </TabIconWrap>
+            <MapIcon color={color} size={22} filled={focused} />
           ),
         }}
       />
@@ -72,11 +79,9 @@ export default function TabsLayout() {
         name="explore"
         options={{
           title: 'Explore',
-          headerTitle: 'Explore Places',
+          tabBarAccessibilityLabel: 'Explore tab',
           tabBarIcon: ({ color, focused }) => (
-            <TabIconWrap focused={focused}>
-              <CompassIcon color={color} size={20} />
-            </TabIconWrap>
+            <CompassIcon color={color} size={22} filled={focused} />
           ),
         }}
       />
@@ -84,11 +89,24 @@ export default function TabsLayout() {
         name="record"
         options={{
           title: 'Record',
-          headerTitle: 'Record Journey',
+          tabBarAccessibilityLabel: isRecording
+            ? 'Record tab, recording active'
+            : 'Record tab',
           tabBarIcon: ({ color, focused }) => (
-            <TabIconWrap focused={focused}>
-              <RecordIcon color={color} size={20} />
-            </TabIconWrap>
+            <View style={styles.iconSlot}>
+              <RecordIcon color={color} size={22} filled={focused} />
+              {isRecording ? (
+                <View
+                  style={[
+                    styles.liveDot,
+                    {
+                      backgroundColor: colors.danger,
+                      borderColor: colors.surface,
+                    },
+                  ]}
+                />
+              ) : null}
+            </View>
           ),
         }}
       />
@@ -96,23 +114,19 @@ export default function TabsLayout() {
         name="activities"
         options={{
           title: 'History',
-          headerTitle: 'Activity History',
+          tabBarAccessibilityLabel: 'History tab',
           tabBarIcon: ({ color, focused }) => (
-            <TabIconWrap focused={focused}>
-              <ActivityIcon color={color} size={20} />
-            </TabIconWrap>
+            <ActivityIcon color={color} size={22} filled={focused} />
           ),
         }}
       />
       <Tabs.Screen
         name="ai"
         options={{
-          title: 'KIP AI',
-          headerShown: false,
+          title: 'KIP',
+          tabBarAccessibilityLabel: 'KIP on-device AI tab',
           tabBarIcon: ({ color, focused }) => (
-            <TabIconWrap focused={focused}>
-              <SparkleAiIcon color={color} size={20} />
-            </TabIconWrap>
+            <SparkleAiIcon color={color} size={22} filled={focused} />
           ),
         }}
       />
@@ -120,14 +134,30 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: 'Profile',
-          headerTitle: 'Profile & Offline',
+          tabBarAccessibilityLabel: 'Profile and offline settings tab',
           tabBarIcon: ({ color, focused }) => (
-            <TabIconWrap focused={focused}>
-              <UserIcon color={color} size={20} />
-            </TabIconWrap>
+            <UserIcon color={color} size={22} filled={focused} />
           ),
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  iconSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 28,
+    height: 24,
+  },
+  liveDot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+  },
+});
