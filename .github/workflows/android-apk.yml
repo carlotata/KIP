@@ -45,7 +45,7 @@ jobs:
           DIRECT_URL: postgresql://ci:ci@localhost:5432/kip_ci
         run: |
           pnpm --filter @kip/api prisma:generate
-          pnpm -r --filter ./packages/* run build
+          pnpm build
 
       - name: Run typecheck and unit tests
         run: |
