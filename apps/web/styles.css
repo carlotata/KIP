@@ -24,6 +24,9 @@
 
   --shadow-lg: 0 24px 60px rgba(11, 31, 24, 0.12), 0 4px 16px rgba(11, 31, 24, 0.06);
   --shadow-sm: 0 8px 24px rgba(11, 31, 24, 0.08);
+  --rim-light: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --radius-xl: 28px;
   --radius-lg: 20px;
   --radius-md: 16px;
@@ -56,6 +59,7 @@
 
   --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.48), 0 4px 16px rgba(0, 0, 0, 0.3);
   --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --rim-light: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 *,
@@ -183,15 +187,16 @@ a {
   font-size: 15px;
   border: 0;
   cursor: pointer;
-  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2), opacity 0.2s ease;
+  box-shadow: var(--rim-light);
+  transition: transform 0.22s var(--ease-out-quint), opacity 0.2s ease, box-shadow 0.22s var(--ease-out-quint);
 }
 
 .btn:hover {
-  transform: translateY(-1px) scale(1.015);
+  transform: translateY(-1px);
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.965);
 }
 
 .btn-primary {
@@ -281,19 +286,20 @@ a {
 .phone-frame {
   width: 332px;
   background: var(--surface-low);
-  border-radius: 40px;
-  padding: 14px;
-  box-shadow: var(--shadow-lg);
+  border-radius: 44px;
+  padding: 12px;
+  box-shadow: var(--shadow-lg), var(--rim-light);
   border: 1px solid var(--outline-variant);
 }
 
 .phone-screen {
   background: var(--bg);
-  border-radius: 30px;
+  border-radius: 32px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   min-height: 540px;
+  border: 1px solid var(--outline-variant);
 }
 
 .phone-body {
@@ -302,6 +308,17 @@ a {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .phone-panel {
@@ -313,6 +330,7 @@ a {
 
 .phone-panel.active {
   display: flex;
+  animation: panelEnter 0.34s var(--ease-drawer) both;
 }
 
 .mock-search {
@@ -526,10 +544,18 @@ a {
   background: var(--surface-low);
   border-radius: var(--radius-xl);
   padding: 28px;
+  border: 1px solid var(--outline-variant);
+  box-shadow: var(--rim-light);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 16px;
+  transition: transform 0.28s var(--ease-out-quint), box-shadow 0.28s var(--ease-out-quint);
+}
+
+.bento-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm), var(--rim-light);
 }
 
 .bento-card.featured {
@@ -667,6 +693,15 @@ footer {
   gap: 16px;
   border-top: 1px solid var(--outline-variant);
   padding-top: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media (max-width: 900px) {

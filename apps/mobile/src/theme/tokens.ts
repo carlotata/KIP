@@ -230,7 +230,7 @@ export const KIP_SPACING = {
 } as const;
 
 /**
- * Material 3 Expressive Shape Scale (8 / 12 / 16 / 20 / 28 / full pill).
+ * Concentric Shape Scale (SwiftUI outer - padding = inner + M3 Expressive).
  */
 export const KIP_RADII = {
   xs: 8,
@@ -241,6 +241,14 @@ export const KIP_RADII = {
   xl: 24,
   sheet: 28,
   pill: 999,
+} as const;
+
+/**
+ * Emil Kowalski-inspired tactile spring configs (fast press-in, crisp settle, zero sluggishness).
+ */
+export const KIP_SPRING = {
+  pressIn: { tension: 420, friction: 28, useNativeDriver: true },
+  pressOut: { tension: 320, friction: 22, useNativeDriver: true },
 } as const;
 
 export const KIP_HAIRLINE = StyleSheet.hairlineWidth;

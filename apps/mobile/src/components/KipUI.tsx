@@ -19,6 +19,7 @@ import {
   KIP_HAIRLINE,
   KIP_RADII,
   KIP_SPACING,
+  KIP_SPRING,
   KIP_TABULAR_NUMS,
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
@@ -98,9 +99,7 @@ export function TactilePressable({
     }
     Animated.spring(scaleAnim, {
       toValue: scaleTo,
-      useNativeDriver: true,
-      speed: 48,
-      bounciness: 4,
+      ...KIP_SPRING.pressIn,
     }).start();
   }, [disabled, opacityAnim, reduceMotion, scaleAnim, scaleTo]);
 
@@ -115,9 +114,7 @@ export function TactilePressable({
     }
     Animated.spring(scaleAnim, {
       toValue: 1,
-      useNativeDriver: true,
-      speed: 34,
-      bounciness: 6,
+      ...KIP_SPRING.pressOut,
     }).start();
   }, [opacityAnim, reduceMotion, scaleAnim]);
 
@@ -342,6 +339,8 @@ export function InsetGroupedSection({
           styles.insetSectionCard,
           {
             backgroundColor: colors.surfaceContainerLow,
+            borderColor: colors.outlineVariant,
+            borderWidth: KIP_HAIRLINE,
           },
           contentStyle,
         ]}
@@ -883,6 +882,8 @@ export function KipCard({
           backgroundColor: elevated
             ? colors.surfaceContainerHigh
             : colors.surfaceContainerLow,
+          borderColor: colors.outlineVariant,
+          borderWidth: KIP_HAIRLINE,
         },
         style,
       ]}

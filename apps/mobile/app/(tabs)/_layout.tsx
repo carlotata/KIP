@@ -4,7 +4,7 @@ import { Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
-import { KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
+import { KIP_HAIRLINE, KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import {
   ActivityIcon,
@@ -79,7 +79,8 @@ export default function TabsLayout() {
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
           backgroundColor: colors.surfaceContainerLow,
-          borderTopWidth: 0,
+          borderTopWidth: KIP_HAIRLINE,
+          borderTopColor: colors.outlineVariant,
           height: barHeight,
           paddingBottom: bottomPad,
           paddingTop: 8,
