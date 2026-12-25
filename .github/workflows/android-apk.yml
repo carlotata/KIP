@@ -23,8 +23,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -44,8 +42,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build shared workspace packages
-        run: pnpm -r --filter ./packages/* run build
+      - name: Build shared workspace packages and Prisma client
+        run: |
+          pnpm --filter @kip/api prisma:generate
+          pnpm -r --filter ./packages/* run build
 
       - name: Run typecheck and unit tests
         run: |
