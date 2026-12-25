@@ -74,18 +74,11 @@
       display: block;
     }
     h1 {
-      font-size: clamp(28px, 5vw, 42px);
+      font-size: clamp(36px, 6vw, 52px);
       font-weight: 800;
-      letter-spacing: -0.02em;
-      margin-bottom: 8px;
-    }
-    .tagline {
-      color: var(--secondary);
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      margin-bottom: 16px;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+      margin-bottom: 14px;
     }
     .lead {
       color: var(--muted);
@@ -145,8 +138,8 @@
       border-radius: 18px;
       padding: 20px;
     }
-    .card h3 {
-      font-size: 16px;
+    .card h2 {
+      font-size: 18px;
       color: var(--text);
       margin-bottom: 6px;
     }
@@ -162,7 +155,7 @@
       padding: 22px 24px;
     }
     .steps h2 {
-      font-size: 17px;
+      font-size: 20px;
       margin-bottom: 12px;
       color: var(--accent);
     }
@@ -216,10 +209,9 @@
         <path d="M58 72 Q64 77 70 72" fill="none" stroke="#142B32" stroke-width="3" stroke-linecap="round"/>
       </svg>
 
-      <div class="tagline">Find Your Way. Keep Your Journey.</div>
-      <h1>Knowledgeable Intelligent Pathfinder</h1>
+      <h1>KIP — Find Your Way.</h1>
       <p class="lead">
-        True offline-first navigation, background GPS activity tracking, and private on-device AI — built to work even in Airplane Mode.
+        Knowledgeable Intelligent Pathfinder. True offline-first navigation, background GPS activity tracking, and private on-device AI — built to keep your journey even in Airplane Mode.
       </p>
 
       <div class="cta-row">
@@ -246,15 +238,15 @@
 
     <section class="grid">
       <div class="card">
-        <h3>True Offline Navigation</h3>
+        <h2>True Offline Navigation</h2>
         <p>Map tiles and routing graphs are managed and SHA-256 verified independently — never faking offline routes.</p>
       </div>
       <div class="card">
-        <h3>Reliable GPS Tracking</h3>
+        <h2>Reliable GPS Tracking</h2>
         <p>Background GPS with jump/jitter filtering, crash-recovery snapshots, privacy zones, and dwell-time arrival detection.</p>
       </div>
       <div class="card">
-        <h3>Private On-Device AI</h3>
+        <h2>Private On-Device AI</h2>
         <p>Runs quantized GGUF models locally via llama.cpp with strict tool sandboxing and zero cloud fallback.</p>
       </div>
     </section>
