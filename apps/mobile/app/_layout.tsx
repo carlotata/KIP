@@ -5,16 +5,25 @@ import * as Network from 'expo-network';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KipThemeProvider, useKipTheme } from '../src/theme/ThemeProvider';
 import { initializeKipDatabase } from '../src/database/client';
+import { hydrateStoreFromDatabase } from '../src/database/repository';
 import { useKipStore } from '../src/store/useKipStore';
 
 function RootNavigator() {
   const { colors, isDark } = useKipTheme();
   const setOfflineStatus = useKipStore((s) => s.setOfflineStatus);
+  const hydrateFromDisk = useKipStore((s) => s.hydrateFromDisk);
 
   useEffect(() => {
-    void initializeKipDatabase().catch(() => {
-      // Handled gracefully in UI; local store remains responsive
-    });
+    void initializeKipDatabase()
+      .then(() => hydrateStoreFromDatabase())
+      .then((hydrated) => {
+        if (hydrated) {
+          hydrateFromDisk(hydrated);
+        }
+      })
+      .catch(() => {
+        // Handled gracefully in UI; local store remains responsive
+      });
 
     const syncNet = async () => {
       try {

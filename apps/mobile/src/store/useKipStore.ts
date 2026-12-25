@@ -15,6 +15,14 @@ import type {
 } from '@kip/shared-types';
 import { DEFAULT_ARRIVAL_CONFIG } from '@kip/activity-core';
 import { CURATED_GGUF_MODELS } from '../features/ai/deviceCapability';
+import {
+  persistActivity,
+  persistMessage,
+  persistPrivacyZone,
+  persistSavedPlace,
+  persistSettings,
+  type HydratedKipData,
+} from '../database/repository';
 
 export interface KipAppState {
   initialized: boolean;
@@ -49,6 +57,7 @@ export interface KipAppState {
   appendMessage: (msg: ChatMessage) => void;
   setLoadedAiModel: (modelId: string | null) => void;
   upgradeGuestToRegistered: (profile: UserProfile) => void;
+  hydrateFromDisk: (data: HydratedKipData) => void;
 }
 
 const DEFAULT_GUEST_PROFILE: UserProfile = {
@@ -103,21 +112,42 @@ export const useKipStore = create<KipAppState>((set) => ({
   setCurrentLocation: (coords, accuracyMeters) =>
     set({ currentLocation: coords, gpsAccuracyMeters: accuracyMeters }),
   updateSettings: (patch) =>
-    set((s) => ({ settings: { ...s.settings, ...patch } })),
+    set((s) => {
+      const next = { ...s.settings, ...patch };
+      void persistSettings(next).catch(() => {});
+      return { settings: next };
+    }),
   setOfflineRegions: (offlineRegions) => set({ offlineRegions }),
   addSavedPlace: (place) =>
-    set((s) => ({ savedPlaces: [place, ...s.savedPlaces] })),
+    set((s) => {
+      void persistSavedPlace(place).catch(() => {});
+      return { savedPlaces: [place, ...s.savedPlaces] };
+    }),
   addPrivacyZone: (zone) =>
-    set((s) => ({ privacyZones: [zone, ...s.privacyZones] })),
-  setActiveActivity: (activeActivity) => set({ activeActivity }),
+    set((s) => {
+      void persistPrivacyZone(zone).catch(() => {});
+      return { privacyZones: [zone, ...s.privacyZones] };
+    }),
+  setActiveActivity: (activeActivity) => {
+    if (activeActivity) {
+      void persistActivity(activeActivity).catch(() => {});
+    }
+    set({ activeActivity });
+  },
   saveCompletedActivity: (activity) =>
-    set((s) => ({
-      activeActivity: null,
-      activities: [activity, ...s.activities.filter((a) => a.id !== activity.id)],
-    })),
+    set((s) => {
+      void persistActivity(activity).catch(() => {});
+      return {
+        activeActivity: null,
+        activities: [activity, ...s.activities.filter((a) => a.id !== activity.id)],
+      };
+    }),
   setActiveRoute: (activeRoute) => set({ activeRoute }),
   appendMessage: (msg) =>
-    set((s) => ({ messages: [...s.messages, msg] })),
+    set((s) => {
+      void persistMessage(msg).catch(() => {});
+      return { messages: [...s.messages, msg] };
+    }),
   setLoadedAiModel: (loadedAiModelId) => set({ loadedAiModelId }),
   upgradeGuestToRegistered: (profile) =>
     set((s) => ({
@@ -128,6 +158,17 @@ export const useKipStore = create<KipAppState>((set) => ({
       savedPlaces: s.savedPlaces.map((p) =>
         p.userId === null ? { ...p, userId: profile.id } : p,
       ),
+    })),
+  hydrateFromDisk: (data) =>
+    set((s) => ({
+      activities: data.activities,
+      activeActivity: data.activeActivity,
+      savedPlaces: data.savedPlaces,
+      privacyZones: data.privacyZones,
+      messages: data.messages,
+      settings: data.settingsPatch
+        ? { ...s.settings, ...data.settingsPatch }
+        : s.settings,
     })),
 }));
 

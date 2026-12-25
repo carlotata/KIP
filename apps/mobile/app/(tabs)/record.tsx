@@ -33,6 +33,7 @@ import {
 } from '../../src/components/KipIcons';
 import { TactilePressable } from '../../src/components/KipUI';
 import { notifyActivitySaved } from '../../src/services/notifications';
+import { persistActivityPoint } from '../../src/database/repository';
 
 const TYPES: ActivityType[] = ['walking', 'running', 'cycling', 'hiking', 'outdoor'];
 
@@ -167,8 +168,13 @@ export default function RecordScreen() {
         activityType: selectedType,
         startedAt: now,
         sink: {
-          onAcceptedSample: async () => {
-            // Incremental GPS sample captured by isolated background task
+          onAcceptedSample: async (activityId, sample, snapshot) => {
+            await persistActivityPoint(
+              activityId,
+              snapshot.acceptedPointsCount,
+              sample,
+              JSON.stringify(snapshot),
+            );
           },
         },
       });
