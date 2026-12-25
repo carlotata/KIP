@@ -31,6 +31,11 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Outfit:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -41,9 +46,8 @@
           <span class="brand-wordmark">KIP</span>
         </a>
         <div class="nav-links">
-          <a href="#features">Features</a>
-          <a href="#offline">100% Offline</a>
-          <a href="#download">Download</a>
+          <a href="#specs">Field Specs</a>
+          <a href="#download">Download APK</a>
         </div>
         <div class="nav-actions">
           <button
@@ -53,7 +57,7 @@
             aria-label="Toggle dark or light theme"
             title="Toggle theme"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4"></circle>
               <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
             </svg>
@@ -75,75 +79,69 @@
         <div class="container hero-grid">
           <div>
             <h1 class="hero-title">
-              Find your way. Keep your journey — <span>100% offline.</span>
+              Your pocket pathfinder — <span>100% offline.</span>
             </h1>
             <p class="hero-lead">
-              KIP combines vector maps, offline A* routing, background GPS activity tracking, and
-              quantized on-device AI in one direct, privacy-first Android app. No accounts. No cloud
-              servers.
+              KIP turns your Android phone into a dedicated offline expedition instrument: live
+              vector maps, A* turn-by-turn routing, background GPS logging, and local GGUF AI. Zero
+              accounts. Zero cloud servers.
             </p>
             <div class="hero-cta">
               <a
                 class="btn btn-primary"
                 href="https://github.com/carlotata/KIP/releases/latest/download/KIP-android-arm64.apk"
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="7 10 12 15 17 10"></polyline>
-                  <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
                 Download Android APK
               </a>
               <a
-                class="btn btn-tonal"
+                class="btn btn-cartridge"
                 href="https://github.com/carlotata/KIP"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                View Source on GitHub
+                GitHub Source
               </a>
             </div>
-            <div class="hero-meta">
-              <span class="chip chip-primary">Zero Cloud</span>
-              <span class="chip">Local SQLite</span>
-              <span class="chip">llama.cpp GGUF AI</span>
-              <span class="chip">Android arm64</span>
+            <div class="spec-chips">
+              <span class="chip chip-live">100% OFFLINE</span>
+              <span class="chip">SQLITE LOCAL</span>
+              <span class="chip">LLAMA.CPP AI</span>
               <span id="downloadCountChip" class="chip" hidden></span>
             </div>
           </div>
 
-          <div class="phone-stage">
-            <div class="phone-frame" aria-label="Interactive KIP app preview">
-              <div class="phone-screen">
-                <div class="phone-body">
-                  <!-- Map Preview -->
-                  <div class="phone-panel active" data-panel="map">
-                    <div class="mock-search">
-                      <span>Search trailheads or pins</span>
-                      <span class="mock-gps-pill">±6m GPS</span>
+          <!-- Tactile Game Boy-Inspired Handheld Preview with Real Leaflet Map -->
+          <div class="handheld-stage">
+            <div class="handheld" aria-label="Interactive KIP handheld preview">
+              <div class="handheld-lens">
+                <div class="lens-header">
+                  <span class="led-group">
+                    <span class="led-dot" aria-hidden="true"></span>
+                    GPS LOCK
+                  </span>
+                  <span>KIP POCKET · v0.2</span>
+                </div>
+
+                <div class="handheld-screen">
+                  <!-- Real Interactive Map Panel -->
+                  <div class="screen-panel active" data-panel="map">
+                    <div class="map-hud-bar">
+                      <span>14.5995° N, 120.9842° E</span>
+                      <span style="color: var(--primary)">OFFLINE READY</span>
                     </div>
-                    <div class="mock-map-canvas">
-                      <div class="mock-pin" aria-hidden="true"></div>
-                    </div>
-                    <div class="mock-map-caption">
-                      <div class="mock-sheet-title">Offline Regions Ready</div>
-                      <div class="mock-sheet-sub">
-                        SHA-256 verified tiles &amp; A* routing graph
-                      </div>
-                    </div>
+                    <div id="kipLiveMap" aria-label="Interactive trail map"></div>
                   </div>
 
-                  <!-- Record Preview -->
-                  <div class="phone-panel" data-panel="record">
-                    <div class="mock-cockpit">
-                      <img class="mock-mascot" src="./assets/kip-walking.png" alt="KIP recording GPS" />
-                      <span class="chip chip-primary">RECORDING OFFLINE</span>
+                  <!-- Record Panel -->
+                  <div class="screen-panel" data-panel="record">
+                    <div class="panel-pad">
+                      <img class="mock-mascot" src="./assets/kip-walking.png" alt="KIP walking" />
                       <div class="mock-timer">00:42:18</div>
                       <div class="mock-dist">6.48 km</div>
                       <div class="mock-stats">
                         <div>
                           <div class="mock-stat-val">9.2 km/h</div>
-                          <div class="mock-stat-lbl">AVG SPEED</div>
+                          <div class="mock-stat-lbl">SPEED</div>
                         </div>
                         <div>
                           <div class="mock-stat-val">40:12</div>
@@ -151,44 +149,49 @@
                         </div>
                         <div>
                           <div class="mock-stat-val">+214 m</div>
-                          <div class="mock-stat-lbl">ELEV GAIN</div>
+                          <div class="mock-stat-lbl">ELEV</div>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <!-- KIP AI Preview -->
-                  <div class="phone-panel" data-panel="ai">
-                    <div class="mock-search">
-                      <span class="mock-ai-brand">
-                        <img src="./assets/kip-thinking.png" alt="KIP thinking" />
-                        KIP AI · On-Device
-                      </span>
-                      <span class="mock-gps-pill">GGUF</span>
-                    </div>
-                    <div class="mock-bubble user">
-                      Summarize my weekly trail distance.
-                    </div>
-                    <div class="mock-bubble ai">
-                      You logged 4 journeys this week totaling 21.6 km and +540 m elevation gain —
-                      all stored locally in SQLite.
-                    </div>
-                    <div class="mock-bubble ai">
-                      Zero prompts left your phone.
+                  <!-- KIP AI Panel -->
+                  <div class="screen-panel" data-panel="ai">
+                    <div class="ai-panel">
+                      <div class="ai-top">
+                        <span class="ai-brand">
+                          <img src="./assets/kip-thinking.png" alt="KIP AI" />
+                          KIP AI · LOCAL
+                        </span>
+                        <span style="color: var(--primary)">GGUF</span>
+                      </div>
+                      <div class="bubble user">Summarize my weekly trail distance.</div>
+                      <div class="bubble ai">
+                        4 journeys logged in local SQLite: 21.6 km total, +540 m elevation gain.
+                      </div>
+                      <div class="bubble ai">Zero prompts left your device.</div>
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <div class="phone-nav" role="tablist" aria-label="Preview screens">
-                  <button class="phone-tab active" type="button" data-tab="map" role="tab" aria-selected="true">
-                    <span class="phone-tab-pill">Map</span>
-                  </button>
-                  <button class="phone-tab" type="button" data-tab="record" role="tab" aria-selected="false">
-                    <span class="phone-tab-pill">Record</span>
-                  </button>
-                  <button class="phone-tab" type="button" data-tab="ai" role="tab" aria-selected="false">
-                    <span class="phone-tab-pill">KIP AI</span>
-                  </button>
+              <!-- Tactile D-Pad + Mode Switcher + A/B Buttons -->
+              <div class="controls-deck">
+                <div class="dpad" aria-hidden="true">
+                  <div class="dpad-bar dpad-h"></div>
+                  <div class="dpad-bar dpad-v"></div>
+                  <div class="dpad-center"></div>
+                </div>
+
+                <div class="mode-pills" role="tablist" aria-label="Switch handheld mode">
+                  <button class="mode-btn active" type="button" data-tab="map" role="tab" aria-selected="true">MAP</button>
+                  <button class="mode-btn" type="button" data-tab="record" role="tab" aria-selected="false">REC</button>
+                  <button class="mode-btn" type="button" data-tab="ai" role="tab" aria-selected="false">AI</button>
+                </div>
+
+                <div class="ab-cluster">
+                  <button class="ab-btn" id="btnB" type="button" aria-label="Previous mode">B</button>
+                  <button class="ab-btn" id="btnA" type="button" aria-label="Next mode">A</button>
                 </div>
               </div>
             </div>
@@ -196,98 +199,59 @@
         </div>
       </section>
 
-      <section id="features" class="section">
+      <section id="specs" class="section">
         <div class="container">
-          <div class="section-head">
-            <h2 class="section-title">Built for zero-signal expeditions</h2>
-            <p class="section-sub">
-              Every screen is designed around Material 3 Expressive clarity, thumb-zone ergonomics,
-              and rock-solid local persistence.
-            </p>
+          <div class="section-header">
+            <h2 class="section-title">Field-Manual Architecture</h2>
+            <span class="mono" style="font-size: 13px; color: var(--ink-muted)">
+              ZERO ACCOUNTS · ZERO CLOUD · ZERO TRACKING
+            </span>
           </div>
 
-          <div class="bento">
-            <article class="bento-card featured span-7">
-              <div class="bento-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
-                  <line x1="9" y1="3" x2="9" y2="18"></line>
-                  <line x1="15" y1="6" x2="15" y2="21"></line>
-                </svg>
-              </div>
-              <div>
-                <h3>Offline Vector Maps &amp; A* Routing</h3>
-                <p>
-                  Interactive MapLibre vector maps paired with SHA-256 verified regional packs and
-                  turn-by-turn offline routing graphs that work reliably in airplane mode.
-                </p>
-              </div>
+          <div class="spec-grid">
+            <article class="spec-panel">
+              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
+                CARTRIDGE // MAPS &amp; ROUTING
+              </span>
+              <h3>Offline Vector Maps &amp; A* Engine</h3>
+              <p>
+                MapLibre vector rendering paired with SHA-256 verified regional packs (.pmtiles)
+                and on-device A* turn-by-turn routing that works cleanly in airplane mode.
+              </p>
             </article>
 
-            <article class="bento-card span-5">
-              <div class="bento-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"></circle>
-                  <circle cx="12" cy="12" r="3.5" fill="currentColor"></circle>
-                </svg>
-              </div>
-              <div>
-                <h3>Background GPS Cockpit</h3>
-                <p>
-                  Record walks, runs, rides, and hikes with incremental SQLite point persistence,
-                  elevation gain, and 4-bar GPS accuracy feedback.
-                </p>
-              </div>
+            <article class="spec-panel">
+              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
+                CARTRIDGE // TELEMETRY
+              </span>
+              <h3>Background GPS Activity Cockpit</h3>
+              <p>
+                Track walks, runs, rides, and hikes with incremental SQLite point persistence,
+                4-bar GPS accuracy signal, and automatic 300m privacy zones.
+              </p>
             </article>
 
-            <article class="bento-card span-5">
-              <div class="bento-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2.5L14.4 9.6L21.5 12L14.4 14.4L12 21.5L9.6 14.4L2.5 12L9.6 9.6L12 2.5Z"></path>
-                </svg>
-              </div>
-              <div>
-                <h3>Private On-Device AI</h3>
-                <p>
-                  Download and run quantized GGUF models directly on your phone via llama.cpp. Zero
-                  cloud fallback, zero API keys.
-                </p>
-              </div>
+            <article class="spec-panel">
+              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
+                CARTRIDGE // LOCAL AI
+              </span>
+              <h3>On-Device Quantized GGUF AI</h3>
+              <p>
+                Download and load quantized GGUF models directly into RAM via llama.cpp. Ask KIP
+                about your routes and journeys with zero cloud fallback.
+              </p>
             </article>
 
-            <article class="bento-card span-7">
-              <div class="bento-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2.5L4.5 5.8V11.5C4.5 16.4 7.7 20.6 12 22C16.3 20.6 19.5 16.4 19.5 11.5V5.8L12 2.5Z"></path>
-                </svg>
-              </div>
-              <div>
-                <h3>Privacy Zones &amp; Local Ownership</h3>
-                <p>
-                  Configure 300m privacy zones around home or work to automatically trim start and
-                  end coordinates. Every saved pin and track stays strictly on your device.
-                </p>
-              </div>
+            <article class="spec-panel">
+              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
+                CARTRIDGE // OWNERSHIP
+              </span>
+              <h3>100% Local SQLite Storage</h3>
+              <p>
+                No sign-up walls, no sync servers, and no analytics SDKs. Every saved pin,
+                recorded track, and AI chat stays strictly on your phone.
+              </p>
             </article>
-          </div>
-        </div>
-      </section>
-
-      <section id="offline" class="section">
-        <div class="container">
-          <div class="offline-strip">
-            <div class="offline-item">
-              <h4>Zero Accounts</h4>
-              <p>Open the app and start navigating or recording immediately—no sign-up walls.</p>
-            </div>
-            <div class="offline-item">
-              <h4>Zero Cloud Servers</h4>
-              <p>All tracks, saved places, and AI chat history live in local SQLite on your phone.</p>
-            </div>
-            <div class="offline-item">
-              <h4>Zero Telemetry</h4>
-              <p>No analytics SDKs, no background sync outboxes, and no location tracking.</p>
-            </div>
           </div>
         </div>
       </section>
@@ -297,16 +261,15 @@
           <div class="cta-banner">
             <div class="cta-left">
               <img
-                id="ctaMascot"
                 class="cta-mascot"
                 src="./assets/kip-arrival.png"
                 alt="KIP celebrating arrival"
               />
               <div>
-                <h2>Ready to go 100% offline?</h2>
+                <h2>Load KIP onto your Android</h2>
                 <p>
-                  Grab the latest arm64 Android release APK directly from GitHub Releases and
-                  install it on your device.
+                  Download the latest arm64 release APK directly from GitHub Releases and go 100%
+                  offline.
                 </p>
               </div>
             </div>
@@ -324,40 +287,75 @@
     </main>
 
     <footer>
-      <div class="container footer-row">
-        <span>KIP — Knowledgeable Intelligent Pathfinder · 100% Offline</span>
-        <span>Map data © OpenStreetMap contributors</span>
+      <div class="container footer-row mono">
+        <span>KIP — KNOWLEDGEABLE INTELLIGENT PATHFINDER</span>
+        <span>MAP DATA © OPENSTREETMAP CONTRIBUTORS</span>
       </div>
     </footer>
 
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script>
       const root = document.documentElement;
       const toggle = document.getElementById('themeToggle');
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (prefersDark) root.setAttribute('data-theme', 'dark');
-
+      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        root.setAttribute('data-theme', 'dark');
+      }
       toggle.addEventListener('click', () => {
         const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         root.setAttribute('data-theme', next);
       });
 
-      const tabs = document.querySelectorAll('.phone-tab');
-      const panels = document.querySelectorAll('.phone-panel');
-      tabs.forEach((tab) => {
-        tab.addEventListener('click', () => {
-          const target = tab.getAttribute('data-tab');
-          tabs.forEach((t) => {
-            const active = t === tab;
-            t.classList.toggle('active', active);
-            t.setAttribute('aria-selected', String(active));
-          });
-          panels.forEach((p) => {
-            p.classList.toggle('active', p.getAttribute('data-panel') === target);
-          });
+      // Initialize real interactive Leaflet map inside the handheld screen
+      let mapInstance = null;
+      if (typeof L !== 'undefined') {
+        mapInstance = L.map('kipLiveMap', {
+          center: [14.5995, 120.9842],
+          zoom: 13,
+          zoomControl: false,
+          attributionControl: false,
         });
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          maxZoom: 19,
+        }).addTo(mapInstance);
+        L.circleMarker([14.5995, 120.9842], {
+          radius: 8,
+          color: '#ffffff',
+          weight: 3,
+          fillColor: '#0b6e4f',
+          fillOpacity: 1,
+        }).addTo(mapInstance);
+      }
+
+      // Handheld mode switching (Mode pills + A/B buttons)
+      const order = ['map', 'record', 'ai'];
+      let currentIdx = 0;
+      const tabs = document.querySelectorAll('.mode-btn');
+      const panels = document.querySelectorAll('.screen-panel');
+
+      function setMode(target) {
+        currentIdx = Math.max(0, order.indexOf(target));
+        tabs.forEach((t) => {
+          const active = t.getAttribute('data-tab') === target;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', String(active));
+        });
+        panels.forEach((p) => {
+          p.classList.toggle('active', p.getAttribute('data-panel') === target);
+        });
+        if (target === 'map' && mapInstance) {
+          setTimeout(() => mapInstance.invalidateSize(), 60);
+        }
+      }
+
+      tabs.forEach((t) => t.addEventListener('click', () => setMode(t.getAttribute('data-tab'))));
+      document.getElementById('btnA').addEventListener('click', () => {
+        setMode(order[(currentIdx + 1) % order.length]);
+      });
+      document.getElementById('btnB').addEventListener('click', () => {
+        setMode(order[(currentIdx - 1 + order.length) % order.length]);
       });
 
-      // Live true APK download counter from GitHub Releases API (zero fake numbers)
+      // Live true APK download counter from GitHub Releases API
       (async () => {
         try {
           const res = await fetch('https://api.github.com/repos/carlotata/KIP/releases?per_page=100', {
@@ -372,12 +370,10 @@
           }, 0);
           const chip = document.getElementById('downloadCountChip');
           if (chip) {
-            chip.textContent = `${total.toLocaleString()} APK download${total === 1 ? '' : 's'}`;
+            chip.textContent = `${total.toLocaleString()} DOWNLOAD${total === 1 ? '' : 'S'}`;
             chip.hidden = false;
           }
-        } catch {
-          // Silently omit counter if GitHub API is unreachable or rate-limited
-        }
+        } catch {}
       })();
     </script>
   </body>
