@@ -1,0 +1,28 @@
+{
+  "name": "kip-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KIP — Knowledgeable Intelligent Pathfinder. Offline-first navigation, GPS activity tracking, and on-device AI.",
+  "packageManager": "pnpm@11.2.2",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter ./packages/* --filter ./apps/api run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "lint": "pnpm -r run lint",
+    "mobile:start": "pnpm --filter @kip/mobile start",
+    "mobile:android": "pnpm --filter @kip/mobile android",
+    "mobile:ios": "pnpm --filter @kip/mobile ios",
+    "api:dev": "pnpm --filter @kip/api start:dev",
+    "api:build": "pnpm --filter @kip/api build",
+    "api:test": "pnpm --filter @kip/api test",
+    "generate:mascot": "node scripts/generate-mascot-assets.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
