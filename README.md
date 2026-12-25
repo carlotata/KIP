@@ -2,35 +2,33 @@
 
 > **FIND YOUR WAY. KEEP YOUR JOURNEY.**
 
-KIP is an **offline-first** mobile navigation, GPS activity tracking, and on-device AI companion built for Android and iOS. Core functionality—offline maps, offline routing, background GPS activity recording, local history, and on-device GGUF AI inference—never requires an internet connection or cloud account.
+KIP is a **100% offline** mobile navigation, GPS activity tracking, and on-device AI companion built for Android (with Material 3 Expressive UI/UX). Core functionality—offline vector maps, offline A* routing, background GPS activity recording, local history, and on-device GGUF AI inference—never requires an internet connection, cloud server, or account.
 
 ## Repository Structure
 
 ```text
 kip/
 ├── apps/
-│   ├── mobile/             # React Native + Expo (native dev builds), Expo Router, MapLibre, SQLite/Drizzle, llama.rn
-│   └── api/                # Optional NestJS + Prisma + PostgreSQL/PostGIS backend (auth, sync, social)
+│   ├── mobile/             # React Native + Expo (Material 3 Expressive), Expo Router, MapLibre, SQLite/Drizzle, llama.rn
+│   └── web/                # Static Material 3 Expressive landing page (deploy on Vercel with Root Directory: apps/web)
 ├── packages/
-│   ├── shared-types/       # Canonical domain types across mobile & backend
-│   ├── validation/         # Zod schemas for inputs, auth, sync batches, and strict AI tool arguments
+│   ├── shared-types/       # Canonical domain types across mobile & core packages
+│   ├── validation/         # Zod schemas for inputs and strict AI tool arguments
 │   ├── activity-core/      # Geodesic math, GPS jump/jitter filtering, arrival state machine, privacy zones
 │   └── routing-core/       # On-device A* road-graph router, turn-by-turn maneuvers, off-route detection
 ├── scripts/
 │   └── generate-mascot-assets.mjs  # Generates KIP vector master, 1024x640 sprite atlas, icon, and splash PNGs
-├── docs/                   # Architecture, Security, Privacy Draft, Licensing, Offline Acceptance Test
-├── .env.example            # Environment variable template (never commit real secrets)
-└── STATE.json              # Machine-readable project continuity state
+├── docs/                   # Architecture, Design System, Security, Privacy Draft, Licensing, Offline Acceptance Test
+└── .env.example            # Optional offline region/model manifest URLs (never commit secrets)
 ```
 
 ## Prerequisites
 
 - **Node.js** `>= 20` and **pnpm** `>= 9`
 - **Android Native Builds**: JDK 21 + Android SDK (`ANDROID_HOME` configured) + Android device/emulator
-- **iOS Native Builds**: macOS + Xcode + CocoaPods (cannot be built on Windows/Linux)
-- **Optional Backend DB**: PostgreSQL (or Neon PostgreSQL) with PostGIS enabled
+- **iOS Native Builds**: macOS + Xcode + CocoaPods
 
-> **Important**: KIP uses native modules (`@maplibre/maplibre-react-native`, `llama.rn`, `expo-sqlite`, `expo-location`, `expo-task-manager`). **Expo Go is not supported** for production or full native testing; use Expo native development builds (`expo run:android` / `expo run:ios`).
+> **Important**: KIP uses native modules (`@maplibre/maplibre-react-native`, `llama.rn`, `expo-sqlite`, `expo-location`, `expo-task-manager`). **Expo Go is not supported**; use Expo native development builds (`expo run:android` / `expo run:ios`).
 
 ## Installation & Commands
 
@@ -38,50 +36,43 @@ kip/
 # 1. Install all workspace dependencies
 pnpm install
 
-# 2. Build shared packages and optional API
+# 2. Build shared packages
 pnpm build
 
 # 3. Typecheck entire monorepo
 pnpm typecheck
 
-# 4. Run all unit & integration tests
+# 4. Run all unit tests
 pnpm test
 
 # 5. Regenerate KIP mascot vector & 1024x640 sprite sheet assets
 pnpm generate:mascot
 ```
 
-## Running the Apps
-
-### Mobile App (Development Build)
+## Running the Mobile App
 
 ```bash
-# Copy env template (never place secrets in EXPO_PUBLIC_* vars)
+# Optional: copy env template for offline region/model manifests
 cp .env.example apps/mobile/.env
 
 # Start Metro bundler for dev client
 pnpm mobile:start
 
-# Build & run native Android development build (requires ANDROID_HOME & device/emulator)
+# Build & run native Android development build
 pnpm mobile:android
-
-# Build & run native iOS development build (requires macOS + Xcode)
-pnpm mobile:ios
 ```
 
-### Optional Cloud Backend (`apps/api`)
+## Landing Page (`apps/web`)
 
-```bash
-cp .env.example apps/api/.env
-# Configure DATABASE_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET in apps/api/.env
-
-pnpm --filter @kip/api prisma:validate
-pnpm api:dev
-```
+Deploy `apps/web` as a static site on **Vercel**:
+1. Import this repository in Vercel.
+2. Set **Root Directory** to `apps/web` and **Framework Preset** to `Other`.
+3. Deploy — the page links directly to the latest Android arm64 APK in GitHub Releases.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Design System](docs/DESIGN_SYSTEM.md)
 - [Security](docs/SECURITY.md)
 - [Privacy Policy Draft](docs/PRIVACY_DRAFT.md)
 - [Licensing & Store Compliance](docs/LICENSING_COMPLIANCE.md)
