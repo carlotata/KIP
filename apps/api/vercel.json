@@ -3,10 +3,16 @@
   "version": 2,
   "regions": ["sin1"],
   "buildCommand": "pnpm --filter @kip/api run vercel-build",
-  "rewrites": [
+  "builds": [
     {
-      "source": "/(.*)",
-      "destination": "/api/index"
+      "src": "api/index.ts",
+      "use": "@vercel/node"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "api/index.ts"
     }
   ]
 }
