@@ -20,7 +20,9 @@ import {
 import {
   cancelApkUpdateDownload,
   checkForAppUpdate,
+  checkForOtaUpdate,
   downloadAndInstallApkUpdate,
+  fetchAndApplyOtaUpdate,
   getCurrentAppVersion,
   type AppReleaseInfo,
 } from '../services/appUpdater';
@@ -40,6 +42,8 @@ export interface UpdateModalProps {
 
 type ModalPhase =
   | 'checking'
+  | 'ota-available'
+  | 'ota-applying'
   | 'up-to-date'
   | 'available'
   | 'downloading'
@@ -58,6 +62,11 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
     setErrorMsg(null);
     setProgress(0);
     try {
+      const ota = await checkForOtaUpdate();
+      if (ota.isAvailable) {
+        setPhase('ota-available');
+        return;
+      }
       const info = await checkForAppUpdate({ notifyIfAvailable: true });
       setRelease(info);
       setPhase(info.hasUpdate ? 'available' : 'up-to-date');
@@ -70,6 +79,17 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
       setPhase('error');
     }
   }, []);
+
+  const handleApplyOta = async () => {
+    setPhase('ota-applying');
+    setErrorMsg(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const res = await fetchAndApplyOtaUpdate();
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Instant update failed.');
+      setPhase('error');
+    }
+  };
 
   useEffect(() => {
     if (visible) {
@@ -171,7 +191,7 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
           </View>
 
           {/* Body */}
-          {phase === 'checking' ? (
+          {phase === 'checking' || phase === 'ota-applying' ? (
             <View style={styles.centerBox}>
               <ActivityIndicator size="large" color={colors.primary} />
               <Text
@@ -180,8 +200,35 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
                   { color: colors.textSecondary, marginTop: KIP_SPACING.md },
                 ]}
               >
-                Checking GitHub Releases for newer builds...
+                {phase === 'ota-applying'
+                  ? 'Downloading & applying instant update...'
+                  : 'Checking for instant & release updates...'}
               </Text>
+            </View>
+          ) : phase === 'ota-available' ? (
+            <View style={styles.availableWrap}>
+              <KipBadge label="Instant OTA Update Ready" tone="success" />
+              <Text style={[KIP_TYPOGRAPHY.body, { color: colors.text }]}>
+                A lightweight UI &amp; feature update is ready. Applies in seconds
+                without downloading a full APK.
+              </Text>
+              <View style={styles.actionsRow}>
+                <TactileButton
+                  label="Later"
+                  variant="secondary"
+                  size="md"
+                  onPress={() => void handleClose()}
+                  style={{ flex: 1 }}
+                />
+                <TactileButton
+                  label="Apply Instantly"
+                  variant="primary"
+                  size="md"
+                  icon={<DownloadIcon size={16} color={colors.onPrimary} />}
+                  onPress={() => void handleApplyOta()}
+                  style={{ flex: 1.4 }}
+                />
+              </View>
             </View>
           ) : phase === 'up-to-date' ? (
             <View style={styles.centerBox}>

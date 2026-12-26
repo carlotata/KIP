@@ -16,7 +16,8 @@
     "mobile:start": "pnpm --filter @kip/mobile start",
     "mobile:android": "pnpm --filter @kip/mobile android",
     "mobile:ios": "pnpm --filter @kip/mobile ios",
-    "generate:mascot": "node scripts/generate-mascot-assets.mjs"
+    "generate:mascot": "node scripts/generate-mascot-assets.mjs",
+    "ota:export": "node scripts/publish-ota.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.2",

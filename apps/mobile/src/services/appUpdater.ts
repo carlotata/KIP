@@ -1,7 +1,49 @@
 import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system';
+import * as Updates from 'expo-updates';
 import { notifyAppUpdateAvailable } from './notifications';
+
+export interface OtaCheckResult {
+  supported: boolean;
+  isAvailable: boolean;
+  updateId: string | null;
+}
+
+export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
+  if (__DEV__ || !Updates.isEnabled) {
+    return { supported: false, isAvailable: false, updateId: null };
+  }
+  try {
+    const res = await Updates.checkForUpdateAsync();
+    return {
+      supported: true,
+      isAvailable: res.isAvailable,
+      updateId: res.manifest?.id ?? null,
+    };
+  } catch {
+    return { supported: true, isAvailable: false, updateId: null };
+  }
+}
+
+export async function fetchAndApplyOtaUpdate(): Promise<{ ok: boolean; error?: string }> {
+  if (__DEV__ || !Updates.isEnabled) {
+    return { ok: false, error: 'Instant OTA updates are only active in release builds.' };
+  }
+  try {
+    const fetched = await Updates.fetchUpdateAsync();
+    if (!fetched.isNew) {
+      return { ok: false, error: 'Already running the latest instant update.' };
+    }
+    await Updates.reloadAsync();
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to apply instant update.',
+    };
+  }
+}
 
 const GITHUB_RELEASES_LATEST_URL =
   'https://api.github.com/repos/carlotata/KIP/releases/latest';
