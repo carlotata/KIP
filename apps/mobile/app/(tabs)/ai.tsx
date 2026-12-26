@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import type { ChatMessage } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
@@ -24,7 +24,7 @@ import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import { useKipStore } from '../../src/store/useKipStore';
 import { KipMascot } from '../../src/components/KipMascot';
 import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
-import { ArrowUpIcon, CpuIcon, StopIcon } from '../../src/components/KipIcons';
+import { ArrowUpIcon, MapIcon, StopIcon } from '../../src/components/KipIcons';
 import { TactilePressable } from '../../src/components/KipUI';
 import { Kicker } from '../../src/components/KipPanels';
 
@@ -44,16 +44,6 @@ export default function KipAiScreen() {
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [thinkingDots, setThinkingDots] = useState('.');
-
-  // Auto-pop keyboard when opening the Guide/Chat tab for immediate typing
-  useFocusEffect(
-    useCallback(() => {
-      const t = setTimeout(() => {
-        inputRef.current?.focus();
-      }, 180);
-      return () => clearTimeout(t);
-    }, []),
-  );
 
   // Subtle animated thinking dots while KIP is generating locally
   useEffect(() => {
@@ -154,10 +144,41 @@ export default function KipAiScreen() {
           >
             {item.content}
           </Text>
+          {!isUser ? (
+            <Pressable
+              onPress={() => router.push('/(tabs)')}
+              accessibilityRole="button"
+              accessibilityLabel="Open Map to set destination"
+              style={({ pressed }) => [
+                styles.routeActionPill,
+                {
+                  backgroundColor: pressed
+                    ? colors.primaryContainer
+                    : colors.surfaceContainerHigh,
+                },
+              ]}
+            >
+              <MapIcon size={14} color={colors.primary} />
+              <Text
+                style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}
+              >
+                ROUTE ON MAP
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       );
     },
-    [colors.border, colors.onPrimary, colors.primary, colors.surface, colors.text],
+    [
+      colors.border,
+      colors.onPrimary,
+      colors.primary,
+      colors.primaryContainer,
+      colors.surface,
+      colors.surfaceContainerHigh,
+      colors.text,
+      router,
+    ],
   );
 
   return (
@@ -168,27 +189,21 @@ export default function KipAiScreen() {
     >
       <KipTopoBackdrop />
 
-      {/* Compact single-row cartridge header */}
+      {/* Clean single-row editorial header (1 intelligent offline model) */}
       <View
         style={[
           styles.headerWrap,
-          { paddingTop: Math.max(insets.top + 8, 14) },
+          {
+            paddingTop: Math.max(insets.top + KIP_SPACING.sm, KIP_SPACING.lg),
+            borderBottomColor: colors.separator,
+          },
         ]}
       >
-        <View
-          style={[
-            styles.compactHeader,
-            {
-              backgroundColor: colors.shell,
-              borderColor: colors.border,
-              borderBottomColor: colors.shellShadow,
-            },
-          ]}
-        >
+        <View style={styles.compactHeader}>
           <KipMascot state={thinking ? 'thinking' : 'idle'} size={30} />
           <View style={styles.headerTitleCol}>
             <Text
-              style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}
+              style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
               numberOfLines={1}
             >
               KIP Guide
@@ -201,31 +216,9 @@ export default function KipAiScreen() {
                 ? `THINKING${thinkingDots}`
                 : loadedAiModelId
                   ? 'OFFLINE · MODEL READY'
-                  : '100% PRIVATE · OFFLINE'}
+                  : 'OFFLINE · INTELLIGENT GUIDE'}
             </Text>
           </View>
-          <TactilePressable
-            onPress={() => router.push('/(tabs)/profile')}
-            haptic="light"
-            accessibilityLabel="Load offline AI model"
-            contentStyle={[
-              styles.modelsBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <CpuIcon size={14} color={colors.primary} />
-            <Text
-              style={[
-                KIP_TYPOGRAPHY.caption,
-                { color: colors.text, fontWeight: '800' },
-              ]}
-            >
-              MODELS
-            </Text>
-          </TactilePressable>
         </View>
       </View>
 
@@ -256,12 +249,9 @@ export default function KipAiScreen() {
               <KipMascot state="thinking" size={28} />
               <View style={{ flex: 1 }}>
                 <Text
-                  style={[
-                    KIP_TYPOGRAPHY.caption,
-                    { color: colors.primary, fontWeight: '800' },
-                  ]}
+                  style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}
                 >
-                  THINKING MODE{thinkingDots}
+                  THINKING{thinkingDots}
                 </Text>
                 <Text
                   style={[
@@ -272,21 +262,6 @@ export default function KipAiScreen() {
                   Processing privately on your device
                 </Text>
               </View>
-              <TactilePressable
-                onPress={() => void engineRef.current.cancelGeneration()}
-                accessibilityLabel="Stop generating"
-                contentStyle={[
-                  styles.stopBtn,
-                  { backgroundColor: colors.dangerMuted },
-                ]}
-              >
-                <StopIcon size={12} color={colors.danger} />
-                <Text
-                  style={[KIP_TYPOGRAPHY.caption, { color: colors.danger }]}
-                >
-                  Stop
-                </Text>
-              </TactilePressable>
             </View>
           ) : null
         }
@@ -344,7 +319,6 @@ export default function KipAiScreen() {
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
-              borderBottomColor: colors.shellShadow,
             },
           ]}
         >
@@ -359,22 +333,33 @@ export default function KipAiScreen() {
             style={[KIP_TYPOGRAPHY.body, styles.input, { color: colors.text }]}
           />
           <TactilePressable
-            onPress={() => void handleSend()}
-            disabled={!canSend}
-            accessibilityLabel="Send prompt"
+            onPress={
+              thinking
+                ? () => void engineRef.current.cancelGeneration()
+                : () => void handleSend()
+            }
+            disabled={!thinking && !canSend}
+            hitSlop={6}
+            accessibilityLabel={thinking ? 'Stop generating' : 'Send prompt'}
             contentStyle={[
               styles.sendBtn,
               {
-                backgroundColor: canSend
-                  ? colors.primary
-                  : colors.surfaceContainerHighest,
+                backgroundColor: thinking
+                  ? colors.danger
+                  : canSend
+                    ? colors.primary
+                    : colors.surfaceContainerHighest,
               },
             ]}
           >
-            <ArrowUpIcon
-              size={18}
-              color={canSend ? colors.onPrimary : colors.textTertiary}
-            />
+            {thinking ? (
+              <StopIcon size={16} color="#FFFFFF" />
+            ) : (
+              <ArrowUpIcon
+                size={18}
+                color={canSend ? colors.onPrimary : colors.textTertiary}
+              />
+            )}
           </TactilePressable>
         </View>
       </Pressable>
@@ -386,17 +371,23 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   headerWrap: {
     paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: KIP_SPACING.xs,
+    paddingBottom: KIP_SPACING.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   compactHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: KIP_RADII.md,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3.5,
+    gap: KIP_SPACING.md,
+  },
+  routeActionPill: {
+    marginTop: KIP_SPACING.sm,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: KIP_SPACING.sm,
+    paddingVertical: 6,
+    borderRadius: KIP_RADII.sm,
   },
   headerTitleCol: {
     flex: 1,
@@ -497,22 +488,22 @@ const styles = StyleSheet.create({
   composerBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minHeight: 52,
-    paddingLeft: 14,
-    paddingRight: 6,
-    borderRadius: KIP_RADII.md,
+    gap: KIP_SPACING.sm,
+    minHeight: 50,
+    paddingLeft: KIP_SPACING.lg,
+    paddingRight: 5,
+    paddingVertical: 4,
+    borderRadius: KIP_RADII.pill,
     borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3.5,
   },
   input: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   sendBtn: {
-    width: KIP_TOUCH_TARGET,
-    height: KIP_TOUCH_TARGET,
-    borderRadius: KIP_RADII.sm,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },

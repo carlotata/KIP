@@ -47,7 +47,7 @@ export async function maybeOpenUpdatePrompt(): Promise<void> {
       return;
     }
 
-    const release = await checkForAppUpdate();
+    const release = await checkForAppUpdate({ notifyIfAvailable: true });
     if (release.hasUpdate) {
       useUpdatePrompt.getState().open();
     }

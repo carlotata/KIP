@@ -200,14 +200,13 @@ export async function downloadAndInstallApkUpdate(
     }
 
     const contentUri = await FileSystem.getContentUriAsync(result.uri);
-    const canOpen = await Linking.canOpenURL(contentUri);
-    if (canOpen) {
+    try {
       await Linking.openURL(contentUri);
       return { ok: true, localUri: result.uri };
+    } catch {
+      await Linking.openURL(apkUrl);
+      return { ok: true, localUri: result.uri };
     }
-
-    await Linking.openURL(apkUrl);
-    return { ok: true, localUri: result.uri };
   } catch (err) {
     activeDownload = null;
     return {

@@ -205,9 +205,9 @@ export function KipMapCanvas({
         mapStyle={resolvedStyle}
         logoEnabled={false}
         attributionEnabled
-        compassEnabled={false}
-        pitchEnabled={navigationMode}
-        rotateEnabled={navigationMode}
+        compassEnabled
+        pitchEnabled
+        rotateEnabled
         onRegionDidChange={extractCenter}
         onPress={handlePress}
       >

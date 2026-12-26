@@ -675,7 +675,8 @@ export default function MapScreen() {
   };
 
   const handleMapTap = (coords: Coordinates) => {
-    if (downloadMode) return;
+    // Lock destination while a route is active or navigating so accidental taps never change direction
+    if (downloadMode || isNavigating || activeRoute) return;
     if (!hasDownloadedMap) {
       setNotice('Download your local map area first.');
       return;
@@ -1204,7 +1205,7 @@ export default function MapScreen() {
                   keyboardShouldPersistTaps="handled"
                   style={styles.suggestionsList}
                 >
-                  {candidates.map((item, idx) => (
+                  {candidates.slice(0, 12).map((item, idx) => (
                     <Pressable
                       key={item.id}
                       onPress={() => void routeToDestination(item.coords, item.name)}
@@ -1317,8 +1318,6 @@ export default function MapScreen() {
             },
           ]}
         >
-          <View style={[styles.sheetGrabber, { backgroundColor: colors.grabber }]} />
-
           {isNavigating ? (
             <View style={styles.navSheetRow}>
               <View style={{ flex: 1 }}>
@@ -1479,8 +1478,8 @@ const styles = StyleSheet.create({
     paddingVertical: KIP_SPACING.sm,
   },
   iconHit: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

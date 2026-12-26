@@ -283,6 +283,7 @@ export default function ExploreScreen() {
 
         {/* Material 3 Filter Chips */}
         <ScrollView
+          nestedScrollEnabled
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categoryBar}
