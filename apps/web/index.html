@@ -23,8 +23,7 @@
       content="Offline maps, A* routing, GPS tracker, and on-device llama.cpp AI for Android."
     />
     <meta name="twitter:image" content="./assets/icon.png" />
-    <link rel="icon" type="image/svg+xml" href="./assets/kip-mark.svg" />
-    <link rel="icon" type="image/png" sizes="256x256" href="./assets/favicon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./assets/favicon.png" />
     <link rel="apple-touch-icon" href="./assets/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -177,7 +176,7 @@
               <div class="handheld-lens">
                 <div class="lens-header">
                   <span class="gps-lock"><span class="gps-led" aria-hidden="true"></span>GPS LOCK</span>
-                  <span>KIP POCKET · v1.0.10</span>
+                  <span>KIP POCKET · v1.0.11</span>
                 </div>
 
                 <div class="handheld-screen">
@@ -193,7 +192,7 @@
                   <!-- Record Panel -->
                   <div class="screen-panel" data-panel="record">
                     <div class="panel-pad">
-                      <img class="mock-mascot" src="./assets/kip-walking.png" alt="KIP walking" />
+                      <img class="mock-mascot" src="./assets/favicon.png" alt="KIP" style="border-radius:10px;" />
                       <div class="mock-timer">00:42:18</div>
                       <div class="mock-dist">6.48 km</div>
                       <div class="mock-stats">
@@ -218,7 +217,7 @@
                     <div class="ai-panel">
                       <div class="ai-top">
                         <span class="ai-brand">
-                          <img src="./assets/kip-thinking.png" alt="KIP AI" />
+                          <img src="./assets/favicon.png" alt="KIP AI" style="border-radius:8px;" />
                           KIP AI · OFFLINE
                         </span>
                         <span style="color: var(--primary)">PRIVATE</span>
@@ -308,7 +307,7 @@
             <div class="cta-left">
               <img
                 class="cta-mascot"
-                src="./assets/kip-arrival.png"
+                src="./assets/favicon.png"
                 alt="KIP celebrating arrival"
               />
               <div>
@@ -493,9 +492,9 @@
         const hudLeft = document.getElementById('trailHudLeft');
         const hudRight = document.getElementById('trailHudRight');
         const mascotImg = new Image();
-        mascotImg.src = './assets/kip-walking.png';
+        mascotImg.src = './assets/favicon.png';
         const arrivalImg = new Image();
-        arrivalImg.src = './assets/kip-arrival.png';
+        arrivalImg.src = './assets/favicon.png';
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
         if (isCoarsePointer && hudLeft) {
