@@ -4,6 +4,7 @@ import {
   BackHandler,
   Image,
   Keyboard,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -51,6 +52,8 @@ import { fetchRoadRoutes } from '../../src/features/navigation/roadRouter';
 import { computeLiveNavProgress, haversineMeters } from '../../src/features/navigation/liveNavProgress';
 import { getOfflineDaylightInfo } from '../../src/features/navigation/sunTimes';
 import {
+  buildGoogleMapsUrl,
+  matchesOfflinePlaceQuery,
   searchPlacesOnline,
   type PlaceSearchResult,
 } from '../../src/features/offline-regions/placeSearch';
@@ -752,11 +755,7 @@ export default function MapScreen() {
 
     const localMatches = (!q
       ? list
-      : list.filter(
-          (item) =>
-            item.name.toLowerCase().includes(q) ||
-            item.subtitle.toLowerCase().includes(q),
-        )
+      : list.filter((item) => matchesOfflinePlaceQuery(item.name, item.subtitle, q))
     )
       .map(withDist)
       .sort(sortByDist)
@@ -2054,6 +2053,20 @@ export default function MapScreen() {
                         activeDestinationCoords,
                       )
                     }
+                  />
+                ) : null}
+                {activeDestinationCoords ? (
+                  <TactileButton
+                    label="Maps"
+                    variant="secondary"
+                    size="md"
+                    onPress={() => {
+                      void Linking.openURL(
+                        buildGoogleMapsUrl(activeDestinationCoords),
+                      ).catch(() => {
+                        setNotice('Could not open Google Maps on this device.');
+                      });
+                    }}
                   />
                 ) : null}
               </View>

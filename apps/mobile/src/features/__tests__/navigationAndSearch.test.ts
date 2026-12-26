@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { parsePhotonFeature } from '../offline-regions/placeSearch';
+import {
+  buildGoogleMapsUrl,
+  matchesOfflinePlaceQuery,
+  parsePhotonFeature,
+  rankAndDedupePlaceResults,
+  type PlaceSearchResult,
+} from '../offline-regions/placeSearch';
 import { parseOsrmRoute } from '../navigation/roadRouter';
 import { computeLiveNavProgress } from '../navigation/liveNavProgress';
 import { parseOsmRoadGraph } from '../offline-regions/osmRoadGraph';
@@ -36,6 +42,62 @@ describe('placeSearch - parsePhotonFeature', () => {
     expect(
       parsePhotonFeature({ geometry: { coordinates: [NaN, 10] }, properties: { name: 'Bad' } }, 0),
     ).toBeNull();
+  });
+});
+
+describe('placeSearch - accuracy helpers and Google Maps URL', () => {
+  it('builds a standard Google Maps pin URL from coordinates', () => {
+    expect(buildGoogleMapsUrl({ latitude: 10.3157, longitude: 123.8854 })).toBe(
+      'https://www.google.com/maps/search/?api=1&query=10.315700,123.885400',
+    );
+  });
+
+  it('ranks closer and better-matching places above far-away duplicates and dedupes Photon + Nominatim hits', () => {
+    const biasCenter = { latitude: 10.3157, longitude: 123.8854 };
+    const hits: PlaceSearchResult[] = [
+      {
+        id: 'photon_far',
+        name: 'Ayala Mall',
+        subtitle: 'Manila, Philippines',
+        coords: { latitude: 14.5547, longitude: 121.0244 },
+        category: 'mall',
+        source: 'online',
+      },
+      {
+        id: 'photon_near',
+        name: 'Ayala Center Cebu',
+        subtitle: 'Cebu City, Philippines',
+        coords: { latitude: 10.3181, longitude: 123.905 },
+        category: 'mall',
+        source: 'online',
+      },
+      {
+        id: 'nom_near_dup',
+        name: 'Ayala Center Cebu',
+        subtitle: 'Cebu Business Park, Cebu City',
+        coords: { latitude: 10.31812, longitude: 123.90502 },
+        category: 'mall',
+        source: 'online',
+      },
+    ];
+
+    const ranked = rankAndDedupePlaceResults(hits, 'ayala cebu', biasCenter, 6);
+    expect(ranked).toHaveLength(2);
+    expect(ranked[0]?.id).toBe('photon_near');
+    expect(ranked[1]?.id).toBe('photon_far');
+  });
+
+  it('matches offline places across non-contiguous tokens and common street abbreviations', () => {
+    expect(matchesOfflinePlaceQuery('SM City Cebu', 'North Reclamation Area', 'sm cebu')).toBe(
+      true,
+    );
+    expect(
+      matchesOfflinePlaceQuery('Osmena Boulevard', 'Cebu City', 'osmena blvd'),
+    ).toBe(true);
+    expect(
+      matchesOfflinePlaceQuery('Barangay Lahug Hall', 'Cebu City', 'brgy lahug'),
+    ).toBe(true);
+    expect(matchesOfflinePlaceQuery('Ayala Center Cebu', 'Cebu City', 'manila')).toBe(false);
   });
 });
 

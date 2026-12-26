@@ -9,6 +9,130 @@ export interface PlaceSearchResult {
   source: 'online' | 'offline_index' | 'saved';
 }
 
+const ABBREVIATION_MAP: Record<string, string> = {
+  st: 'street',
+  ave: 'avenue',
+  blvd: 'boulevard',
+  rd: 'road',
+  dr: 'drive',
+  ln: 'lane',
+  hwy: 'highway',
+  brgy: 'barangay',
+  bldg: 'building',
+  mt: 'mount',
+  ctr: 'center',
+  sq: 'square',
+};
+
+function normalizeSearchText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((tok) => ABBREVIATION_MAP[tok] ?? tok)
+    .join(' ');
+}
+
+function quickDistanceKm(a: Coordinates, b: Coordinates): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLng = toRad(b.longitude - a.longitude);
+  const lat1 = toRad(a.latitude);
+  const lat2 = toRad(b.latitude);
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+}
+
+/**
+ * Builds an outbound Google Maps URL that drops a pin at the given coordinates.
+ */
+export function buildGoogleMapsUrl(coords: Coordinates): string {
+  return `https://www.google.com/maps/search/?api=1&query=${coords.latitude.toFixed(6)},${coords.longitude.toFixed(6)}`;
+}
+
+/**
+ * Token- and abbreviation-aware offline place matcher so queries like
+ * "sm cebu" or "osmena blvd" match "SM City Cebu" and "Osmeña Boulevard".
+ */
+export function matchesOfflinePlaceQuery(
+  name: string,
+  subtitle: string,
+  query: string,
+): boolean {
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return true;
+  const tokens = normQuery.split(' ');
+  const haystack = normalizeSearchText(`${name} ${subtitle}`);
+  return tokens.every((tok) => haystack.includes(tok));
+}
+
+/**
+ * Deduplicates merged Photon + Nominatim results and re-ranks them by text
+ * relevance plus proximity to the user's location.
+ */
+export function rankAndDedupePlaceResults(
+  results: PlaceSearchResult[],
+  query: string,
+  biasCenter?: Coordinates,
+  limit = 6,
+): PlaceSearchResult[] {
+  const normQuery = normalizeSearchText(query);
+  const queryTokens = normQuery ? normQuery.split(' ') : [];
+
+  const deduped: PlaceSearchResult[] = [];
+  for (const item of results) {
+    const normName = normalizeSearchText(item.name);
+    const isDup = deduped.some((existing) => {
+      const sameCoord =
+        Math.abs(existing.coords.latitude - item.coords.latitude) < 0.0002 &&
+        Math.abs(existing.coords.longitude - item.coords.longitude) < 0.0002;
+      if (sameCoord) return true;
+      const sameName = normalizeSearchText(existing.name) === normName;
+      return sameName && quickDistanceKm(existing.coords, item.coords) < 0.15;
+    });
+    if (!isDup) {
+      deduped.push(item);
+    }
+  }
+
+  const scored = deduped.map((item) => {
+    const normName = normalizeSearchText(item.name);
+    const normFull = normalizeSearchText(`${item.name} ${item.subtitle}`);
+    let score = 0;
+
+    if (normQuery) {
+      if (normName === normQuery) score += 100;
+      else if (normName.startsWith(normQuery)) score += 65;
+      else if (queryTokens.length > 0 && queryTokens.every((t) => normName.includes(t))) score += 50;
+      else if (normName.includes(normQuery)) score += 35;
+      else if (queryTokens.length > 0 && queryTokens.every((t) => normFull.includes(t))) score += 25;
+    }
+
+    const distKm = biasCenter ? quickDistanceKm(biasCenter, item.coords) : Infinity;
+    if (biasCenter) {
+      if (distKm <= 2) score += 35;
+      else if (distKm <= 10) score += 25;
+      else if (distKm <= 50) score += 12;
+      else if (distKm <= 200) score += 2;
+      else score -= 25;
+    }
+
+    return { item, score, distKm };
+  });
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.distKm - b.distKm;
+  });
+
+  return scored.slice(0, limit).map((s) => s.item);
+}
+
 interface PhotonFeature {
   geometry?: {
     coordinates?: [number, number]; // [lng, lat]
@@ -79,8 +203,9 @@ export function parsePhotonFeature(
 }
 
 /**
- * Searches real-world places/addresses using Photon (OSM) with Nominatim fallback.
- * Optionally constrains results to a bounding box (e.g., downloaded offline region).
+ * Searches real-world places/addresses by querying Photon (OSM) and Nominatim
+ * in parallel, then merging, deduplicating, and re-ranking by text relevance
+ * and proximity to the user's location.
  */
 export async function searchPlacesOnline(params: {
   query: string;
@@ -93,8 +218,6 @@ export async function searchPlacesOnline(params: {
   if (q.length < 2) return [];
   const limit = params.limit ?? 6;
 
-  // 1. Try Photon (fast, supports lat/lon GPS bias).
-  // Use lat/lon bias without hard bbox first if bbox returns 0, so partial landmark names always resolve.
   const tryPhoton = async (useBbox: boolean): Promise<PlaceSearchResult[]> => {
     const searchParams = new URLSearchParams({
       q,
@@ -107,6 +230,7 @@ export async function searchPlacesOnline(params: {
     if (params.biasCenter) {
       searchParams.set('lat', String(params.biasCenter.latitude));
       searchParams.set('lon', String(params.biasCenter.longitude));
+      searchParams.set('location_bias_scale', '0.5');
     }
 
     const controller = new AbortController();
@@ -135,70 +259,79 @@ export async function searchPlacesOnline(params: {
     return [];
   };
 
-  const photonBounded = await tryPhoton(true);
-  if (photonBounded.length > 0) return photonBounded;
-  if (params.signal?.aborted) return [];
-  if (params.bbox && params.biasCenter) {
-    const photonBiased = await tryPhoton(false);
-    if (photonBiased.length > 0) return photonBiased;
-  }
-  if (params.signal?.aborted) return [];
-
-  // 2. Fallback to Nominatim
-  try {
-    const nomParams = new URLSearchParams({
-      format: 'jsonv2',
-      q,
-      limit: String(limit),
-    });
-    if (params.bbox) {
-      const { minLng, minLat, maxLng, maxLat } = params.bbox;
-      nomParams.set('viewbox', `${minLng},${maxLat},${maxLng},${minLat}`);
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    params.signal?.addEventListener('abort', () => controller.abort(), { once: true });
-
+  const tryNominatim = async (): Promise<PlaceSearchResult[]> => {
     try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?${nomParams.toString()}`,
-        {
-          headers: {
-            Accept: 'application/json',
-            'User-Agent': 'KIP-Offline-Pathfinder/0.2',
-          },
-          signal: controller.signal,
-        },
-      );
-      if (!res.ok) return [];
-      const rows = (await res.json()) as NominatimRow[];
-      const results: PlaceSearchResult[] = [];
-      for (const row of rows) {
-        const lat = Number(row.lat);
-        const lng = Number(row.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        const name =
-          row.name?.trim() || row.display_name?.split(',')[0]?.trim() || '';
-        if (!name) continue;
-        results.push({
-          id: `nom_${row.place_id ?? results.length}`,
-          name,
-          subtitle:
-            row.display_name?.split(',').slice(1, 3).join(',').trim() ||
-            `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-          coords: { latitude: lat, longitude: lng },
-          category: row.category ?? row.type ?? 'place',
-          source: 'online',
-        });
+      const nomParams = new URLSearchParams({
+        format: 'jsonv2',
+        q,
+        limit: String(limit),
+      });
+      if (params.bbox) {
+        const { minLng, minLat, maxLng, maxLat } = params.bbox;
+        nomParams.set('viewbox', `${minLng},${maxLat},${maxLng},${minLat}`);
       }
-      return results;
-    } finally {
-      clearTimeout(timer);
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      params.signal?.addEventListener('abort', () => controller.abort(), { once: true });
+
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?${nomParams.toString()}`,
+          {
+            headers: {
+              Accept: 'application/json',
+              'User-Agent': 'KIP-Offline-Pathfinder/0.2',
+            },
+            signal: controller.signal,
+          },
+        );
+        if (!res.ok) return [];
+        const rows = (await res.json()) as NominatimRow[];
+        const results: PlaceSearchResult[] = [];
+        for (const row of rows) {
+          const lat = Number(row.lat);
+          const lng = Number(row.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          const name =
+            row.name?.trim() || row.display_name?.split(',')[0]?.trim() || '';
+          if (!name) continue;
+          results.push({
+            id: `nom_${row.place_id ?? results.length}`,
+            name,
+            subtitle:
+              row.display_name?.split(',').slice(1, 3).join(',').trim() ||
+              `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+            coords: { latitude: lat, longitude: lng },
+            category: row.category ?? row.type ?? 'place',
+            source: 'online',
+          });
+        }
+        return results;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return [];
     }
-  } catch {
-    return [];
+  };
+
+  const [photonBounded, nominatimHits] = await Promise.all([
+    tryPhoton(true),
+    tryNominatim(),
+  ]);
+  if (params.signal?.aborted) return [];
+
+  const combined = [...photonBounded, ...nominatimHits];
+
+  // If bounded search yielded fewer than 2 hits, also run an unbounded biased Photon query
+  if (combined.length < 2 && params.bbox && params.biasCenter) {
+    const photonBiased = await tryPhoton(false);
+    if (params.signal?.aborted) return [];
+    combined.push(...photonBiased);
   }
+
+  return rankAndDedupePlaceResults(combined, q, params.biasCenter, limit);
 }
 
 interface OverpassElement {
