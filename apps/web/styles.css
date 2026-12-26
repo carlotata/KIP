@@ -302,6 +302,7 @@ button:focus-visible {
 .chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 6px 12px;
   border-radius: 10px;
@@ -311,6 +312,17 @@ button:focus-visible {
   font-family: "JetBrains Mono", monospace;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#offlinePctChip {
+  min-width: 16ch;
+}
+
+#downloadCountChip {
+  min-width: 17ch;
 }
 
 .chip[hidden] {
