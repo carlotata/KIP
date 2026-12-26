@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildGoogleMapsUrl,
+  extractGoogleMapsCoordsFromHtml,
   matchesOfflinePlaceQuery,
   parsePhotonFeature,
   rankAndDedupePlaceResults,
@@ -50,6 +51,19 @@ describe('placeSearch - accuracy helpers and Google Maps URL', () => {
     expect(buildGoogleMapsUrl({ latitude: 10.3157, longitude: 123.8854 })).toBe(
       'https://www.google.com/maps/search/?api=1&query=10.315700,123.885400',
     );
+  });
+
+  it('extracts coordinates and clean place name from Google Maps HTML when redirect URL omits @lat,lng', () => {
+    const resolvedUrl =
+      'https://www.google.com/maps/place/F823%2BCMC+Talisay+Elementary+School,+Santander,+6026+Cebu/data=!4m2!3m1!1s0x33ab76c508bbfa43:0x1c7bcb8b755eb159';
+    const html =
+      '<meta content="https://maps.google.com/maps/api/staticmap?center=10.2989824%2C124.0039424&amp;zoom=15" property="og:image">';
+
+    const parsed = extractGoogleMapsCoordsFromHtml(html, resolvedUrl);
+    expect(parsed).toEqual({
+      coords: { latitude: 10.29898, longitude: 124.00394 },
+      name: 'Talisay Elementary School, Santander, 6026 Cebu',
+    });
   });
 
   it('ranks closer and better-matching places above far-away duplicates and dedupes Photon + Nominatim hits', () => {

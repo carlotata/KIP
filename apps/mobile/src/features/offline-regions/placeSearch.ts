@@ -56,6 +56,62 @@ export function buildGoogleMapsUrl(coords: Coordinates): string {
 }
 
 /**
+ * Extracts pin coordinates and optional place name from a Google Maps HTML page
+ * when a short link (maps.app.goo.gl) redirects to a URL without @lat,lng.
+ */
+export function extractGoogleMapsCoordsFromHtml(
+  html: string,
+  resolvedUrl?: string,
+): { coords: Coordinates; name: string | null } | null {
+  const validate = (latStr: string, lngStr: string): Coordinates | null => {
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      return null;
+    }
+    return { latitude: Number(lat.toFixed(5)), longitude: Number(lng.toFixed(5)) };
+  };
+
+  let extractedName: string | null = null;
+  if (resolvedUrl) {
+    const placeMatch = resolvedUrl.match(/\/maps\/place\/([^/@?]+)/i);
+    if (placeMatch?.[1]) {
+      try {
+        extractedName =
+          decodeURIComponent(placeMatch[1].replace(/\+/g, ' '))
+            .replace(/^[A-Z0-9]{4,8}\+[A-Z0-9]{2,3}\s+/i, '')
+            .trim() || null;
+      } catch {
+        extractedName = placeMatch[1].replace(/\+/g, ' ').trim() || null;
+      }
+    }
+  }
+
+  const patterns = [
+    /center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i,
+    /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
+    /\[null,null,(-?\d+\.\d+),(-?\d+\.\d+)\]/,
+  ];
+
+  for (const re of patterns) {
+    const m = html.match(re);
+    if (m?.[1] && m[2]) {
+      const coords = validate(m[1], m[2]);
+      if (coords) return { coords, name: extractedName };
+    }
+  }
+
+  return null;
+}
+
+/**
  * Token- and abbreviation-aware offline place matcher so queries like
  * "sm cebu" or "osmena blvd" match "SM City Cebu" and "Osmeña Boulevard".
  */

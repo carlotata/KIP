@@ -53,6 +53,7 @@ import { computeLiveNavProgress, haversineMeters } from '../../src/features/navi
 import { getOfflineDaylightInfo } from '../../src/features/navigation/sunTimes';
 import {
   buildGoogleMapsUrl,
+  extractGoogleMapsCoordsFromHtml,
   matchesOfflinePlaceQuery,
   searchPlacesOnline,
   type PlaceSearchResult,
@@ -908,12 +909,11 @@ export default function MapScreen() {
       return;
     }
 
-    // Short maps.app.goo.gl link (resolves redirect when online)
+    // Short maps.app.goo.gl link (resolves redirect + HTML fallback when online)
     if (isShortGoogleMapsUrl(raw)) {
       setRoutingBusy(true);
       try {
-        const res = await fetch(raw, { redirect: 'follow' });
-        const resolved = parseGoogleMapsUrl(res.url);
+        const resolved = await resolveMapsLinkOrCoords(raw);
         if (resolved) {
           const label =
             resolved.name ??
@@ -921,9 +921,6 @@ export default function MapScreen() {
           await routeToDestination(resolved.coords, label);
           return;
         }
-        setNotice('Could not extract coordinates from that Google Maps link.');
-      } catch {
-        setNotice('Connect to internet to expand short maps.app.goo.gl links.');
       } finally {
         setRoutingBusy(false);
       }
@@ -959,6 +956,24 @@ export default function MapScreen() {
           const res = await fetch(raw, { redirect: 'follow' });
           const resolved = parseGoogleMapsUrl(res.url);
           if (resolved) return resolved;
+
+          const html = await res.text();
+          const fromHtml = extractGoogleMapsCoordsFromHtml(html, res.url);
+          if (fromHtml) return fromHtml;
+
+          const placeMatch = res.url.match(/\/maps\/place\/([^/@?]+)/i);
+          if (placeMatch?.[1]) {
+            const placeQuery = decodeURIComponent(placeMatch[1].replace(/\+/g, ' '))
+              .replace(/^[A-Z0-9]{4,8}\+[A-Z0-9]{2,3}\s+/i, '')
+              .trim();
+            if (placeQuery) {
+              const hits = await searchPlacesOnline({ query: placeQuery, limit: 1 });
+              if (hits[0]) {
+                return { coords: hits[0].coords, name: hits[0].name };
+              }
+            }
+          }
+
           setNotice('Could not extract coordinates from that Google Maps link.');
           return null;
         } catch {
