@@ -1,6 +1,6 @@
 const REDIS_KEY = 'kip:downloads:unique';
 
-export default async function handler(_req, res) {
+module.exports = async function handler(_req, res) {
   const restUrl = process.env.UPSTASH_REDIS_REST_URL;
   const restToken = process.env.UPSTASH_REDIS_REST_TOKEN;
 
@@ -16,7 +16,7 @@ export default async function handler(_req, res) {
       });
       if (r.ok) {
         const data = await r.json();
-        const count = Number(data?.result);
+        const count = Number(data && data.result);
         if (Number.isFinite(count) && count >= 0) {
           uniqueDownloads = count;
         }
@@ -28,4 +28,4 @@ export default async function handler(_req, res) {
 
   res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
   res.status(200).json({ uniqueDownloads });
-}
+};

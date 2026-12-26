@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+const crypto = require('node:crypto');
 
 const APK_REDIRECT_URL =
   'https://github.com/carlotata/KIP/releases/latest/download/KIP-Pathfinder.apk';
@@ -16,7 +16,7 @@ function getClientIp(req) {
   return 'unknown';
 }
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   const restUrl = process.env.UPSTASH_REDIS_REST_URL;
   const restToken = process.env.UPSTASH_REDIS_REST_TOKEN;
   const salt = process.env.DOWNLOAD_HASH_SALT || 'kip-pathfinder-v1';
@@ -25,7 +25,6 @@ export default async function handler(req, res) {
     try {
       const ip = getClientIp(req);
       const ua = String(req.headers['user-agent'] || 'unknown').slice(0, 160);
-      // One-way SHA-256 hash — raw IP and User-Agent are never stored
       const fingerprint = crypto
         .createHash('sha256')
         .update(`${ip}|${ua}|${salt}`)
@@ -45,4 +44,4 @@ export default async function handler(req, res) {
 
   res.setHeader('Cache-Control', 'no-store');
   res.redirect(302, APK_REDIRECT_URL);
-}
+};
