@@ -8,6 +8,7 @@ import {
   estimateRadiusPackBytes,
   findCoveringDownloadedRegion,
   hasAnyDownloadedOfflineMap,
+  hasAnyMapTilesOnDevice,
 } from '../offline-regions/localRadiusPack';
 import {
   CURATED_GGUF_MODELS,
@@ -164,6 +165,8 @@ describe('KIP mobile 100% offline core subsystems', () => {
     });
 
     expect(hasAnyDownloadedOfflineMap([downloaded])).toBe(true);
+    expect(hasAnyMapTilesOnDevice([draft])).toBe(false);
+    expect(hasAnyMapTilesOnDevice([downloaded])).toBe(true);
 
     // Direct Current Location -> Destination inside Austin 15 km radius succeeds
     const nearbyDest = { latitude: 30.295, longitude: -97.735 };

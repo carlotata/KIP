@@ -52,7 +52,7 @@ import {
   downloadLocalRadiusMapPack,
   loadLocalRoutingGraphForRegion,
 } from '../../src/features/offline-regions/mapPackDownloader';
-import { loadCachedMapStyle } from '../../src/features/offline-regions/styleCache';
+import { ensureCachedMapStyle } from '../../src/features/offline-regions/styleCache';
 import {
   getActiveTrackProcessor,
   startBackgroundTrackingSession,
@@ -141,21 +141,17 @@ export default function MapScreen() {
 
   // Style JSON saved with the pack, so a downloaded region opens with no network.
   const [offlineStyle, setOfflineStyle] = useState<Record<string, unknown> | null>(null);
+  // Reload on every region change: a second download in this session must pick
+  // up the new style, and an older ready region gets a style saved now.
   useEffect(() => {
     let cancelled = false;
-    if (!hasDownloadedMap) {
-      setOfflineStyle(null);
-      return () => {
-        cancelled = true;
-      };
-    }
-    void loadCachedMapStyle().then((style) => {
+    void ensureCachedMapStyle(offlineRegions).then((style) => {
       if (!cancelled) setOfflineStyle(style);
     });
     return () => {
       cancelled = true;
     };
-  }, [hasDownloadedMap]);
+  }, [offlineRegions]);
 
   const defaultRegionCenter = useMemo<Coordinates | null>(() => {
     const first = offlineRegions.find((r) => r.navigationReady);

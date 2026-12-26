@@ -150,6 +150,11 @@ export function hasAnyDownloadedOfflineMap(regions: OfflineRegion[]): boolean {
   return regions.some((r) => r.navigationReady && r.mapReady);
 }
 
+/** True when at least one region has map tiles on the device. */
+export function hasAnyMapTilesOnDevice(regions: OfflineRegion[]): boolean {
+  return regions.some((r) => r.mapReady);
+}
+
 export function findCoveringDownloadedRegion(
   regions: OfflineRegion[],
   origin: Coordinates,

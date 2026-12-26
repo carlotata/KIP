@@ -1,5 +1,7 @@
 import * as FileSystem from 'expo-file-system';
+import type { OfflineRegion } from '@kip/shared-types';
 import { MAP_STYLE_URL, MAP_STYLE_VERSION, absolutizeStyleUrls } from '../../config/mapStyle';
+import { hasAnyMapTilesOnDevice } from './localRadiusPack';
 
 const STYLE_DIR = `${FileSystem.documentDirectory ?? ''}kip_styles/`;
 
@@ -45,6 +47,25 @@ export async function cacheMapStyleOnDevice(
   } catch {
     return null;
   }
+}
+
+/**
+ * Loads the style for the regions on the device. A region downloaded before
+ * v0.2.7 has no saved style, so the style is saved now, while the app is online.
+ * Returns null when no region has tiles, or when the style cannot be saved yet.
+ */
+export async function ensureCachedMapStyle(
+  regions: OfflineRegion[],
+): Promise<Record<string, unknown> | null> {
+  if (!hasAnyMapTilesOnDevice(regions)) return null;
+
+  const cached = await loadCachedMapStyle();
+  if (cached) return cached;
+
+  const savedPath = await cacheMapStyleOnDevice();
+  if (!savedPath) return null;
+
+  return loadCachedMapStyle();
 }
 
 /** Reads the saved style JSON. Returns null when it is missing or not a valid style. */
