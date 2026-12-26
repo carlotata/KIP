@@ -67,7 +67,7 @@
   }));
 
   // Layered road network anchored to real DOM landmarks so layout holds on every width & height
-  const navEl = document.querySelector('.nav');
+  const navEl = document.querySelector('.nav-bar') || document.querySelector('.nav');
   const heroTitleEl = document.querySelector('.hero-title');
   const specChipsEl = document.querySelector('.spec-chips');
   const handheldEl = document.querySelector('.handheld-stage');
