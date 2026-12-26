@@ -35,6 +35,8 @@ import {
 } from '../../src/store/useKipStore';
 import {
   ArrowRightIcon,
+  BikeIcon,
+  CarIcon,
   CloseIcon,
   DownloadIcon,
   FrameAreaIcon,
@@ -42,6 +44,7 @@ import {
   PinIcon,
   PlayIcon,
   StopIcon,
+  WalkIcon,
 } from '../../src/components/KipIcons';
 import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
@@ -1386,6 +1389,26 @@ export default function MapScreen() {
                   { color: colors.text },
                 ]}
               />
+              {destinationQuery.trim().length > 0 && !activeRoute ? (
+                <Pressable
+                  onPress={handleSubmitDestinationText}
+                  accessibilityRole="button"
+                  accessibilityLabel="Route to searched destination"
+                  style={[
+                    styles.searchRouteBtn,
+                    { backgroundColor: colors.primary },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.caption,
+                      { color: colors.onPrimary },
+                    ]}
+                  >
+                    Route
+                  </Text>
+                </Pressable>
+              ) : null}
               {destinationQuery.length > 0 || activeRoute ? (
                 <TactilePressable
                   onPress={handleClearRoute}
@@ -2015,12 +2038,13 @@ export default function MapScreen() {
               <View style={styles.modeSwitchRow}>
                 {(
                   [
-                    { id: 'walking', label: '🚶 Walk' },
-                    { id: 'cycling', label: '🚲 Bike' },
-                    { id: 'driving', label: '🚗 Drive' },
+                    { id: 'walking', label: 'Walk' },
+                    { id: 'cycling', label: 'Bike' },
+                    { id: 'driving', label: 'Drive' },
                   ] as const
                 ).map((mode) => {
                   const active = routingProfile === mode.id;
+                  const iconColor = active ? colors.onPrimary : colors.textSecondary;
                   return (
                     <Pressable
                       key={mode.id}
@@ -2045,13 +2069,18 @@ export default function MapScreen() {
                         },
                       ]}
                     >
+                      {mode.id === 'walking' ? (
+                        <WalkIcon size={14} color={iconColor} />
+                      ) : mode.id === 'cycling' ? (
+                        <BikeIcon size={14} color={iconColor} />
+                      ) : (
+                        <CarIcon size={14} color={iconColor} />
+                      )}
                       <Text
                         style={[
                           KIP_TYPOGRAPHY.caption,
                           {
-                            color: active
-                              ? colors.onPrimary
-                              : colors.textSecondary,
+                            color: iconColor,
                           },
                         ]}
                       >
@@ -2565,11 +2594,18 @@ const styles = StyleSheet.create({
   },
   modeSwitchPill: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 5,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
     borderRadius: KIP_RADII.pill,
     borderWidth: 1,
+  },
+  searchRouteBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: KIP_RADII.pill,
   },
   wrapBackdrop: {
     flex: 1,

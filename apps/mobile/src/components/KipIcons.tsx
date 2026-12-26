@@ -474,3 +474,92 @@ export function CheckCircleIcon({
     </Svg>
   );
 }
+
+export function WalkIcon({ size = 16, color = '#0B6E4F', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="4.5" r="2" stroke={color} strokeWidth={strokeWidth} />
+      <Path
+        d="M10 10.5L12 8.5L14.5 11.5L17 12.5M12 8.5L10.5 15L8 20M10.5 15L14 16.5L15.5 20"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function BikeIcon({ size = 16, color = '#0B6E4F', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="5.5" cy="17.5" r="3.5" stroke={color} strokeWidth={strokeWidth} />
+      <Circle cx="18.5" cy="17.5" r="3.5" stroke={color} strokeWidth={strokeWidth} />
+      <Path
+        d="M5.5 17.5L10.5 11H15.5L18.5 17.5M10.5 11L9 7.5H7M15.5 11L14 7.5H16.5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function CarIcon({ size = 16, color = '#0B6E4F', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M5 11L7 6H17L19 11M3.5 11H20.5V16.5H3.5V11Z"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Circle cx="7" cy="17.5" r="1.5" stroke={color} strokeWidth={strokeWidth} />
+      <Circle cx="17" cy="17.5" r="1.5" stroke={color} strokeWidth={strokeWidth} />
+    </Svg>
+  );
+}
+
+export function FlagIcon({ size = 16, color = '#FFFFFF', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M5 21V4M5 4H17L14.5 8.5L17 13H5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function HomeIcon({ size = 14, color = '#FFFFFF', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M3 10.5L12 3L21 10.5V20H14.5V14.5H9.5V20H3V10.5Z"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function BriefcaseIcon({ size = 14, color = '#FFFFFF', strokeWidth = 2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M3 8H21V19H3V8ZM8.5 8V5.5H15.5V8"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}

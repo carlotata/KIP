@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import MapLibreGL from '@maplibre/maplibre-react-native';
 import type { BoundingBox, Coordinates, RouteResult, SavedPlace } from '@kip/shared-types';
 import { useKipTheme } from '../theme/ThemeProvider';
+import { BriefcaseIcon, FlagIcon, HomeIcon, PinIcon } from './KipIcons';
 import { MAP_STYLE_URL } from '../config/mapStyle';
 
 // OpenFreeMap vector tiles require no proprietary token
@@ -309,46 +310,71 @@ export function KipMapCanvas({
           </MapLibreGL.ShapeSource>
         ) : null}
 
-        {savedPlacesGeoJson.features.length > 0 ? (
-          <MapLibreGL.ShapeSource id="kip-saved-places" shape={savedPlacesGeoJson}>
-            <MapLibreGL.CircleLayer
-              id="kip-saved-places-pins"
-              style={{
-                circleRadius: 6,
-                circleColor: colors.secondary,
-                circleStrokeWidth: 2,
-                circleStrokeColor: '#FFFFFF',
-              }}
-            />
-          </MapLibreGL.ShapeSource>
-        ) : null}
+        {/* Custom SVG Saved Place Markers (Home / Work / Pin) */}
+        {savedPlaces
+          .filter((p) => !p.deletedAt)
+          .slice(0, 12)
+          .map((place) => (
+            <MapLibreGL.MarkerView
+              key={`saved-${place.id}`}
+              coordinate={[place.longitude, place.latitude]}
+              allowOverlap
+            >
+              <View
+                style={[
+                  styles.savedMarker,
+                  {
+                    backgroundColor:
+                      place.label === 'home' || place.label === 'work'
+                        ? colors.primary
+                        : colors.secondary,
+                  },
+                ]}
+              >
+                {place.label === 'home' ? (
+                  <HomeIcon size={13} color="#FFFFFF" />
+                ) : place.label === 'work' ? (
+                  <BriefcaseIcon size={13} color="#FFFFFF" />
+                ) : (
+                  <PinIcon size={13} color="#FFFFFF" />
+                )}
+              </View>
+            </MapLibreGL.MarkerView>
+          ))}
 
-        {waypointsGeoJson.features.length > 0 ? (
-          <MapLibreGL.ShapeSource id="kip-waypoints-source" shape={waypointsGeoJson}>
-            <MapLibreGL.CircleLayer
-              id="kip-waypoints-circles"
-              style={{
-                circleRadius: 7,
-                circleColor: colors.primary,
-                circleStrokeWidth: 2.5,
-                circleStrokeColor: '#FFFFFF',
-              }}
-            />
-          </MapLibreGL.ShapeSource>
-        ) : null}
+        {/* Custom Numbered Waypoint Markers (1, 2, 3...) */}
+        {waypoints.map((pt, idx) => (
+          <MapLibreGL.MarkerView
+            key={`wp-${idx}-${pt.latitude}-${pt.longitude}`}
+            coordinate={[pt.longitude, pt.latitude]}
+            allowOverlap
+          >
+            <View
+              style={[
+                styles.waypointMarker,
+                { backgroundColor: colors.primary },
+              ]}
+            >
+              <Text style={styles.waypointText}>{idx + 1}</Text>
+            </View>
+          </MapLibreGL.MarkerView>
+        ))}
 
-        {destinationGeoJson ? (
-          <MapLibreGL.ShapeSource id="kip-dest-source" shape={destinationGeoJson}>
-            <MapLibreGL.CircleLayer
-              id="kip-dest-pin-circle"
-              style={{
-                circleRadius: 8,
-                circleColor: colors.accent,
-                circleStrokeWidth: 2.5,
-                circleStrokeColor: '#FFFFFF',
-              }}
-            />
-          </MapLibreGL.ShapeSource>
+        {/* Custom Destination Flag Marker */}
+        {destinationCoords ? (
+          <MapLibreGL.MarkerView
+            coordinate={[destinationCoords.longitude, destinationCoords.latitude]}
+            allowOverlap
+          >
+            <View
+              style={[
+                styles.destMarker,
+                { backgroundColor: colors.accent },
+              ]}
+            >
+              <FlagIcon size={15} color="#FFFFFF" />
+            </View>
+          </MapLibreGL.MarkerView>
         ) : null}
       </MapLibreGL.MapView>
     </View>
@@ -361,5 +387,37 @@ const styles = StyleSheet.create({
   },
   map: {
     flex: 1,
+  },
+  savedMarker: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waypointMarker: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waypointText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  destMarker: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
