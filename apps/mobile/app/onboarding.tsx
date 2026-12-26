@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
@@ -36,6 +36,7 @@ import {
 } from '../src/theme/tokens';
 import { useKipStore } from '../src/store/useKipStore';
 
+const KIP_FAVICON = require('../assets/kip/favicon.png');
 const FALLBACK_WORLD_CENTER: Coordinates = {
   latitude: 37.7749,
   longitude: -122.4194,
@@ -181,7 +182,8 @@ export default function OnboardingScreen() {
             },
           ]}
         >
-          <View style={styles.brandBadge}>
+          <View style={styles.brandLockup}>
+            <Image source={KIP_FAVICON} style={styles.brandFavicon} />
             <Text style={[styles.brandWord, { color: colors.primary }]}>KIP</Text>
           </View>
           <View style={styles.headerTextCol}>
@@ -390,16 +392,20 @@ const styles = StyleSheet.create({
     borderWidth: KIP_BORDER_WIDTH,
     borderBottomWidth: 3.5,
   },
-  brandBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: '#BFF4DC',
+  brandLockup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brandFavicon: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
   },
   brandWord: {
-    fontSize: 16,
+    fontSize: 19,
     fontWeight: '800',
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
   },
   headerTextCol: {
     flex: 1,

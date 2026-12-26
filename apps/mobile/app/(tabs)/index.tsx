@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Keyboard,
   Pressable,
   ScrollView,
@@ -54,6 +55,8 @@ import {
   startBackgroundTrackingSession,
 } from '../../src/features/tracking/backgroundTracker';
 import { persistActivityPoint } from '../../src/database/repository';
+
+const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
 interface CandidateDestination {
   id: string;
@@ -566,8 +569,9 @@ export default function MapScreen() {
               },
             ]}
           >
-            {/* Row 1: Automatic Current Location */}
+            {/* Row 1: KIP Favicon Brand + Automatic Current Location */}
             <View style={styles.originRow}>
+              <Image source={KIP_FAVICON} style={styles.navFavicon} />
               <View
                 style={[styles.originDot, { backgroundColor: colors.primary }]}
               />
@@ -859,6 +863,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  navFavicon: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
   },
   originDot: {
     width: 10,

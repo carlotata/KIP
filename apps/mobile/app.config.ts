@@ -4,8 +4,8 @@ const config: ExpoConfig = {
   name: 'KIP',
   slug: 'kip-pathfinder',
   scheme: 'kip',
-  version: '0.2.3',
-  runtimeVersion: '0.2.3',
+  version: '0.2.4',
+  runtimeVersion: '0.2.4',
   updates: {
     enabled: true,
     checkAutomatically: 'ON_LOAD',
@@ -36,7 +36,7 @@ const config: ExpoConfig = {
   android: {
     package: 'app.kip.pathfinder',
     adaptiveIcon: {
-      foregroundImage: './assets/kip/icon.png',
+      foregroundImage: './assets/kip/adaptive-icon.png',
       backgroundColor: '#0B6E4F',
     },
     permissions: [
@@ -70,6 +70,9 @@ const config: ExpoConfig = {
     ],
     '@maplibre/maplibre-react-native',
   ],
+  web: {
+    favicon: './assets/kip/favicon.png',
+  },
   extra: {
     brand: {
       name: 'KIP',

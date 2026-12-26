@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -27,6 +28,8 @@ import { KipMascot } from '../../src/components/KipMascot';
 import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
 import { ArrowUpIcon, CpuIcon, StopIcon } from '../../src/components/KipIcons';
 import { TactilePressable } from '../../src/components/KipUI';
+
+const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
 const QUICK_QUESTIONS = [
   'How far did I travel this week?',
@@ -155,7 +158,7 @@ export default function KipAiScreen() {
         ]}
       >
         <View style={styles.brandRow}>
-          <KipMascot state={thinking ? 'thinking' : 'idle'} size={30} />
+          <Image source={KIP_FAVICON} style={styles.headerFavicon} />
           <View>
             <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
               KIP GUIDE · OFFLINE
@@ -358,6 +361,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  headerFavicon: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
   },
   modelsBtn: {
     minHeight: 38,

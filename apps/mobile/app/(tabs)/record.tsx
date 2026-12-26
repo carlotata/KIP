@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -28,6 +28,8 @@ import { PauseIcon, PlayIcon, StopIcon } from '../../src/components/KipIcons';
 import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { notifyActivitySaved } from '../../src/services/notifications';
 import { persistActivityPoint } from '../../src/database/repository';
+
+const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
 /**
  * Simple, auto-running Journey Timer modeled directly after the landing page's
@@ -244,36 +246,39 @@ export default function RecordScreen() {
 
       {/* Top Handheld Status Strip */}
       <View style={styles.topRow}>
-        <View
-          style={[
-            styles.liveChip,
-            {
-              backgroundColor: isRecording
-                ? colors.primaryContainer
-                : colors.tertiaryContainer,
-            },
-          ]}
-        >
+        <View style={styles.brandCluster}>
+          <Image source={KIP_FAVICON} style={styles.topFavicon} />
           <View
             style={[
-              styles.liveDot,
+              styles.liveChip,
               {
-                backgroundColor: isRecording ? colors.primary : colors.accent,
-              },
-            ]}
-          />
-          <Text
-            style={[
-              KIP_TYPOGRAPHY.caption,
-              {
-                color: isRecording
-                  ? colors.onPrimaryContainer
-                  : colors.onTertiaryContainer,
+                backgroundColor: isRecording
+                  ? colors.primaryContainer
+                  : colors.tertiaryContainer,
               },
             ]}
           >
-            {isRecording ? 'AUTO TIMER RUNNING' : 'PAUSED'}
-          </Text>
+            <View
+              style={[
+                styles.liveDot,
+                {
+                  backgroundColor: isRecording ? colors.primary : colors.accent,
+                },
+              ]}
+            />
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.caption,
+                {
+                  color: isRecording
+                    ? colors.onPrimaryContainer
+                    : colors.onTertiaryContainer,
+                },
+              ]}
+            >
+              {isRecording ? 'AUTO TIMER' : 'PAUSED'}
+            </Text>
+          </View>
         </View>
 
         <TactilePressable
@@ -456,6 +461,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
+  },
+  brandCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  topFavicon: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
   },
   liveChip: {
     flexDirection: 'row',

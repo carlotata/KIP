@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -26,6 +27,8 @@ import {
   KIP_TYPOGRAPHY,
 } from '../theme/tokens';
 import { ChevronRightIcon } from './KipIcons';
+
+const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
 export type KipHapticKind = 'selection' | 'light' | 'medium' | 'none';
 
@@ -196,6 +199,7 @@ export function LargeTitleHeader({
       ]}
     >
       <View style={styles.largeTitleRow}>
+        <Image source={KIP_FAVICON} style={styles.headerBrandFavicon} />
         <View style={styles.largeTitleTextCol}>
           <Text
             accessibilityRole="header"
@@ -1093,6 +1097,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: KIP_SPACING.md,
+  },
+  headerBrandFavicon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
   },
   largeTitleTextCol: {
     flex: 1,
