@@ -87,15 +87,19 @@ button:focus-visible {
   margin: 0 auto;
 }
 
-/* Top Instrument Bar */
+/* Top Instrument Bar (fixed overlay so opening the morphed drawer never shifts page layout) */
 .nav-wrap {
-  position: sticky;
+  position: fixed;
   top: max(14px, env(safe-area-inset-top));
+  left: 0;
+  right: 0;
   z-index: 500;
   padding: 0 16px;
+  pointer-events: none;
 }
 
 .nav {
+  pointer-events: auto;
   width: min(1160px, 100%);
   margin: 0 auto;
   display: flex;
@@ -245,9 +249,13 @@ button:focus-visible {
 
 .nav-drawer-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  padding: 16px 18px 14px;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  padding: 14px 18px;
+}
+
+.nav-drawer-col-mobile {
+  display: none;
 }
 
 .nav-drawer-col {
@@ -265,9 +273,9 @@ button:focus-visible {
 }
 
 .nav-drawer-links {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .nav-drawer-link {
@@ -684,7 +692,7 @@ body.modal-open {
 
 /* Hero Section */
 .hero {
-  padding: 78px 0 72px;
+  padding: 128px 0 72px;
 }
 
 .hero-grid {
@@ -1615,7 +1623,7 @@ footer {
 
 @media (max-width: 900px) {
   .hero {
-    padding: 40px 0 44px;
+    padding: 96px 0 44px;
   }
   .hero-grid,
   .spec-grid {
@@ -1624,6 +1632,13 @@ footer {
   }
   .nav-links {
     display: none;
+  }
+  .nav-drawer-col-mobile {
+    display: flex;
+  }
+  .nav-drawer-links {
+    grid-template-columns: 1fr;
+    gap: 6px;
   }
   .section {
     padding: 36px 0;
@@ -1693,7 +1708,7 @@ footer {
     font-size: 13px;
   }
   .hero {
-    padding: 68px 0 36px;
+    padding: 84px 0 36px;
   }
   .hero-grid {
     gap: 24px;
