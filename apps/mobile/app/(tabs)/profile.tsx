@@ -284,6 +284,14 @@ export default function ProfileScreen() {
   const loadedModels = aiModels.filter(
     (m) => m.status === 'installed' || m.status === 'loaded',
   ).length;
+  const totalMapMb = Math.round(
+    offlineRegions.reduce((sum, r) => sum + (r.totalBytes || 0), 0) / 1_000_000,
+  );
+  const totalAiGb = (
+    aiModels
+      .filter((m) => m.status === 'installed' || m.status === 'loaded')
+      .reduce((sum, m) => sum + (m.fileSizeBytes || 0), 0) / 1_000_000_000
+  ).toFixed(1);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -312,8 +320,8 @@ export default function ProfileScreen() {
                 { color: colors.textSecondary, marginTop: 2 },
               ]}
             >
-              {readyRegions} map{readyRegions === 1 ? '' : 's'} ·{' '}
-              {loadedModels > 0 ? 'AI ready' : 'No AI model'} · v{appVersion}
+              {readyRegions} map{readyRegions === 1 ? '' : 's'} ({totalMapMb} MB) ·{' '}
+              {loadedModels > 0 ? `AI ${totalAiGb} GB` : 'No AI'} · v{appVersion}
             </Text>
           </View>
           <TactilePressable

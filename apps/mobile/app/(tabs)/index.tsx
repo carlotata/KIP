@@ -48,6 +48,7 @@ import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
 import { fetchRoadRoute } from '../../src/features/navigation/roadRouter';
 import { computeLiveNavProgress, haversineMeters } from '../../src/features/navigation/liveNavProgress';
+import { getOfflineDaylightInfo } from '../../src/features/navigation/sunTimes';
 import {
   searchPlacesOnline,
   type PlaceSearchResult,
@@ -115,6 +116,8 @@ export default function MapScreen() {
   const navServiceRef = useRef(new OfflineNavigationService());
 
   const currentLocation = useKipStore((s) => s.currentLocation);
+  const gpsAccuracyMeters = useKipStore((s) => s.gpsAccuracyMeters);
+  const isOffline = useKipStore((s) => s.isOffline);
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
   const upsertOfflineRegion = useKipStore((s) => s.upsertOfflineRegion);
@@ -220,6 +223,14 @@ export default function MapScreen() {
   }, [offlineRegions]);
 
   const effectiveOrigin = currentLocation ?? defaultRegionCenter;
+
+  const daylightInfo = useMemo(
+    () =>
+      effectiveOrigin
+        ? getOfflineDaylightInfo(effectiveOrigin.latitude, effectiveOrigin.longitude)
+        : null,
+    [effectiveOrigin],
+  );
 
   // Automatically acquire Current Location on mount
   const acquireCurrentLocation = useCallback(async () => {
@@ -1380,8 +1391,13 @@ export default function MapScreen() {
                     </Text>
                   </Pressable>
                 ) : null}
-                {savedPlaces
+                {[...savedPlaces]
                   .filter((p) => !p.deletedAt)
+                  .sort((a, b) => {
+                    const rank = (lbl: string) =>
+                      lbl === 'home' ? 0 : lbl === 'work' ? 1 : 2;
+                    return rank(a.label) - rank(b.label);
+                  })
                   .slice(0, 5)
                   .map((place) => (
                     <Pressable
@@ -1558,8 +1574,8 @@ export default function MapScreen() {
               </View>
             ) : null}
 
-            {/* Tap-Readiness Status Indicator */}
-            {!inputFocused && hasDownloadedMap ? (
+            {/* Clean Status Pill: only shown when routing, in Pin Mode, or Offline */}
+            {!inputFocused && hasDownloadedMap && (routingBusy || pinMode || isOffline) ? (
               <View
                 style={[
                   styles.tapStatusPill,
@@ -1575,9 +1591,9 @@ export default function MapScreen() {
                     {
                       backgroundColor: routingBusy
                         ? colors.accent
-                        : activeRoute
-                          ? colors.textTertiary
-                          : colors.primary,
+                        : pinMode
+                          ? colors.primary
+                          : colors.textTertiary,
                     },
                   ]}
                 />
@@ -1592,9 +1608,7 @@ export default function MapScreen() {
                     ? 'Calculating route…'
                     : pinMode
                       ? 'Pin mode ON · Tap map to drop stops'
-                      : activeRoute
-                        ? 'Map tap locked · Tap × to pick a new pin'
-                        : 'Ready · Search a landmark or tap map'}
+                      : 'Offline · 100% local maps'}
                 </Text>
               </View>
             ) : null}
@@ -1676,15 +1690,72 @@ export default function MapScreen() {
           </TactilePressable>
           <TactilePressable
             onPress={() => void acquireCurrentLocation()}
+            onLongPress={() => {
+              if (!currentLocation) return;
+              const gpsStr = `${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}`;
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              void Share.share({
+                message: `My current GPS location: ${gpsStr} (https://maps.google.com/?q=${gpsStr.replace(/\s+/g, '')})`,
+              }).catch(() => {});
+            }}
             haptic="light"
-            accessibilityLabel="Recenter on current GPS location"
+            accessibilityLabel="Recenter on current GPS location. Long press to share coordinates."
             contentStyle={[
               styles.mapFab,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
             <GpsIcon size={20} color={locating ? colors.accent : colors.primary} />
+            <View
+              style={[
+                styles.gpsSignalDot,
+                {
+                  backgroundColor: !currentLocation
+                    ? colors.textTertiary
+                    : (gpsAccuracyMeters ?? 15) <= 25
+                      ? colors.primary
+                      : colors.accent,
+                },
+              ]}
+            />
           </TactilePressable>
+        </View>
+      ) : null}
+
+      {/* Bottom-left Map Scale Bar + 100% Offline Daylight/Sunset Pill */}
+      {!downloadMode && !activeRoute && hasDownloadedMap ? (
+        <View
+          pointerEvents="none"
+          style={[styles.scaleBarWrap, { bottom: KIP_SPACING.lg }]}
+        >
+          <View
+            style={[
+              styles.scaleBarChip,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={[styles.scaleRule, { borderColor: colors.text }]} />
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.footnote,
+                KIP_TABULAR_NUMS,
+                { color: colors.textSecondary, fontSize: 11 },
+              ]}
+            >
+              {units === 'imperial' ? '0.5 mi' : '500 m'}
+            </Text>
+            {daylightInfo ? (
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.footnote,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.textSecondary, fontSize: 11 },
+                ]}
+              >
+                · {daylightInfo.label}
+              </Text>
+            ) : null}
+          </View>
         </View>
       ) : null}
 
@@ -2340,6 +2411,34 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
+  },
+  gpsSignalDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  scaleBarWrap: {
+    position: 'absolute',
+    left: KIP_SPACING.lg,
+  },
+  scaleBarChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: 1,
+  },
+  scaleRule: {
+    width: 28,
+    height: 5,
+    borderLeftWidth: 1.5,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
   },
   savedChip: {
     flexDirection: 'row',

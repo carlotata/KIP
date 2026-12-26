@@ -240,10 +240,8 @@ export function KipMapCanvas({
         style={styles.map}
         mapStyle={resolvedStyle}
         logoEnabled={false}
-        attributionEnabled
-        compassEnabled
-        compassViewPosition={1}
-        compassViewMargins={{ x: 16, y: 124 }}
+        attributionEnabled={false}
+        compassEnabled={false}
         pitchEnabled
         rotateEnabled
         onRegionDidChange={extractCenter}
