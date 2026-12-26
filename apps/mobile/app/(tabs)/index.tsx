@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   BackHandler,
   Image,
   Keyboard,
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -134,6 +136,7 @@ export default function MapScreen() {
   const saveCompletedActivity = useKipStore((s) => s.saveCompletedActivity);
   const units = useKipStore((s) => s.settings.units);
   const routingProfile = useKipStore((s) => s.settings.defaultRoutingProfile);
+  const updateSettings = useKipStore((s) => s.updateSettings);
   const defaultVisibility = useKipStore((s) => s.settings.defaultActivityVisibility);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
 
@@ -145,6 +148,7 @@ export default function MapScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [resetHeadingNonce, setResetHeadingNonce] = useState(0);
+  const [pinMode, setPinMode] = useState(false);
   const [waypoints, setWaypoints] = useState<Coordinates[]>([]);
   const [saveModalTarget, setSaveModalTarget] = useState<{
     defaultName: string;
@@ -433,7 +437,10 @@ export default function MapScreen() {
     async (
       destCoords: Coordinates,
       destName: string,
-      options?: { preserveNavigation?: boolean },
+      options?: {
+        preserveNavigation?: boolean;
+        profileOverride?: 'walking' | 'cycling' | 'driving';
+      },
     ) => {
       setNotice(null);
 
@@ -464,13 +471,15 @@ export default function MapScreen() {
         return;
       }
 
+      const activeProfile = options?.profileOverride ?? routingProfile;
       setRoutingBusy(true);
       try {
-        // 1. Try real road routing (OSRM) when online for true street-level turns
+        // 1. Try real road routing (OSRM) when online for true street-level turns (including multi-pin stops)
         let best = await fetchRoadRoute({
           origin: effectiveOrigin,
           destination: destCoords,
-          profile: routingProfile,
+          waypoints: waypoints.length > 0 ? waypoints : undefined,
+          profile: activeProfile,
           regionId: covering.id,
         });
 
@@ -482,7 +491,7 @@ export default function MapScreen() {
             region: covering,
             origin: effectiveOrigin,
             destination: destCoords,
-            profile: routingProfile,
+            profile: activeProfile,
           });
           best = routes[0] ?? null;
         }
@@ -801,13 +810,34 @@ export default function MapScreen() {
   };
 
   const handleMapTap = (coords: Coordinates) => {
-    // Lock destination while a route is active or navigating so accidental taps never change direction
-    if (downloadMode || isNavigating || activeRoute) return;
+    // Lock destination while navigating or in download mode
+    if (downloadMode || isNavigating) return;
+    // In Pin Mode, tapping the map adds a stop pin directly (even if a route is previewed)
+    if (pinMode) {
+      setWaypoints((prev) => [...prev, coords]);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setNotice(`Pinned stop #${waypoints.length + 1} on map.`);
+      return;
+    }
+    if (activeRoute) return;
     if (!hasDownloadedMap) {
       setNotice('Download your local map area first.');
       return;
     }
-    const label = `Pin (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`;
+    // Snap to nearest offline landmark within 200 m so taps show real names instead of raw coordinates
+    let nearestLandmark: { name: string; dist: number } | null = null;
+    for (const poi of offlineDestinations) {
+      const d = haversineMeters(coords, {
+        latitude: poi.latitude,
+        longitude: poi.longitude,
+      });
+      if (d <= 200 && (!nearestLandmark || d < nearestLandmark.dist)) {
+        nearestLandmark = { name: poi.name, dist: d };
+      }
+    }
+    const label =
+      nearestLandmark?.name ??
+      `Pin (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`;
     void routeToDestination(coords, label);
   };
 
@@ -1050,11 +1080,13 @@ export default function MapScreen() {
         cameraCenter={downloadMode ? activeDragTarget : effectiveOrigin}
         zoomLevel={
           downloadMode
-            ? radiusKm <= 5
-              ? 12.2
-              : radiusKm <= 15
-                ? 10.7
-                : 9.7
+            ? Math.max(
+                3.5,
+                Math.min(
+                  13.2,
+                  Number((Math.log2(40_000 / Math.max(1, radiusKm * 3.2))).toFixed(1)),
+                ),
+              )
             : undefined
         }
         recenterNonce={recenterNonce}
@@ -1379,6 +1411,71 @@ export default function MapScreen() {
                       </Text>
                     </Pressable>
                   ))}
+                <Pressable
+                  onPress={() => {
+                    const gpsStr = currentLocation
+                      ? `${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}`
+                      : 'GPS unavailable';
+                    const nearestEmergency = currentLocation
+                      ? offlineDestinations
+                          .filter((d) =>
+                            /hospital|clinic|police|pharmacy|fire/i.test(
+                              `${d.name} ${d.category}`,
+                            ),
+                          )
+                          .map((d) => ({
+                            ...d,
+                            dist: haversineMeters(currentLocation, {
+                              latitude: d.latitude,
+                              longitude: d.longitude,
+                            }),
+                          }))
+                          .sort((a, b) => a.dist - b.dist)[0]
+                      : null;
+
+                    const summary = nearestEmergency
+                      ? `Your GPS: ${gpsStr}\nNearest help: ${nearestEmergency.name} (${formatDistance(nearestEmergency.dist, units)})`
+                      : `Your GPS: ${gpsStr}\nNo offline hospital/police indexed nearby.`;
+
+                    Alert.alert('Offline SOS', summary, [
+                      { text: 'Close', style: 'cancel' },
+                      {
+                        text: 'Share GPS',
+                        onPress: () => {
+                          void Share.share({
+                            message: `SOS — My current GPS location: ${gpsStr} (https://maps.google.com/?q=${gpsStr.replace(/\s+/g, '')})`,
+                          }).catch(() => {});
+                        },
+                      },
+                      ...(nearestEmergency
+                        ? [
+                            {
+                              text: 'Route to Help',
+                              onPress: () =>
+                                void routeToDestination(
+                                  {
+                                    latitude: nearestEmergency.latitude,
+                                    longitude: nearestEmergency.longitude,
+                                  },
+                                  nearestEmergency.name,
+                                ),
+                            },
+                          ]
+                        : []),
+                    ]);
+                  }}
+                  style={({ pressed }) => [
+                    styles.savedChip,
+                    {
+                      backgroundColor: pressed ? colors.danger : colors.surface,
+                      borderColor: colors.danger,
+                    },
+                  ]}
+                >
+                  <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.danger }]}>
+                    SOS
+                  </Text>
+                </Pressable>
                 {(['Food', 'Hospital', 'Gas', 'Park'] as const).map((cat) => (
                   <Pressable
                     key={cat}
@@ -1493,9 +1590,11 @@ export default function MapScreen() {
                 >
                   {routingBusy
                     ? 'Calculating route…'
-                    : activeRoute
-                      ? 'Map tap locked · Tap × to pick a new pin'
-                      : 'Ready · Tap map to drop a pin'}
+                    : pinMode
+                      ? 'Pin mode ON · Tap map to drop stops'
+                      : activeRoute
+                        ? 'Map tap locked · Tap × to pick a new pin'
+                        : 'Ready · Search a landmark or tap map'}
                 </Text>
               </View>
             ) : null}
@@ -1525,6 +1624,29 @@ export default function MapScreen() {
             { bottom: activeRoute ? 186 : KIP_SPACING.lg },
           ]}
         >
+          {!isNavigating ? (
+            <TactilePressable
+              onPress={() => {
+                setPinMode((prev) => !prev);
+                setNotice(
+                  !pinMode
+                    ? 'Pin mode ON — tap anywhere on the map to drop stops.'
+                    : 'Pin mode OFF.',
+                );
+              }}
+              haptic="light"
+              accessibilityLabel="Toggle map pin mode"
+              contentStyle={[
+                styles.mapFab,
+                {
+                  backgroundColor: pinMode ? colors.primary : colors.surface,
+                  borderColor: pinMode ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <PinIcon size={20} color={pinMode ? colors.onPrimary : colors.text} />
+            </TactilePressable>
+          ) : null}
           {!isNavigating ? (
             <TactilePressable
               onPress={() => {
@@ -1717,6 +1839,57 @@ export default function MapScreen() {
                 >
                   <CloseIcon size={20} color={colors.textSecondary} />
                 </TactilePressable>
+              </View>
+
+              {/* Travel mode switcher (Walk / Bike / Drive) */}
+              <View style={styles.modeSwitchRow}>
+                {(
+                  [
+                    { id: 'walking', label: 'Walk' },
+                    { id: 'cycling', label: 'Bike' },
+                    { id: 'driving', label: 'Drive' },
+                  ] as const
+                ).map((mode) => {
+                  const active = routingProfile === mode.id;
+                  return (
+                    <Pressable
+                      key={mode.id}
+                      onPress={() => {
+                        if (active) return;
+                        updateSettings({ defaultRoutingProfile: mode.id });
+                        if (activeDestinationCoords) {
+                          void routeToDestination(
+                            activeDestinationCoords,
+                            activeDestinationName ?? 'Destination',
+                            { profileOverride: mode.id },
+                          );
+                        }
+                      }}
+                      style={[
+                        styles.modeSwitchPill,
+                        {
+                          backgroundColor: active
+                            ? colors.primary
+                            : colors.background,
+                          borderColor: active ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          KIP_TYPOGRAPHY.caption,
+                          {
+                            color: active
+                              ? colors.onPrimary
+                              : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        {mode.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
 
               <View style={styles.previewActionsRow}>
@@ -2186,6 +2359,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: KIP_SPACING.sm,
+  },
+  modeSwitchRow: {
+    flexDirection: 'row',
+    gap: KIP_SPACING.xs,
+    marginBottom: KIP_SPACING.xs,
+  },
+  modeSwitchPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: 1,
   },
   wrapBackdrop: {
     flex: 1,

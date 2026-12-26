@@ -287,7 +287,32 @@ export default function KipAiScreen() {
           weekActivities.reduce((sum, a) => sum + a.distanceMeters, 0),
         );
 
+        const nearbyLandmarks = currentLocation
+          ? offlineDestinations
+              .map((d) => ({
+                name: d.name,
+                category: d.category,
+                distanceKm: Number(
+                  (
+                    haversineMeters(currentLocation, {
+                      latitude: d.latitude,
+                      longitude: d.longitude,
+                    }) / 1000
+                  ).toFixed(2),
+                ),
+              }))
+              .sort((a, b) => a.distanceKm - b.distanceKm)
+              .slice(0, 6)
+          : [];
+
         const contextSummary = JSON.stringify({
+          currentGps: currentLocation
+            ? {
+                latitude: currentLocation.latitude,
+                longitude: currentLocation.longitude,
+              }
+            : null,
+          nearbyLandmarks,
           activitiesCount: activities.filter((a) => !a.deletedAt).length,
           thisWeekTrips: weekActivities.length,
           thisWeekDistanceKm: Number((weekDistanceMeters / 1000).toFixed(2)),

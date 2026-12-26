@@ -136,13 +136,15 @@ export function parseOsrmRoute(
 export async function fetchRoadRoute(params: {
   origin: Coordinates;
   destination: Coordinates;
+  waypoints?: Coordinates[];
   profile: RoutingProfile;
   regionId: string;
   signal?: AbortSignal;
 }): Promise<RouteResult | null> {
-  const { origin, destination, profile, regionId, signal } = params;
+  const { origin, destination, waypoints, profile, regionId, signal } = params;
   const osrmProfile = mapProfileToOsrm(profile);
-  const coords = `${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}`;
+  const allStops = [origin, ...(waypoints ?? []), destination];
+  const coords = allStops.map((c) => `${c.longitude},${c.latitude}`).join(';');
   const url = `https://router.project-osrm.org/route/v1/${osrmProfile}/${coords}?overview=full&geometries=geojson&steps=true`;
 
   const controller = new AbortController();

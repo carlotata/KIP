@@ -299,70 +299,90 @@ export default function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-                {/* Handheld cartridge header, in the landing page lens style */}
-        <KipLensHeader
-          statusLabel={`GPS LOCK · v${appVersion}`}
-          title="Your offline kit"
-          subtitle={`${readyRegions} map${readyRegions === 1 ? '' : 's'} ready · ${loadedModels} AI model${loadedModels === 1 ? '' : 's'}`}
-          mascot={<KipMascot state="idle" size={58} />}
-          chips={[{ label: '100% OFFLINE', live: true }, { label: 'NO ACCOUNT' }]}
-          rightAccessory={<Image source={KIP_FAVICON} style={styles.brandFavicon} />}
-        />
+        {/* Compact, uncluttered header */}
+        <View style={styles.compactHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={[KIP_TYPOGRAPHY.title1, { color: colors.text }]}>
+              Packs
+            </Text>
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.footnote,
+                KIP_TABULAR_NUMS,
+                { color: colors.textSecondary, marginTop: 2 },
+              ]}
+            >
+              {readyRegions} map{readyRegions === 1 ? '' : 's'} ·{' '}
+              {loadedModels > 0 ? 'AI ready' : 'No AI model'} · v{appVersion}
+            </Text>
+          </View>
+          <TactilePressable
+            onPress={openUpdatePrompt}
+            haptic="light"
+            accessibilityLabel="Check for app updates"
+            contentStyle={[
+              styles.updateChip,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <UpdateIcon size={15} color={colors.primary} />
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.text }]}>
+              Update
+            </Text>
+          </TactilePressable>
+        </View>
 
         <SetupPanel
-          kicker="01 / MAPS"
-          title="Offline maps"
-          caption="Downloaded on this phone. They open in airplane mode."
-          actionLabel="+ ADD AREA"
+          kicker="OFFLINE MAPS"
+          title="Downloaded Areas"
+          actionLabel="+ ADD"
           onAction={() => router.push('/onboarding')}
-          footer="Map data © OpenStreetMap contributors, ODbL."
         >
+          {offlineRegions.length === 0 ? (
+            <SetupRow
+              title="Download your first area"
+              subtitle="Frame any city or barangay to use offline"
+              icon={<FrameAreaIcon size={16} color={colors.primary} />}
+              onPress={() => router.push('/onboarding')}
+            />
+          ) : (
+            offlineRegions.map((region) => (
+              <SetupRow
+                key={region.id}
+                title={region.name}
+                subtitle={`${(region.totalBytes / 1_000_000).toFixed(1)} MB`}
+                icon={<DownloadIcon size={16} color={colors.primary} />}
+                accessory={
+                  <View style={styles.rowAccessory}>
+                    <KipBadge
+                      label={region.navigationReady ? 'Ready' : 'Incomplete'}
+                      tone={region.navigationReady ? 'success' : 'accent'}
+                    />
+                    <TactilePressable
+                      onPress={() => void handleDeleteRegion(region.id)}
+                      accessibilityLabel={`Remove ${region.name}`}
+                      contentStyle={styles.deleteBtn}
+                    >
+                      <TrashIcon size={15} color={colors.danger} />
+                    </TactilePressable>
+                  </View>
+                }
+              />
+            ))
+          )}
           <SetupRow
-            title="Drag & download an area"
-            subtitle="Frame any city or barangay, then pick a radius"
-            icon={<FrameAreaIcon size={16} color={colors.primary} />}
-            onPress={() => router.push('/onboarding')}
-          />
-          <SetupRow
-            title="Saved places"
-            subtitle="Trailheads, home, work and pinned spots"
+            title="Saved Places"
+            subtitle="Home, work, and pinned spots"
             icon={<PinIcon size={16} color={colors.primary} />}
+            last
             onPress={() => router.push('/(tabs)/explore')}
           />
-          {offlineRegions.map((region, index) => (
-            <SetupRow
-              key={region.id}
-              title={region.name}
-              subtitle={`${(region.totalBytes / 1_000_000).toFixed(1)} MB · Map + routing`}
-              icon={<DownloadIcon size={16} color={colors.primary} />}
-              last={index === offlineRegions.length - 1}
-              accessory={
-                <View style={styles.rowAccessory}>
-                  <KipBadge
-                    label={region.navigationReady ? 'Ready' : 'Incomplete'}
-                    tone={region.navigationReady ? 'success' : 'accent'}
-                  />
-                  <TactilePressable
-                    onPress={() => void handleDeleteRegion(region.id)}
-                    accessibilityLabel={`Remove ${region.name}`}
-                    contentStyle={styles.deleteBtn}
-                  >
-                    <TrashIcon size={15} color={colors.danger} />
-                  </TactilePressable>
-                </View>
-              }
-            />
-          ))}
         </SetupPanel>
 
         <SetupPanel
-          kicker="02 / AI"
-          title="Private AI guide"
-          caption="Models run on your phone. Nothing goes to a server."
-          footer={
-            aiStatusNote ??
-            'Optional GGUF models. Tap once to download, again to load.'
-          }
+          kicker="ON-DEVICE AI"
+          title="Offline Guide Model"
+          footer={aiStatusNote ?? undefined}
         >
           {aiModels.map((m, index) => {
             const badge = formatModelStatus(m.status);
@@ -380,9 +400,7 @@ export default function ProfileScreen() {
               <SetupRow
                 key={m.id}
                 title={m.name}
-                subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · ${Math.round(
-                  m.minRamMb / 1024,
-                )} GB RAM`}
+                subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · Auto-loads after download`}
                 icon={<CpuIcon size={16} color={colors.primary} />}
                 last={index === aiModels.length - 1}
                 onPress={() => void handleModelPress(m)}
@@ -392,14 +410,26 @@ export default function ProfileScreen() {
           })}
         </SetupPanel>
 
-        <SetupPanel
-          kicker="03 / PRIVACY"
-          title="Your data stays here"
-          caption="Trips, places and zones never leave the phone."
-        >
+        <SetupPanel kicker="PREFERENCES" title="Settings & Privacy">
+          <SetupRow
+            title="Distance units"
+            subtitle="Maps, routes, and trip timer"
+            icon={<SettingsIcon size={16} color={colors.primary} />}
+            accessory={
+              <SegmentedControl
+                options={[
+                  { value: 'metric', label: 'km' },
+                  { value: 'imperial', label: 'mi' },
+                ]}
+                value={settings.units}
+                onChange={(next) => updateSettings({ units: next })}
+                style={styles.unitsSegment}
+              />
+            }
+          />
           <SetupRow
             title="Local alerts"
-            subtitle={notifPerm === 'granted' ? 'Enabled on this device' : 'Tap to allow'}
+            subtitle={notifPerm === 'granted' ? 'Enabled' : 'Tap to allow'}
             icon={<BellIcon size={16} color={colors.primary} />}
             onPress={() => void handleEnableNotifications()}
             accessory={
@@ -413,7 +443,7 @@ export default function ProfileScreen() {
             title="Add 300 m privacy zone"
             subtitle={
               privacyZones.length === 0
-                ? 'Mask home or work start and end points'
+                ? 'Mask start/end near home or work'
                 : `${privacyZones.length} active zone${privacyZones.length === 1 ? '' : 's'}`
             }
             icon={<PlusIcon size={16} color={colors.primary} />}
@@ -440,38 +470,7 @@ export default function ProfileScreen() {
           ))}
         </SetupPanel>
 
-        <SetupPanel kicker="04 / SYSTEM" title="Setup" caption="Units, updates and app info.">
-          <SetupRow
-            title="Distance units"
-            subtitle="Applies to trips, routes and the timer"
-            icon={<SettingsIcon size={16} color={colors.primary} />}
-            accessory={
-              <SegmentedControl
-                options={[
-                  { value: 'metric', label: 'km' },
-                  { value: 'imperial', label: 'mi' },
-                ]}
-                value={settings.units}
-                onChange={(next) => updateSettings({ units: next })}
-                style={styles.unitsSegment}
-              />
-            }
-          />
-          <SetupRow
-            title="App update"
-            subtitle={`KIP v${appVersion} · in-place upgrade`}
-            icon={<UpdateIcon size={16} color={colors.primary} />}
-            onPress={openUpdatePrompt}
-            last
-            accessory={<KipBadge label="Check" tone="secondary" />}
-          />
-        </SetupPanel>
-
-        <SetupPanel
-          kicker="05 / LEGAL"
-          title="Terms & safety"
-          caption="Read the limits before you rely on a route."
-        >
+        <SetupPanel kicker="LEGAL" title="Terms & Safety">
           <SetupRow
             title="Terms of Service"
             subtitle="Rules for using KIP"
@@ -509,7 +508,23 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
     paddingHorizontal: KIP_SPACING.lg,
-    gap: KIP_SPACING.lg,
+    gap: KIP_SPACING.md,
+  },
+  compactHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: KIP_SPACING.md,
+    paddingVertical: KIP_SPACING.xs,
+  },
+  updateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: KIP_SPACING.md,
+    paddingVertical: 8,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: 1,
   },
   brandFavicon: {
     width: 26,
