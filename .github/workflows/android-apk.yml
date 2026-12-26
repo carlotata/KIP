@@ -79,9 +79,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk KIP-android-arm64.apk
-          TAG="v0.2.1-build.${{ github.run_number }}"
-          gh release create "$TAG" KIP-android-arm64.apk \
-            --title "KIP $TAG (Android arm64)" \
-            --notes "Automated Android arm64-v8a release APK for KIP (100% Offline Pathfinder)." \
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk KIP-Pathfinder.apk
+          TAG="v0.2.2-build.${{ github.run_number }}"
+          gh release create "$TAG" KIP-Pathfinder.apk \
+            --title "KIP $TAG (Android)" \
+            --notes "KIP Pathfinder for Android — 100% offline maps, GPS tracking, and private on-device AI." \
             --latest

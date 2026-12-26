@@ -266,7 +266,7 @@ export default function ProfileScreen() {
         style={styles.container}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, KIP_SPACING.lg) + 28 },
+          { paddingBottom: Math.max(insets.bottom, KIP_SPACING.lg) + 96 },
         ]}
         showsVerticalScrollIndicator={false}
       >

@@ -60,6 +60,7 @@ export default function ExploreScreen() {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingPlaceId, setEditingPlaceId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newLabel, setNewLabel] = useState<SavedPlace['label']>('favorite');
   const [capturingGps, setCapturingGps] = useState(false);
@@ -70,6 +71,7 @@ export default function ExploreScreen() {
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
   const addSavedPlace = useKipStore((s) => s.addSavedPlace);
+  const updateSavedPlace = useKipStore((s) => s.updateSavedPlace);
   const removeSavedPlace = useKipStore((s) => s.removeSavedPlace);
   const setFocusedPlaceId = useKipStore((s) => s.setFocusedPlaceId);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
@@ -96,11 +98,22 @@ export default function ExploreScreen() {
 
   const handleOpenAddSheet = () => {
     setGpsStatusMsg(null);
+    setEditingPlaceId(null);
+    setNewName('');
     if (selectedCategory !== 'All') {
       const normalized = selectedCategory.toLowerCase() as SavedPlace['label'];
       setNewLabel(normalized);
     }
     setShowAddForm((prev) => !prev);
+  };
+
+  const handleStartEditPlace = (place: SavedPlace) => {
+    setGpsStatusMsg(null);
+    setEditingPlaceId(place.id);
+    setNewName(place.name);
+    setNewLabel(place.label);
+    setShowAddForm(true);
+    void Haptics.selectionAsync();
   };
 
   const handleCaptureGps = async () => {
@@ -137,6 +150,14 @@ export default function ExploreScreen() {
   const handleSaveNewPlace = () => {
     const trimmed = newName.trim();
     if (!trimmed) return;
+    if (editingPlaceId) {
+      updateSavedPlace(editingPlaceId, { name: trimmed, label: newLabel });
+      setEditingPlaceId(null);
+      setNewName('');
+      setShowAddForm(false);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      return;
+    }
     const now = Date.now();
     const lat = currentLocation?.latitude ?? 14.5995;
     const lng = currentLocation?.longitude ?? 120.9842;
@@ -307,7 +328,7 @@ export default function ExploreScreen() {
               accessibilityRole="header"
               style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
             >
-              Save Offline Place
+              {editingPlaceId ? 'Edit Saved Place' : 'Save Offline Place'}
             </Text>
             <Text
               style={[
@@ -423,7 +444,7 @@ export default function ExploreScreen() {
                 style={{ flex: 1 }}
               />
               <TactileButton
-                label="Save Offline"
+                label={editingPlaceId ? 'Update Place' : 'Save Offline'}
                 variant="primary"
                 size="md"
                 disabled={newName.trim().length === 0}
@@ -536,8 +557,28 @@ export default function ExploreScreen() {
                 icon={<PinIcon size={18} color="#FFFFFF" filled />}
                 iconBg={getBadgeColorForPlace(place.label)}
                 rightAccessory={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <KipBadge label="Offline" tone="secondary" />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TactilePressable
+                      onPress={() => handleStartEditPlace(place)}
+                      accessibilityLabel={`Edit ${place.name}`}
+                      contentStyle={{
+                        paddingHorizontal: 10,
+                        height: 30,
+                        borderRadius: KIP_RADII.pill,
+                        backgroundColor: colors.secondaryContainer,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text
+                        style={[
+                          KIP_TYPOGRAPHY.caption,
+                          { color: colors.onSecondaryContainer },
+                        ]}
+                      >
+                        Edit
+                      </Text>
+                    </TactilePressable>
                     <TactilePressable
                       onPress={() => {
                         removeSavedPlace(place.id);
@@ -572,7 +613,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: KIP_SPACING.xxl,
+    paddingBottom: 112,
   },
   searchBar: {
     minHeight: 54,

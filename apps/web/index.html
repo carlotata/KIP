@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KIP — 100% Offline Navigation, GPS Tracker & On-Device AI</title>
+    <title>KIP — Offline Maps, GPS Tracker &amp; Private Trail AI</title>
     <meta
       name="description"
-      content="KIP (Knowledgeable Intelligent Pathfinder) is a 100% offline Android app for vector maps, turn-by-turn routing, background GPS activity tracking, and private on-device AI."
+      content="KIP is a 100% offline Android app for maps, turn-by-turn navigation, GPS activity tracking, and a private on-device trail AI."
     />
     <meta name="theme-color" content="#0B6E4F" />
     <meta property="og:title" content="KIP — 100% Offline Navigation, GPS Tracker & On-Device AI" />
@@ -28,17 +28,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Outfit:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Space+Grotesk:wght@700&display=swap"
       rel="stylesheet"
-    />
-    <link
-      rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-      crossorigin=""
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
+    <canvas id="kipWorldCanvas" aria-hidden="true"></canvas>
     <header class="nav-wrap">
       <nav class="nav" aria-label="Primary">
         <a href="#" class="brand">
@@ -46,29 +42,17 @@
           <span class="brand-wordmark">KIP</span>
         </a>
         <div class="nav-links">
-          <a href="#specs">Field Specs</a>
-          <a href="#download">Download APK</a>
+          <a href="#specs">Features</a>
+          <a href="#download">Download</a>
         </div>
         <div class="nav-actions">
-          <button
-            id="themeToggle"
-            class="icon-btn"
-            type="button"
-            aria-label="Toggle dark or light theme"
-            title="Toggle theme"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-            </svg>
-          </button>
           <a
             class="btn btn-primary btn-sm"
             href="https://github.com/carlotata/KIP/releases/latest"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Download APK
+            Get KIP
           </a>
         </div>
       </nav>
@@ -77,35 +61,31 @@
     <main>
       <section class="hero">
         <div class="container hero-grid">
-          <div>
+          <div class="hero-copy">
             <h1 class="hero-title">
-              Your pocket pathfinder — <span>100% offline.</span>
+              Navigate anywhere.<br /><span>Zero signal.</span>
             </h1>
             <p class="hero-lead">
-              KIP turns your Android phone into a dedicated offline expedition instrument: live
-              vector maps, A* turn-by-turn routing, background GPS logging, and local GGUF AI. Zero
-              accounts. Zero cloud servers.
+              Offline maps, GPS trip tracking, and a private trail AI for Android. No accounts. No
+              internet required.
             </p>
             <div class="hero-cta">
               <a
                 class="btn btn-primary"
-                href="https://github.com/carlotata/KIP/releases/latest/download/KIP-android-arm64.apk"
+                href="https://github.com/carlotata/KIP/releases/latest/download/KIP-Pathfinder.apk"
               >
-                Download Android APK
+                Download for Android
               </a>
               <a
                 class="btn btn-cartridge"
-                href="https://github.com/carlotata/KIP"
-                target="_blank"
-                rel="noopener noreferrer"
+                href="#specs"
               >
-                GitHub Source
+                See Features
               </a>
             </div>
             <div class="spec-chips">
               <span class="chip chip-live">100% OFFLINE</span>
-              <span class="chip">SQLITE LOCAL</span>
-              <span class="chip">LLAMA.CPP AI</span>
+              <span class="chip">PRIVATE AI</span>
               <span id="downloadCountChip" class="chip" hidden></span>
             </div>
           </div>
@@ -123,13 +103,13 @@
                 </div>
 
                 <div class="handheld-screen">
-                  <!-- Real Interactive Map Panel -->
+                  <!-- Playable KIP Mascot Trail Map Panel -->
                   <div class="screen-panel active" data-panel="map">
                     <div class="map-hud-bar">
-                      <span>14.5995° N, 120.9842° E</span>
-                      <span style="color: var(--primary)">OFFLINE READY</span>
+                      <span id="trailHudLeft">USE D-PAD / WASD</span>
+                      <span id="trailHudRight" style="color: var(--primary)">PINS 0/5</span>
                     </div>
-                    <div id="kipLiveMap" aria-label="Interactive trail map"></div>
+                    <canvas id="kipTrailCanvas" aria-label="Playable KIP mascot trail map"></canvas>
                   </div>
 
                   <!-- Record Panel -->
@@ -161,26 +141,30 @@
                       <div class="ai-top">
                         <span class="ai-brand">
                           <img src="./assets/kip-thinking.png" alt="KIP AI" />
-                          KIP AI · LOCAL
+                          KIP AI · OFFLINE
                         </span>
-                        <span style="color: var(--primary)">GGUF</span>
+                        <span style="color: var(--primary)">PRIVATE</span>
                       </div>
-                      <div class="bubble user">Summarize my weekly trail distance.</div>
+                      <div class="bubble user">How far did I hike this week?</div>
                       <div class="bubble ai">
-                        4 journeys logged in local SQLite: 21.6 km total, +540 m elevation gain.
+                        4 trips saved on your phone: 21.6 km total and +540 m climbed.
                       </div>
-                      <div class="bubble ai">Zero prompts left your device.</div>
+                      <div class="bubble ai">All answers stay 100% private on your device.</div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <!-- Tactile D-Pad + Mode Switcher + A/B Buttons -->
+              <!-- Interactive Tactile D-Pad + Mode Switcher + A/B Buttons -->
               <div class="controls-deck">
-                <div class="dpad" aria-hidden="true">
+                <div class="dpad" role="group" aria-label="Move KIP on trail map">
                   <div class="dpad-bar dpad-h"></div>
                   <div class="dpad-bar dpad-v"></div>
                   <div class="dpad-center"></div>
+                  <button class="dpad-hit dpad-up" type="button" data-dir="up" aria-label="Move up"></button>
+                  <button class="dpad-hit dpad-down" type="button" data-dir="down" aria-label="Move down"></button>
+                  <button class="dpad-hit dpad-left" type="button" data-dir="left" aria-label="Move left"></button>
+                  <button class="dpad-hit dpad-right" type="button" data-dir="right" aria-label="Move right"></button>
                 </div>
 
                 <div class="mode-pills" role="tablist" aria-label="Switch handheld mode">
@@ -202,55 +186,32 @@
       <section id="specs" class="section">
         <div class="container">
           <div class="section-header">
-            <h2 class="section-title">Field-Manual Architecture</h2>
-            <span class="mono" style="font-size: 13px; color: var(--ink-muted)">
-              ZERO ACCOUNTS · ZERO CLOUD · ZERO TRACKING
-            </span>
+            <h2 class="section-title">Built for zero signal.</h2>
           </div>
 
           <div class="spec-grid">
             <article class="spec-panel">
-              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
-                CARTRIDGE // MAPS &amp; ROUTING
-              </span>
-              <h3>Offline Vector Maps &amp; A* Engine</h3>
-              <p>
-                MapLibre vector rendering paired with SHA-256 verified regional packs (.pmtiles)
-                and on-device A* turn-by-turn routing that works cleanly in airplane mode.
-              </p>
+              <span class="mono spec-kicker">01 / MAPS</span>
+              <h3>Offline Maps &amp; Directions</h3>
+              <p>Download region maps over Wi-Fi and navigate turn-by-turn in airplane mode.</p>
             </article>
 
             <article class="spec-panel">
-              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
-                CARTRIDGE // TELEMETRY
-              </span>
-              <h3>Background GPS Activity Cockpit</h3>
-              <p>
-                Track walks, runs, rides, and hikes with incremental SQLite point persistence,
-                4-bar GPS accuracy signal, and automatic 300m privacy zones.
-              </p>
+              <span class="mono spec-kicker">02 / GPS</span>
+              <h3>Automatic Trip Tracking</h3>
+              <p>Record walks, runs, rides, and hikes with built-in home &amp; work privacy zones.</p>
             </article>
 
             <article class="spec-panel">
-              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
-                CARTRIDGE // LOCAL AI
-              </span>
-              <h3>On-Device Quantized GGUF AI</h3>
-              <p>
-                Download and load quantized GGUF models directly into RAM via llama.cpp. Ask KIP
-                about your routes and journeys with zero cloud fallback.
-              </p>
+              <span class="mono spec-kicker">03 / AI</span>
+              <h3>Private Offline AI Guide</h3>
+              <p>Ask KIP about your routes and past trips—runs right on your phone without internet.</p>
             </article>
 
             <article class="spec-panel">
-              <span class="mono" style="font-size: 12px; color: var(--primary); font-weight: 800">
-                CARTRIDGE // OWNERSHIP
-              </span>
-              <h3>100% Local SQLite Storage</h3>
-              <p>
-                No sign-up walls, no sync servers, and no analytics SDKs. Every saved pin,
-                recorded track, and AI chat stays strictly on your phone.
-              </p>
+              <span class="mono spec-kicker">04 / PRIVACY</span>
+              <h3>100% On Your Phone</h3>
+              <p>No sign-up, no tracking, and no cloud servers. Your journeys belong only to you.</p>
             </article>
           </div>
         </div>
@@ -266,20 +227,15 @@
                 alt="KIP celebrating arrival"
               />
               <div>
-                <h2>Load KIP onto your Android</h2>
-                <p>
-                  Download the latest arm64 release APK directly from GitHub Releases and go 100%
-                  offline.
-                </p>
+                <h2>Get KIP for Android</h2>
+                <p>Free download. Updates automatically inside the app.</p>
               </div>
             </div>
             <a
               class="btn btn-primary"
-              href="https://github.com/carlotata/KIP/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="https://github.com/carlotata/KIP/releases/latest/download/KIP-Pathfinder.apk"
             >
-              Get Latest Android APK
+              Download for Android
             </a>
           </div>
         </div>
@@ -293,38 +249,480 @@
       </div>
     </footer>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script>
-      const root = document.documentElement;
-      const toggle = document.getElementById('themeToggle');
-      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        root.setAttribute('data-theme', 'dark');
-      }
-      toggle.addEventListener('click', () => {
-        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        root.setAttribute('data-theme', next);
-      });
+      // Retro Game Boy Web Audio chiptune SFX (zero external files, 100% offline)
+      const kipSfx = (() => {
+        let actx = null;
+        function ctx() {
+          if (!actx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) actx = new Ctx();
+          }
+          if (actx && actx.state === 'suspended') {
+            void actx.resume();
+          }
+          return actx;
+        }
+        function tone(freq, dur, startOffset = 0, type = 'square', vol = 0.06) {
+          const c = ctx();
+          if (!c) return;
+          const now = c.currentTime + startOffset;
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.01);
+        }
+        return {
+          dpad: () => tone(520, 0.04, 0, 'square', 0.045),
+          button: () => {
+            tone(420, 0.035, 0, 'square', 0.05);
+            tone(640, 0.045, 0.03, 'square', 0.04);
+          },
+          pin: () => {
+            tone(659.25, 0.07, 0, 'square', 0.06);
+            tone(987.77, 0.11, 0.065, 'square', 0.06);
+          },
+          download: () => {
+            tone(440, 0.06, 0, 'triangle', 0.07);
+            tone(659.25, 0.09, 0.055, 'triangle', 0.07);
+          },
+          victory: () => {
+            tone(523.25, 0.09, 0, 'square', 0.065);
+            tone(659.25, 0.09, 0.09, 'square', 0.065);
+            tone(783.99, 0.09, 0.18, 'square', 0.065);
+            tone(1046.5, 0.28, 0.27, 'square', 0.07);
+            tone(523.25, 0.28, 0.27, 'triangle', 0.05);
+          },
+        };
+      })();
 
-      // Initialize real interactive Leaflet map inside the handheld screen
-      let mapInstance = null;
-      if (typeof L !== 'undefined') {
-        mapInstance = L.map('kipLiveMap', {
-          center: [14.5995, 120.9842],
-          zoom: 13,
-          zoomControl: false,
-          attributionControl: false,
+      // Playable KIP mascot trail mini-game (auto-walks by default; D-Pad or Arrow/WASD takes control)
+      (() => {
+        const canvas = document.getElementById('kipTrailCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const hudLeft = document.getElementById('trailHudLeft');
+        const hudRight = document.getElementById('trailHudRight');
+        const mascotImg = new Image();
+        mascotImg.src = './assets/kip-walking.png';
+        const arrivalImg = new Image();
+        arrivalImg.src = './assets/kip-arrival.png';
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        let w = 300;
+        let h = 310;
+        function resize() {
+          const rect = canvas.parentElement.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          w = Math.max(200, Math.round(rect.width));
+          h = Math.max(220, Math.round(rect.height));
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resize, { passive: true });
+        resize();
+
+        // 4 handcrafted stages with unique palettes, trails, landmarks & pin layouts (normalized 0..1)
+        const STAGES = [
+          {
+            name: 'S1 PINE TRAIL',
+            bg: '#e7ede2',
+            road: '#d3dccd',
+            route: '#0b6e4f',
+            tree: 'rgba(11, 110, 79, 0.22)',
+            pin: '#c4581a',
+            river: false,
+            curve: [
+              { x: 0.14, y: 0.84 },
+              { x: 0.88, y: 0.72 },
+              { x: 0.12, y: 0.44 },
+              { x: 0.82, y: 0.24 },
+            ],
+            trees: [
+              { x: 0.18, y: 0.3, s: 1 },
+              { x: 0.82, y: 0.5, s: 1.1 },
+              { x: 0.34, y: 0.64, s: 0.9 },
+              { x: 0.64, y: 0.84, s: 1 },
+              { x: 0.5, y: 0.3, s: 0.85 },
+            ],
+            pins: [
+              { x: 0.26, y: 0.78 },
+              { x: 0.68, y: 0.64 },
+              { x: 0.36, y: 0.48 },
+              { x: 0.24, y: 0.26 },
+              { x: 0.82, y: 0.24 },
+            ],
+          },
+          {
+            name: 'S2 RIVER CANYON',
+            bg: '#ede6dc',
+            road: '#dcd1c2',
+            route: '#c4581a',
+            tree: 'rgba(138, 92, 46, 0.26)',
+            pin: '#0b6e4f',
+            river: true,
+            curve: [
+              { x: 0.16, y: 0.26 },
+              { x: 0.84, y: 0.34 },
+              { x: 0.18, y: 0.66 },
+              { x: 0.84, y: 0.82 },
+            ],
+            trees: [
+              { x: 0.78, y: 0.24, s: 1 },
+              { x: 0.2, y: 0.5, s: 1.1 },
+              { x: 0.72, y: 0.58, s: 0.95 },
+              { x: 0.28, y: 0.84, s: 1 },
+            ],
+            pins: [
+              { x: 0.28, y: 0.3 },
+              { x: 0.68, y: 0.38 },
+              { x: 0.48, y: 0.52 },
+              { x: 0.26, y: 0.72 },
+              { x: 0.84, y: 0.82 },
+            ],
+          },
+          {
+            name: 'S3 ALPINE RIDGE',
+            bg: '#e3ecef',
+            road: '#cbd9de',
+            route: '#0f6d8c',
+            tree: 'rgba(15, 109, 140, 0.24)',
+            pin: '#c4581a',
+            river: false,
+            curve: [
+              { x: 0.84, y: 0.84 },
+              { x: 0.14, y: 0.72 },
+              { x: 0.86, y: 0.46 },
+              { x: 0.22, y: 0.24 },
+            ],
+            trees: [
+              { x: 0.52, y: 0.28, s: 1.1 },
+              { x: 0.18, y: 0.46, s: 1 },
+              { x: 0.82, y: 0.62, s: 0.9 },
+              { x: 0.42, y: 0.82, s: 1.05 },
+            ],
+            pins: [
+              { x: 0.76, y: 0.8 },
+              { x: 0.28, y: 0.66 },
+              { x: 0.64, y: 0.52 },
+              { x: 0.78, y: 0.3 },
+              { x: 0.22, y: 0.24 },
+            ],
+          },
+          {
+            name: 'S4 NIGHT SUMMIT',
+            bg: '#15201c',
+            road: '#24342d',
+            route: '#7ee2ba',
+            tree: 'rgba(126, 226, 186, 0.22)',
+            pin: '#ff9f5a',
+            river: false,
+            curve: [
+              { x: 0.5, y: 0.88 },
+              { x: 0.12, y: 0.62 },
+              { x: 0.88, y: 0.42 },
+              { x: 0.5, y: 0.22 },
+            ],
+            trees: [
+              { x: 0.2, y: 0.28, s: 1 },
+              { x: 0.82, y: 0.28, s: 1 },
+              { x: 0.22, y: 0.78, s: 1.1 },
+              { x: 0.8, y: 0.76, s: 1.05 },
+            ],
+            pins: [
+              { x: 0.32, y: 0.76 },
+              { x: 0.24, y: 0.54 },
+              { x: 0.72, y: 0.56 },
+              { x: 0.74, y: 0.34 },
+              { x: 0.5, y: 0.22 },
+            ],
+          },
+        ];
+
+        let stageIdx = 0;
+        function getStage() {
+          return STAGES[stageIdx];
+        }
+
+        function trailNorm(t) {
+          const [p0, p1, p2, p3] = getStage().curve;
+          const u = 1 - t;
+          const x = u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x;
+          const y = u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y;
+          const dx = 3 * u * u * (p1.x - p0.x) + 6 * u * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x);
+          return { x, y, dx };
+        }
+
+        function loadStage(idx) {
+          stageIdx = idx % STAGES.length;
+          const st = getStage();
+          pins = st.pins.map((p) => ({ x: p.x, y: p.y, got: false }));
+          const start = st.curve[0];
+          px = start.x;
+          py = start.y;
+          wonAt = 0;
+          if (manual && hudLeft) hudLeft.textContent = st.name;
+          if (hudRight) hudRight.textContent = `PINS 0/${pins.length}`;
+        }
+
+        let pins = [];
+        let manual = false;
+        let autoT = 0;
+        let px = 0.14;
+        let py = 0.84;
+        let facing = 1;
+        let wonAt = 0;
+        const keys = { up: false, down: false, left: false, right: false };
+        loadStage(0);
+
+        function activateManual() {
+          if (!manual) {
+            manual = true;
+            if (hudLeft) hudLeft.textContent = getStage().name;
+          }
+        }
+
+        // Keyboard controls (Arrow keys + WASD)
+        const keyMap = {
+          ArrowUp: 'up',
+          KeyW: 'up',
+          ArrowDown: 'down',
+          KeyS: 'down',
+          ArrowLeft: 'left',
+          KeyA: 'left',
+          ArrowRight: 'right',
+          KeyD: 'right',
+        };
+        window.addEventListener('keydown', (e) => {
+          const dir = keyMap[e.code];
+          if (!dir) return;
+          const activeTag = document.activeElement?.tagName;
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+          e.preventDefault();
+          if (!keys[dir]) kipSfx.dpad();
+          activateManual();
+          keys[dir] = true;
         });
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-          maxZoom: 19,
-        }).addTo(mapInstance);
-        L.circleMarker([14.5995, 120.9842], {
-          radius: 8,
-          color: '#ffffff',
-          weight: 3,
-          fillColor: '#0b6e4f',
-          fillOpacity: 1,
-        }).addTo(mapInstance);
-      }
+        window.addEventListener('keyup', (e) => {
+          const dir = keyMap[e.code];
+          if (dir) keys[dir] = false;
+        });
+
+        // On-screen Game Boy D-Pad pointer/touch controls (supports both quick tap step & hold)
+        document.querySelectorAll('.dpad-hit').forEach((btn) => {
+          const dir = btn.getAttribute('data-dir');
+          if (!dir) return;
+          let releaseTimer = null;
+          const down = (e) => {
+            e.preventDefault();
+            if (releaseTimer) {
+              clearTimeout(releaseTimer);
+              releaseTimer = null;
+            }
+            kipSfx.dpad();
+            activateManual();
+            keys[dir] = true;
+            btn.classList.add('pressed');
+          };
+          const up = () => {
+            btn.classList.remove('pressed');
+            releaseTimer = setTimeout(() => {
+              keys[dir] = false;
+              releaseTimer = null;
+            }, 120);
+          };
+          btn.addEventListener('pointerdown', down);
+          btn.addEventListener('pointerup', up);
+          btn.addEventListener('pointerleave', up);
+          btn.addEventListener('pointercancel', up);
+        });
+
+        let last = performance.now();
+
+        function draw(now) {
+          const dt = Math.min(40, now - last);
+          last = now;
+
+          let moving = false;
+          if (manual) {
+            const speed = 0.00038 * dt;
+            let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+            let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+            if (mx !== 0 || my !== 0) {
+              const len = Math.hypot(mx, my);
+              px = Math.max(0.08, Math.min(0.92, px + (mx / len) * speed));
+              py = Math.max(0.18, Math.min(0.9, py + (my / len) * speed));
+              if (mx !== 0) facing = mx < 0 ? -1 : 1;
+              moving = true;
+            }
+          } else {
+            if (!reducedMotion) {
+              autoT = (autoT + dt * 0.00014) % 1;
+              moving = true;
+            } else {
+              autoT = 0.52;
+            }
+            const cur = trailNorm(autoT);
+            px = cur.x;
+            py = cur.y;
+            facing = cur.dx < 0 ? -1 : 1;
+          }
+
+          // Collect waypoint pins in manual mode
+          if (manual) {
+            let count = 0;
+            for (const pin of pins) {
+              if (!pin.got && Math.hypot(px - pin.x, py - pin.y) < 0.085) {
+                pin.got = true;
+                kipSfx.pin();
+              }
+              if (pin.got) count++;
+            }
+            if (hudRight) {
+              hudRight.textContent = count === pins.length ? 'ALL 5/5!' : `PINS ${count}/${pins.length}`;
+            }
+            if (count === pins.length && !wonAt) {
+              wonAt = now;
+              kipSfx.victory();
+              if (hudLeft) hudLeft.textContent = `STAGE ${stageIdx + 1} CLEAR!`;
+            }
+            if (wonAt && now - wonAt > 2450) {
+              loadStage(stageIdx + 1);
+            }
+          }
+
+          // Retro Game Boy stage loading screen between stages (1.0s..2.45s after clear)
+          if (wonAt && now - wonAt > 1000) {
+            const loadPct = Math.min(1, (now - wonAt - 1000) / 1350);
+            const nextSt = STAGES[(stageIdx + 1) % STAGES.length];
+            ctx.fillStyle = '#141d19';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.fillStyle = '#7ee2ba';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('LOADING NEXT TRAIL…', w / 2, h * 0.44);
+
+            ctx.fillStyle = '#ebf3ef';
+            ctx.font = '700 14px "Space Grotesk", sans-serif';
+            ctx.fillText(nextSt.name, w / 2, h * 0.52);
+
+            const barW = Math.min(180, w * 0.64);
+            const barH = 12;
+            const bx = (w - barW) / 2;
+            const by = h * 0.6;
+            ctx.strokeStyle = '#7ee2ba';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(bx, by, barW, barH);
+            ctx.fillStyle = '#7ee2ba';
+            ctx.fillRect(bx + 3, by + 3, (barW - 6) * loadPct, barH - 6);
+
+            requestAnimationFrame(draw);
+            return;
+          }
+
+          const st = getStage();
+          ctx.fillStyle = st.bg;
+          ctx.fillRect(0, 0, w, h);
+
+          // Optional canyon river ribbon on Stage 2
+          if (st.river) {
+            ctx.beginPath();
+            ctx.moveTo(0, h * 0.54);
+            ctx.bezierCurveTo(w * 0.35, h * 0.44, w * 0.65, h * 0.62, w, h * 0.48);
+            ctx.strokeStyle = 'rgba(72, 148, 178, 0.32)';
+            ctx.lineWidth = 26;
+            ctx.stroke();
+          }
+
+          // Soft topographic contour rings around stage summit
+          const summit = st.curve[3];
+          ctx.strokeStyle = st.tree;
+          ctx.lineWidth = 1.2;
+          for (let r = 1; r <= 3; r++) {
+            ctx.beginPath();
+            ctx.ellipse(summit.x * w, summit.y * h, r * (w * 0.11), r * (h * 0.07), -0.2, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Stylized stage trees
+          for (const tr of st.trees) {
+            const tx = tr.x * w;
+            const ty = tr.y * h;
+            ctx.fillStyle = st.tree;
+            ctx.beginPath();
+            ctx.moveTo(tx, ty - 14 * tr.s);
+            ctx.lineTo(tx - 8 * tr.s, ty);
+            ctx.lineTo(tx + 8 * tr.s, ty);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Trail roadbed
+          ctx.beginPath();
+          for (let i = 0; i <= 60; i++) {
+            const pt = trailNorm(i / 60);
+            if (i === 0) ctx.moveTo(pt.x * w, pt.y * h);
+            else ctx.lineTo(pt.x * w, pt.y * h);
+          }
+          ctx.strokeStyle = st.road;
+          ctx.lineWidth = 16;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // Dashed route line
+          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = st.route;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Draw collectible offline waypoint pins
+          for (const pin of pins) {
+            if (pin.got) continue;
+            const pulse = Math.sin(now * 0.006 + pin.x * 10) * 1.5;
+            ctx.fillStyle = st.pin;
+            ctx.beginPath();
+            ctx.arc(pin.x * w, pin.y * h, 6 + pulse * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Draw KIP Mascot
+          const cx = px * w;
+          const cy = py * h;
+          const bounce = moving && !reducedMotion ? Math.abs(Math.sin(now * 0.014)) * 5 : 0;
+
+          ctx.fillStyle = 'rgba(19, 28, 24, 0.2)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 4, 14 - bounce * 0.6, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const sprite = wonAt && arrivalImg.complete && arrivalImg.naturalWidth > 0 ? arrivalImg : mascotImg;
+          if (sprite.complete && sprite.naturalWidth > 0) {
+            ctx.save();
+            ctx.translate(cx, cy - 18 - bounce);
+            ctx.scale(facing, 1);
+            ctx.drawImage(sprite, -22, -22, 44, 44);
+            ctx.restore();
+          }
+
+          requestAnimationFrame(draw);
+        }
+
+        requestAnimationFrame(draw);
+      })();
 
       // Handheld mode switching (Mode pills + A/B buttons)
       const order = ['map', 'record', 'ai'];
@@ -342,17 +740,47 @@
         panels.forEach((p) => {
           p.classList.toggle('active', p.getAttribute('data-panel') === target);
         });
-        if (target === 'map' && mapInstance) {
-          setTimeout(() => mapInstance.invalidateSize(), 60);
-        }
       }
 
-      tabs.forEach((t) => t.addEventListener('click', () => setMode(t.getAttribute('data-tab'))));
+      tabs.forEach((t) =>
+        t.addEventListener('click', () => {
+          kipSfx.button();
+          setMode(t.getAttribute('data-tab'));
+        }),
+      );
       document.getElementById('btnA').addEventListener('click', () => {
+        kipSfx.button();
         setMode(order[(currentIdx + 1) % order.length]);
       });
       document.getElementById('btnB').addEventListener('click', () => {
+        kipSfx.button();
         setMode(order[(currentIdx - 1 + order.length) % order.length]);
+      });
+
+      // Subtle click SFX on secondary buttons + download loading guard (prevents duplicate downloads)
+      document.querySelectorAll('.btn').forEach((btn) => {
+        const href = btn.getAttribute('href') || '';
+        const isDownload = href.endsWith('.apk') || href.includes('/releases/latest');
+        btn.addEventListener('click', (e) => {
+          if (btn.classList.contains('is-loading')) {
+            e.preventDefault();
+            return;
+          }
+          if (isDownload) {
+            kipSfx.download();
+            const originalText = btn.textContent;
+            btn.classList.add('is-loading');
+            btn.setAttribute('aria-busy', 'true');
+            btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span>Starting download…';
+            setTimeout(() => {
+              btn.classList.remove('is-loading');
+              btn.removeAttribute('aria-busy');
+              btn.textContent = originalText;
+            }, 4000);
+          } else {
+            kipSfx.button();
+          }
+        });
       });
 
       // Live true APK download counter from GitHub Releases API
@@ -376,5 +804,6 @@
         } catch {}
       })();
     </script>
+    <script src="./world-bg.js" defer></script>
   </body>
 </html>

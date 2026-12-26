@@ -633,7 +633,7 @@ const styles = StyleSheet.create({
   composerDock: {
     paddingHorizontal: KIP_SPACING.lg,
     paddingTop: KIP_SPACING.sm,
-    paddingBottom: KIP_SPACING.md,
+    paddingBottom: 92,
   },
   composerPill: {
     flexDirection: 'row',

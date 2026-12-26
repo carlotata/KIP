@@ -51,6 +51,10 @@ export interface KipAppState {
   updateSettings: (patch: Partial<AppSettings>) => void;
   setOfflineRegions: (regions: OfflineRegion[]) => void;
   addSavedPlace: (place: SavedPlace) => void;
+  updateSavedPlace: (
+    placeId: string,
+    patch: Partial<Pick<SavedPlace, 'name' | 'label' | 'notes'>>,
+  ) => void;
   removeSavedPlace: (placeId: string) => void;
   setFocusedPlaceId: (placeId: string | null) => void;
   addPrivacyZone: (zone: PrivacyZone) => void;
@@ -130,6 +134,15 @@ export const useKipStore = create<KipAppState>((set) => ({
       void persistSavedPlace(place).catch(() => {});
       return { savedPlaces: [place, ...s.savedPlaces] };
     }),
+  updateSavedPlace: (placeId, patch) =>
+    set((s) => ({
+      savedPlaces: s.savedPlaces.map((p) => {
+        if (p.id !== placeId) return p;
+        const next = { ...p, ...patch, updatedAt: Date.now() };
+        void persistSavedPlace(next).catch(() => {});
+        return next;
+      }),
+    })),
   removeSavedPlace: (placeId) =>
     set((s) => ({
       savedPlaces: s.savedPlaces.filter((p) => p.id !== placeId),

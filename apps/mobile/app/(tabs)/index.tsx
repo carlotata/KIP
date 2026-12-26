@@ -486,22 +486,40 @@ export default function MapScreen() {
               >
                 Saved Places ({savedPlaces.length})
               </Text>
-              <TactilePressable
-                onPress={() => router.push('/(tabs)/explore')}
-                haptic="selection"
-                accessibilityRole="button"
-                accessibilityLabel="Open Explore to see all saved places"
-                contentStyle={styles.seeAllBtn}
-              >
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.subhead,
-                    { color: colors.primary, fontWeight: '700' },
-                  ]}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <TactilePressable
+                  onPress={() => router.push('/(tabs)/activities')}
+                  haptic="selection"
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Journey History"
+                  contentStyle={styles.seeAllBtn}
                 >
-                  Explore
-                </Text>
-              </TactilePressable>
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.subhead,
+                      { color: colors.textSecondary, fontWeight: '700' },
+                    ]}
+                  >
+                    History
+                  </Text>
+                </TactilePressable>
+                <TactilePressable
+                  onPress={() => router.push('/(tabs)/explore')}
+                  haptic="selection"
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Explore to manage saved places"
+                  contentStyle={styles.seeAllBtn}
+                >
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.subhead,
+                      { color: colors.primary, fontWeight: '700' },
+                    ]}
+                  >
+                    Manage
+                  </Text>
+                </TactilePressable>
+              </View>
             </View>
 
             <ScrollView
@@ -688,7 +706,7 @@ const styles = StyleSheet.create({
   },
   sheetContent: {
     paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: KIP_SPACING.xl,
+    paddingBottom: 108,
   },
   errorPill: {
     flexDirection: 'row',

@@ -4,7 +4,7 @@ const config: ExpoConfig = {
   name: 'KIP',
   slug: 'kip-pathfinder',
   scheme: 'kip',
-  version: '0.2.1',
+  version: '0.2.2',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   icon: './assets/kip/icon.png',

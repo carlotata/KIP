@@ -1,19 +1,28 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
-import { KIP_BORDER_WIDTH, KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
+import { KIP_BORDER_WIDTH, KIP_RADII, KIP_SPRING, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import {
-  ActivityIcon,
-  CompassIcon,
   MapIcon,
   RecordIcon,
   SparkleAiIcon,
   UserIcon,
 } from '../../src/components/KipIcons';
+
+const PRIMARY_TABS = ['index', 'record', 'ai', 'profile'] as const;
+type PrimaryTabName = (typeof PRIMARY_TABS)[number];
+
+const TAB_LABELS: Record<PrimaryTabName, string> = {
+  index: 'Map',
+  record: 'Record',
+  ai: 'KIP',
+  profile: 'Profile',
+};
 
 function triggerTabHaptic() {
   try {
@@ -24,185 +33,211 @@ function triggerTabHaptic() {
 }
 
 /**
- * Material 3 Expressive Navigation Bar Icon with Active Pill Indicator (56x32dp).
+ * Floating Liquid-Glass 4-Tab Navigation Dock with Spring-Animated Slider Pill.
  */
-function NavPillIcon({
-  focused,
-  children,
-  badgeDotColor,
-}: {
-  focused: boolean;
-  children: React.ReactNode;
-  badgeDotColor?: string;
-}) {
-  const { colors } = useKipTheme();
+function LiquidGlassTabBar({ state, navigation }: BottomTabBarProps) {
+  const { colors, isDark, floatingShadow } = useKipTheme();
+  const insets = useSafeAreaInsets();
+  const isRecording = useKipStore((s) => s.activeActivity?.status === 'recording');
+  const [barWidth, setBarWidth] = useState(0);
+
+  const visibleRoutes = state.routes.filter((r) =>
+    (PRIMARY_TABS as readonly string[]).includes(r.name),
+  );
+  const activeRouteName = state.routes[state.index]?.name;
+  const activeVisibleIdx = Math.max(
+    0,
+    visibleRoutes.findIndex((r) => r.name === activeRouteName),
+  );
+
+  const sliderX = useRef(new Animated.Value(0)).current;
+  const innerWidth = Math.max(0, barWidth - 12);
+  const slotWidth = visibleRoutes.length > 0 ? innerWidth / visibleRoutes.length : 0;
+
+  useEffect(() => {
+    if (slotWidth <= 0) return;
+    Animated.spring(sliderX, {
+      toValue: activeVisibleIdx * slotWidth,
+      ...KIP_SPRING.pressOut,
+    }).start();
+  }, [activeVisibleIdx, slotWidth, sliderX]);
+
+  const renderIcon = (name: PrimaryTabName, color: string, focused: boolean) => {
+    switch (name) {
+      case 'index':
+        return <MapIcon color={color} size={20} filled={focused} />;
+      case 'record':
+        return <RecordIcon color={color} size={20} filled={focused} />;
+      case 'ai':
+        return <SparkleAiIcon color={color} size={20} filled={focused} />;
+      case 'profile':
+        return <UserIcon color={color} size={20} filled={focused} />;
+    }
+  };
+
   return (
     <View
+      pointerEvents="box-none"
       style={[
-        styles.pillIndicator,
-        focused
-          ? {
-              backgroundColor: colors.primaryContainer,
-              borderColor: colors.border,
-              borderWidth: KIP_BORDER_WIDTH,
-            }
-          : null,
+        styles.dockWrap,
+        { paddingBottom: Math.max(insets.bottom, 12) },
       ]}
     >
-      {children}
-      {badgeDotColor ? (
-        <View
-          style={[
-            styles.liveDot,
-            {
-              backgroundColor: badgeDotColor,
-              borderColor: colors.surfaceContainerLow,
-            },
-          ]}
-        />
-      ) : null}
+      <View
+        onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+        style={[
+          styles.glassDock,
+          {
+            backgroundColor: isDark
+              ? 'rgba(20, 29, 25, 0.88)'
+              : 'rgba(247, 249, 244, 0.90)',
+            borderColor: isDark
+              ? 'rgba(180, 204, 192, 0.22)'
+              : 'rgba(19, 28, 24, 0.14)',
+          },
+          floatingShadow,
+        ]}
+      >
+        {/* Sliding Liquid-Glass Active Pill */}
+        {slotWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.sliderPill,
+              {
+                width: slotWidth,
+                backgroundColor: colors.primaryContainer,
+                borderColor: colors.border,
+                transform: [{ translateX: sliderX }],
+              },
+            ]}
+          />
+        ) : null}
+
+        {visibleRoutes.map((route) => {
+          const name = route.name as PrimaryTabName;
+          const focused = activeRouteName === route.name;
+          const tint = focused ? colors.onPrimaryContainer : colors.textSecondary;
+
+          return (
+            <Pressable
+              key={route.key}
+              onPress={() => {
+                triggerTabHaptic();
+                const event = navigation.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (!focused && !event.defaultPrevented) {
+                  navigation.navigate(route.name);
+                }
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              accessibilityLabel={`${TAB_LABELS[name]} tab`}
+              style={styles.tabSlot}
+            >
+              <View style={styles.iconWrap}>
+                {renderIcon(name, tint, focused)}
+                {name === 'record' && isRecording ? (
+                  <View
+                    style={[
+                      styles.liveDot,
+                      {
+                        backgroundColor: colors.danger,
+                        borderColor: colors.surface,
+                      },
+                    ]}
+                  />
+                ) : null}
+              </View>
+              <Text
+                style={[
+                  styles.tabLabel,
+                  { color: tint, fontWeight: focused ? '800' : '600' },
+                ]}
+                numberOfLines={1}
+              >
+                {TAB_LABELS[name]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 export default function TabsLayout() {
-  const { colors } = useKipTheme();
-  const insets = useSafeAreaInsets();
-  const isRecording = useKipStore((s) => s.activeActivity?.status === 'recording');
-
-  const bottomPad = Math.max(insets.bottom, 10);
-  const barHeight = 68 + bottomPad;
-
   return (
     <Tabs
-      screenListeners={{
-        tabPress: () => {
-          triggerTabHaptic();
-        },
-      }}
+      tabBar={(props) => <LiquidGlassTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarHideOnKeyboard: true,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopWidth: KIP_BORDER_WIDTH,
-          borderTopColor: colors.border,
-          height: barHeight,
-          paddingBottom: bottomPad,
-          paddingTop: 8,
-          elevation: 8,
-        },
-        tabBarItemStyle: {
-          minHeight: KIP_TOUCH_TARGET,
-          paddingVertical: 2,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '700',
-          letterSpacing: 0.2,
-          marginTop: 4,
-        },
-        tabBarAllowFontScaling: true,
-        tabBarActiveTintColor: colors.onSecondaryContainer,
-        tabBarInactiveTintColor: colors.textSecondary,
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Map',
-          tabBarAccessibilityLabel: 'Map tab',
-          tabBarIcon: ({ color, focused }) => (
-            <NavPillIcon focused={focused}>
-              <MapIcon color={color} size={22} filled={focused} />
-            </NavPillIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarAccessibilityLabel: 'Explore tab',
-          tabBarIcon: ({ color, focused }) => (
-            <NavPillIcon focused={focused}>
-              <CompassIcon color={color} size={22} filled={focused} />
-            </NavPillIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="record"
-        options={{
-          title: 'Record',
-          tabBarAccessibilityLabel: isRecording
-            ? 'Record tab, recording active'
-            : 'Record tab',
-          tabBarIcon: ({ color, focused }) => (
-            <NavPillIcon
-              focused={focused}
-              badgeDotColor={isRecording ? colors.danger : undefined}
-            >
-              <RecordIcon color={color} size={22} filled={focused} />
-            </NavPillIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="activities"
-        options={{
-          title: 'History',
-          tabBarAccessibilityLabel: 'History tab',
-          tabBarIcon: ({ color, focused }) => (
-            <NavPillIcon focused={focused}>
-              <ActivityIcon color={color} size={22} filled={focused} />
-            </NavPillIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="ai"
-        options={{
-          title: 'KIP',
-          tabBarAccessibilityLabel: 'KIP on-device AI tab',
-          tabBarIcon: ({ color, focused }) => (
-            <NavPillIcon focused={focused}>
-              <SparkleAiIcon color={color} size={22} filled={focused} />
-            </NavPillIcon>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarAccessibilityLabel: 'Profile and offline settings tab',
-          tabBarIcon: ({ color, focused }) => (
-            <NavPillIcon focused={focused}>
-              <UserIcon color={color} size={22} filled={focused} />
-            </NavPillIcon>
-          ),
-        }}
-      />
+      <Tabs.Screen name="index" options={{ title: 'Map' }} />
+      <Tabs.Screen name="record" options={{ title: 'Record' }} />
+      <Tabs.Screen name="ai" options={{ title: 'KIP' }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      {/* Secondary screens accessible directly from Map & Record without cluttering the 4-tab bar */}
+      <Tabs.Screen name="explore" options={{ href: null, title: 'Places' }} />
+      <Tabs.Screen name="activities" options={{ href: null, title: 'History' }} />
     </Tabs>
   );
 }
 
 const styles = StyleSheet.create({
-  pillIndicator: {
-    width: 52,
-    height: 30,
+  dockWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 0,
+    alignItems: 'center',
+  },
+  glassDock: {
+    width: '100%',
+    maxWidth: 420,
+    height: 64,
     borderRadius: KIP_RADII.pill,
+    borderWidth: KIP_BORDER_WIDTH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 6,
+  },
+  sliderPill: {
+    position: 'absolute',
+    left: 6,
+    top: 6,
+    bottom: 6,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: 1,
+  },
+  tabSlot: {
+    flex: 1,
+    minHeight: KIP_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    zIndex: 2,
+  },
+  iconWrap: {
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
   },
   liveDot: {
     position: 'absolute',
-    top: 3,
-    right: 10,
+    top: -2,
+    right: -6,
     width: 8,
     height: 8,
     borderRadius: 4,
     borderWidth: 1.5,
+  },
+  tabLabel: {
+    fontSize: 11,
+    letterSpacing: 0.2,
   },
 });
