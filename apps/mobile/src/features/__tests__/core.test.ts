@@ -307,11 +307,18 @@ describe('KIP mobile 100% offline core subsystems', () => {
       hasGpuAcceleration: false,
       freeStorageMb: 4000,
     };
-    const bigModel = CURATED_GGUF_MODELS.find((m) => m.parameterCountB === 3.0)!;
+    const bigModel = CURATED_GGUF_MODELS[0]!;
+    expect(CURATED_GGUF_MODELS).toHaveLength(1);
+    expect(bigModel.parameterCountB).toBe(3.0);
     expect(evaluateModelCompatibility(bigModel, lowRamDevice).compatible).toBe(false);
+    expect(selectRecommendedModel(CURATED_GGUF_MODELS, lowRamDevice)).toBeNull();
 
-    const rec = selectRecommendedModel(CURATED_GGUF_MODELS, lowRamDevice);
-    expect(rec?.parameterCountB).toBe(0.5);
+    const capableDevice = {
+      ...lowRamDevice,
+      totalRamMb: 6144,
+      freeStorageMb: 6000,
+    };
+    expect(selectRecommendedModel(CURATED_GGUF_MODELS, capableDevice)?.parameterCountB).toBe(3.0);
   });
 
   it('enforces AI tool allowlist, strips hidden chain-of-thought, and refuses fake AI replies when unloaded', async () => {

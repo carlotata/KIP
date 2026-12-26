@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
   Modal,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -11,7 +9,6 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useKipTheme } from '../theme/ThemeProvider';
 import {
-  KIP_BORDER_WIDTH,
   KIP_RADII,
   KIP_SPACING,
   KIP_TABULAR_NUMS,
@@ -24,16 +21,10 @@ import {
   downloadAndInstallApkUpdate,
   fetchAndApplyOtaUpdate,
   getCurrentAppVersion,
+  launchApkInstaller,
   type AppReleaseInfo,
 } from '../services/appUpdater';
-import {
-  CheckCircleIcon,
-  CloseIcon,
-  DownloadIcon,
-  RefreshIcon,
-  UpdateIcon,
-} from './KipIcons';
-import { KipBadge, TactileButton, TactilePressable } from './KipUI';
+import { TactileButton } from './KipUI';
 
 export interface UpdateModalProps {
   visible: boolean;
@@ -47,13 +38,14 @@ type ModalPhase =
   | 'up-to-date'
   | 'available'
   | 'downloading'
-  | 'installed'
+  | 'installer-opened'
   | 'error';
 
 export function UpdateModal({ visible, onClose }: UpdateModalProps) {
   const { colors } = useKipTheme();
   const [phase, setPhase] = useState<ModalPhase>('checking');
   const [release, setRelease] = useState<AppReleaseInfo | null>(null);
+  const [downloadedUri, setDownloadedUri] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -61,6 +53,7 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
     setPhase('checking');
     setErrorMsg(null);
     setProgress(0);
+    setDownloadedUri(null);
     try {
       const ota = await checkForOtaUpdate();
       if (ota.isAvailable) {
@@ -74,11 +67,17 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Unable to check for updates. Connect to Wi-Fi and try again.',
+          : 'Unable to check for updates. Check your connection.',
       );
       setPhase('error');
     }
   }, []);
+
+  useEffect(() => {
+    if (visible) {
+      void runCheck();
+    }
+  }, [visible, runCheck]);
 
   const handleApplyOta = async () => {
     setPhase('ota-applying');
@@ -86,16 +85,10 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const res = await fetchAndApplyOtaUpdate();
     if (!res.ok) {
-      setErrorMsg(res.error ?? 'Instant update failed.');
+      setErrorMsg(res.error ?? 'Update failed.');
       setPhase('error');
     }
   };
-
-  useEffect(() => {
-    if (visible) {
-      void runCheck();
-    }
-  }, [visible, runCheck]);
 
   const handleDownloadAndInstall = async () => {
     if (!release) return;
@@ -109,13 +102,24 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
       setProgress(fraction);
     });
 
+    if (res.localUri) setDownloadedUri(res.localUri);
+
     if (res.ok) {
-      setPhase('installed');
+      setPhase('installer-opened');
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } else {
-      setErrorMsg(res.error ?? 'Update download failed.');
+      setErrorMsg(res.error ?? 'Update failed.');
       setPhase('error');
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    }
+  };
+
+  const handleReopenInstaller = async () => {
+    if (!downloadedUri) return;
+    const res = await launchApkInstaller(downloadedUri);
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Could not open installer.');
+      setPhase('error');
     }
   };
 
@@ -131,6 +135,7 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
     release?.apkSizeBytes != null
       ? `${(release.apkSizeBytes / 1_000_000).toFixed(1)} MB`
       : null;
+  const pct = Math.round(progress * 100);
 
   return (
     <Modal
@@ -143,133 +148,31 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
         <View
           style={[
             styles.card,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              borderBottomColor: colors.shellShadow,
-            },
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View
-              style={[
-                styles.iconTile,
-                { backgroundColor: colors.primaryContainer },
-              ]}
-            >
-              <UpdateIcon size={22} color={colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
-                KIP App Update
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.footnote,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.textSecondary, marginTop: 2 },
-                ]}
-              >
-                Installed v{currentVersion} · In-place upgrade
-              </Text>
-            </View>
-            <TactilePressable
-              onPress={() => void handleClose()}
-              haptic="light"
-              accessibilityLabel="Close update modal"
-              contentStyle={[
-                styles.closeBtn,
-                {
-                  backgroundColor: colors.surfaceContainerHigh,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <CloseIcon size={16} color={colors.text} />
-            </TactilePressable>
-          </View>
-
-          {/* Body */}
           {phase === 'checking' || phase === 'ota-applying' ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.body,
-                  { color: colors.textSecondary, marginTop: KIP_SPACING.md },
-                ]}
-              >
-                {phase === 'ota-applying'
-                  ? 'Downloading & applying instant update...'
-                  : 'Checking for instant & release updates...'}
+            <View style={styles.body}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={[KIP_TYPOGRAPHY.body, { color: colors.textSecondary }]}>
+                {phase === 'ota-applying' ? 'Applying update…' : 'Checking for updates…'}
               </Text>
-            </View>
-          ) : phase === 'ota-available' ? (
-            <View style={styles.availableWrap}>
-              <KipBadge label="Instant OTA Update Ready" tone="success" />
-              <Text style={[KIP_TYPOGRAPHY.body, { color: colors.text }]}>
-                A lightweight UI &amp; feature update is ready. Applies in seconds
-                without downloading a full APK.
-              </Text>
-              <View style={styles.actionsRow}>
-                <TactileButton
-                  label="Later"
-                  variant="secondary"
-                  size="md"
-                  onPress={() => void handleClose()}
-                  style={{ flex: 1 }}
-                />
-                <TactileButton
-                  label="Apply Instantly"
-                  variant="primary"
-                  size="md"
-                  icon={<DownloadIcon size={16} color={colors.onPrimary} />}
-                  onPress={() => void handleApplyOta()}
-                  style={{ flex: 1.4 }}
-                />
-              </View>
             </View>
           ) : phase === 'up-to-date' ? (
-            <View style={styles.centerBox}>
-              <View
-                style={[
-                  styles.statusCircle,
-                  { backgroundColor: colors.primaryContainer },
-                ]}
-              >
-                <CheckCircleIcon size={28} color={colors.primary} filled />
-              </View>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.title2,
-                  { color: colors.text, marginTop: KIP_SPACING.md },
-                ]}
-              >
-                You&apos;re Up to Date
+            <View style={styles.body}>
+              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+                Up to Date
               </Text>
               <Text
                 style={[
                   KIP_TYPOGRAPHY.subhead,
-                  {
-                    color: colors.textSecondary,
-                    textAlign: 'center',
-                    marginTop: 6,
-                  },
+                  KIP_TABULAR_NUMS,
+                  { color: colors.textSecondary },
                 ]}
               >
-                KIP v{currentVersion} is the latest release. Your offline maps,
-                journeys, and AI models stay intact across updates.
+                KIP v{currentVersion} is the latest version.
               </Text>
               <View style={styles.actionsRow}>
-                <TactileButton
-                  label="Re-check"
-                  variant="secondary"
-                  size="md"
-                  icon={<RefreshIcon size={16} color={colors.text} />}
-                  onPress={() => void runCheck()}
-                  style={{ flex: 1 }}
-                />
                 <TactileButton
                   label="Done"
                   variant="primary"
@@ -279,49 +182,14 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
                 />
               </View>
             </View>
-          ) : phase === 'available' && release ? (
-            <View style={styles.availableWrap}>
-              <View style={styles.versionRow}>
-                <KipBadge
-                  label={`v${release.currentVersion} → v${release.latestVersion}`}
-                  tone="success"
-                />
-                {sizeMb ? <KipBadge label={sizeMb} tone="neutral" /> : null}
-              </View>
-
-              <ScrollView
-                style={[
-                  styles.notesBox,
-                  {
-                    backgroundColor: colors.surfaceContainerHigh,
-                    borderColor: colors.border,
-                  },
-                ]}
-                contentContainerStyle={{ padding: KIP_SPACING.md }}
-              >
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.caption,
-                    { color: colors.primary, marginBottom: 6 },
-                  ]}
-                >
-                  WHAT&apos;S NEW IN {release.releaseName.toUpperCase()}
-                </Text>
-                <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}>
-                  {release.releaseNotes}
-                </Text>
-              </ScrollView>
-
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.footnote,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                Updates in-place — no need to uninstall or re-download your
-                offline regions.
+          ) : phase === 'ota-available' ? (
+            <View style={styles.body}>
+              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+                Update Ready
               </Text>
-
+              <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.textSecondary }]}>
+                A quick update is ready and will restart KIP.
+              </Text>
               <View style={styles.actionsRow}>
                 <TactileButton
                   label="Later"
@@ -331,128 +199,135 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
                   style={{ flex: 1 }}
                 />
                 <TactileButton
-                  label="Update Now"
+                  label="Update"
                   variant="primary"
                   size="md"
-                  icon={<DownloadIcon size={16} color={colors.onPrimary} />}
+                  onPress={() => void handleApplyOta()}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </View>
+          ) : phase === 'available' && release ? (
+            <View style={styles.body}>
+              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+                Update Available
+              </Text>
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.subhead,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.textSecondary },
+                ]}
+              >
+                v{release.currentVersion} → v{release.latestVersion}
+                {sizeMb ? ` · ${sizeMb}` : ''}
+              </Text>
+              <View style={styles.actionsRow}>
+                <TactileButton
+                  label="Later"
+                  variant="secondary"
+                  size="md"
+                  onPress={() => void handleClose()}
+                  style={{ flex: 1 }}
+                />
+                <TactileButton
+                  label="Update"
+                  variant="primary"
+                  size="md"
                   onPress={() => void handleDownloadAndInstall()}
-                  style={{ flex: 1.4 }}
+                  style={{ flex: 1 }}
                 />
               </View>
             </View>
           ) : phase === 'downloading' ? (
-            <View style={styles.centerBox}>
+            <View style={styles.body}>
+              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+                Downloading…
+              </Text>
               <Text
                 style={[
-                  KIP_TYPOGRAPHY.title2,
+                  KIP_TYPOGRAPHY.subhead,
                   KIP_TABULAR_NUMS,
                   { color: colors.primary },
                 ]}
               >
-                {Math.round(progress * 100)}%
+                {pct}%
               </Text>
               <View
                 style={[
                   styles.progressTrack,
-                  {
-                    backgroundColor: colors.surfaceContainerHigh,
-                    borderColor: colors.border,
-                  },
+                  { backgroundColor: colors.surfaceContainerHigh },
                 ]}
               >
                 <View
                   style={[
                     styles.progressFill,
-                    {
-                      backgroundColor: colors.primary,
-                      width: `${Math.max(6, Math.round(progress * 100))}%`,
-                    },
+                    { backgroundColor: colors.primary, width: `${pct}%` },
                   ]}
                 />
               </View>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  { color: colors.textSecondary, marginTop: KIP_SPACING.sm },
-                ]}
-              >
-                Downloading KIP v{release?.latestVersion ?? ''} APK...
-              </Text>
-              <TactileButton
-                label="Cancel"
-                variant="secondary"
-                size="md"
-                onPress={() => void handleClose()}
-                style={{ marginTop: KIP_SPACING.lg, minWidth: 140 }}
-              />
-            </View>
-          ) : phase === 'installed' ? (
-            <View style={styles.centerBox}>
-              <View
-                style={[
-                  styles.statusCircle,
-                  { backgroundColor: colors.primaryContainer },
-                ]}
-              >
-                <CheckCircleIcon size={28} color={colors.primary} filled />
+              <View style={styles.actionsRow}>
+                <TactileButton
+                  label="Cancel"
+                  variant="secondary"
+                  size="md"
+                  onPress={() => void handleClose()}
+                  style={{ flex: 1 }}
+                />
               </View>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.title2,
-                  { color: colors.text, marginTop: KIP_SPACING.md },
-                ]}
-              >
-                Installer Launched
+            </View>
+          ) : phase === 'installer-opened' ? (
+            <View style={styles.body}>
+              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+                Confirm Install
               </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  {
-                    color: colors.textSecondary,
-                    textAlign: 'center',
-                    marginTop: 6,
-                  },
-                ]}
-              >
-                Confirm the Android system prompt to update KIP in-place without
-                uninstalling.
+              <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.textSecondary }]}>
+                Tap Update in Android&apos;s installer to finish and restart KIP.
               </Text>
-              <TactileButton
-                label="Done"
-                variant="primary"
-                size="md"
-                onPress={() => void handleClose()}
-                style={{ marginTop: KIP_SPACING.lg, minWidth: 160 }}
-              />
+              <View style={styles.actionsRow}>
+                {downloadedUri ? (
+                  <TactileButton
+                    label="Open Installer"
+                    variant="secondary"
+                    size="md"
+                    onPress={() => void handleReopenInstaller()}
+                    style={{ flex: 1 }}
+                  />
+                ) : null}
+                <TactileButton
+                  label="Done"
+                  variant="primary"
+                  size="md"
+                  onPress={() => void handleClose()}
+                  style={{ flex: 1 }}
+                />
+              </View>
             </View>
           ) : (
-            <View style={styles.centerBox}>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.headline,
-                  { color: colors.danger, textAlign: 'center' },
-                ]}
-              >
-                {errorMsg ?? 'Update check failed.'}
+            <View style={styles.body}>
+              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+                Update Failed
+              </Text>
+              <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.accent }]}>
+                {errorMsg ?? 'Something went wrong.'}
               </Text>
               <View style={styles.actionsRow}>
                 <TactileButton
-                  label="Open Releases"
+                  label="Close"
                   variant="secondary"
                   size="md"
-                  onPress={() =>
-                    void Linking.openURL(
-                      release?.htmlUrl ??
-                        'https://github.com/carlotata/KIP/releases/latest',
-                    )
-                  }
+                  onPress={() => void handleClose()}
                   style={{ flex: 1 }}
                 />
                 <TactileButton
                   label="Retry"
                   variant="primary"
                   size="md"
-                  onPress={() => void runCheck()}
+                  onPress={() =>
+                    downloadedUri
+                      ? void handleReopenInstaller()
+                      : void runCheck()
+                  }
                   style={{ flex: 1 }}
                 />
               </View>
@@ -467,69 +342,27 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(10, 15, 13, 0.72)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'center',
-    paddingHorizontal: KIP_SPACING.lg,
+    alignItems: 'center',
+    padding: KIP_SPACING.xl,
   },
   card: {
-    borderRadius: KIP_RADII.xl,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 4,
-    padding: KIP_SPACING.section,
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: KIP_RADII.lg,
+    borderWidth: 1,
+    padding: KIP_SPACING.lg,
   },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: KIP_SPACING.md,
-    marginBottom: KIP_SPACING.lg,
-  },
-  iconTile: {
-    width: 44,
-    height: 44,
-    borderRadius: KIP_RADII.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: KIP_RADII.sm,
-    borderWidth: KIP_BORDER_WIDTH,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerBox: {
-    alignItems: 'center',
-    paddingVertical: KIP_SPACING.md,
-  },
-  statusCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  availableWrap: {
-    gap: KIP_SPACING.md,
-  },
-  versionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  body: {
     gap: KIP_SPACING.sm,
-    flexWrap: 'wrap',
-  },
-  notesBox: {
-    maxHeight: 150,
-    borderRadius: KIP_RADII.md,
-    borderWidth: KIP_BORDER_WIDTH,
   },
   progressTrack: {
     width: '100%',
-    height: 12,
+    height: 6,
     borderRadius: KIP_RADII.pill,
-    borderWidth: KIP_BORDER_WIDTH,
     overflow: 'hidden',
-    marginTop: KIP_SPACING.md,
+    marginTop: 4,
   },
   progressFill: {
     height: '100%',
@@ -538,7 +371,6 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     gap: KIP_SPACING.sm,
-    marginTop: KIP_SPACING.lg,
-    width: '100%',
+    marginTop: KIP_SPACING.sm,
   },
 });

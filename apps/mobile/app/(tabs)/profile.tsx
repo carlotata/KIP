@@ -96,7 +96,20 @@ export default function ProfileScreen() {
   const openUpdatePrompt = useUpdatePrompt((s) => s.open);
 
   useEffect(() => {
-    void scanInstalledModels(aiModels).then(setAiModels);
+    void scanInstalledModels(aiModels).then(async (scanned) => {
+      setAiModels(scanned);
+      // Auto-load the single model if already downloaded on disk
+      const installed = scanned.find((m) => m.status === 'installed' && m.localPath);
+      if (installed) {
+        try {
+          await getSharedLocalAiEngine().loadModel(installed);
+          updateAiModel(installed.id, { status: 'loaded' });
+          setLoadedAiModel(installed.id);
+        } catch {
+          // Keep as installed if memory is tight
+        }
+      }
+    });
     void getNotificationPermissionStatus().then(setNotifPerm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -151,13 +164,32 @@ export default function ProfileScreen() {
       updateAiModel(model.id, { downloadedBytes: written });
     });
     if (res.ok && res.localPath) {
+      const downloadedModel: AIModelSpec = {
+        ...model,
+        status: 'installed',
+        localPath: res.localPath,
+        downloadedBytes: model.fileSizeBytes,
+      };
       updateAiModel(model.id, {
         status: 'installed',
         localPath: res.localPath,
         downloadedBytes: model.fileSizeBytes,
       });
-      setAiStatusNote(`${model.name} downloaded. Tap to load.`);
       void notifyDownloadVerified(model.name);
+      // Auto-load immediately once download completes
+      try {
+        setAiStatusNote(`Loading ${model.name}...`);
+        await getSharedLocalAiEngine().loadModel(downloadedModel);
+        updateAiModel(model.id, { status: 'loaded' });
+        setLoadedAiModel(model.id);
+        setAiStatusNote(`${model.name} is ready.`);
+      } catch (err) {
+        setAiStatusNote(
+          err instanceof Error
+            ? `Downloaded, but could not auto-load: ${err.message}`
+            : 'Downloaded. Tap to load.',
+        );
+      }
     } else {
       updateAiModel(model.id, { status: 'failed', downloadedBytes: 0 });
       setAiStatusNote(res.error ?? 'Download failed.');

@@ -28,13 +28,14 @@ import { useDownloadJob } from '../src/features/offline-regions/downloadJob';
 import { useKipStore } from '../src/store/useKipStore';
 import { configureNotificationChannels } from '../src/services/notifications';
 import { UpdateModal } from '../src/components/UpdateModal';
+import { KipAppSkeleton } from '../src/components/KipAppSkeleton';
 import {
   maybeOpenUpdatePrompt,
   snoozeUpdatePrompt,
   useUpdatePrompt,
 } from '../src/features/updates/updatePrompt';
 
-function RootNavigator() {
+function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { colors } = useKipTheme();
   const router = useRouter();
   const segments = useSegments();
@@ -132,6 +133,17 @@ function RootNavigator() {
     segments,
   ]);
 
+  // Show true layout-matched skeleton until SQLite hydration & fonts finish
+  // (eliminates the dead/empty map gate flash on app launch)
+  if (!hydrated || !fontsReady) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <KipAppSkeleton />
+      </>
+    );
+  }
+
   return (
     <>
       <StatusBar style="dark" />
@@ -192,7 +204,7 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
-  useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     SpaceGrotesk_600SemiBold,
     SpaceGrotesk_700Bold,
     PlusJakartaSans_400Regular,
@@ -206,7 +218,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <KipThemeProvider>
-        <RootNavigator />
+        <RootNavigator fontsReady={fontsLoaded || Boolean(fontError)} />
       </KipThemeProvider>
     </SafeAreaProvider>
   );

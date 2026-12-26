@@ -1,6 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system';
+import * as IntentLauncher from 'expo-intent-launcher';
 import * as Updates from 'expo-updates';
 import { notifyAppUpdateAvailable } from './notifications';
 
@@ -159,6 +160,33 @@ export function isTrustedApkDownloadUrl(rawUrl: string): boolean {
 }
 
 /**
+ * Launches Android's native Package Installer with proper read-URI grant and APK MIME type.
+ */
+export async function launchApkInstaller(localUri: string): Promise<{ ok: boolean; error?: string }> {
+  if (Platform.OS !== 'android') {
+    await Linking.openURL(localUri);
+    return { ok: true };
+  }
+  try {
+    const contentUri = await FileSystem.getContentUriAsync(localUri);
+    await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      data: contentUri,
+      flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+      type: 'application/vnd.android.package-archive',
+    });
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? `${err.message}. Allow "Install unknown apps" for KIP in Android Settings, then try again.`
+          : 'Allow "Install unknown apps" for KIP in Android Settings, then try again.',
+    };
+  }
+}
+
+/**
  * Downloads the release APK into app cache and invokes Android's in-place
  * package installer so users upgrade without uninstalling or losing SQLite data.
  */
@@ -177,6 +205,9 @@ export async function downloadAndInstallApkUpdate(
 
   const targetUri = `${FileSystem.cacheDirectory ?? ''}kip-update.apk`;
   try {
+    // Delete any stale cached APK before downloading the new one
+    await FileSystem.deleteAsync(targetUri, { idempotent: true });
+
     activeDownload = FileSystem.createDownloadResumable(
       apkUrl,
       targetUri,
@@ -195,18 +226,15 @@ export async function downloadAndInstallApkUpdate(
 
     const result = await activeDownload.downloadAsync();
     activeDownload = null;
-    if (!result?.uri) {
-      return { ok: false, error: 'Download did not complete.' };
+    if (!result?.uri || (result.status !== 200 && result.status !== 0)) {
+      return { ok: false, error: `Download failed (HTTP ${result?.status ?? 'error'}).` };
     }
 
-    const contentUri = await FileSystem.getContentUriAsync(result.uri);
-    try {
-      await Linking.openURL(contentUri);
-      return { ok: true, localUri: result.uri };
-    } catch {
-      await Linking.openURL(apkUrl);
-      return { ok: true, localUri: result.uri };
+    const launchRes = await launchApkInstaller(result.uri);
+    if (!launchRes.ok) {
+      return { ok: false, localUri: result.uri, error: launchRes.error };
     }
+    return { ok: true, localUri: result.uri };
   } catch (err) {
     activeDownload = null;
     return {
