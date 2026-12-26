@@ -100,9 +100,17 @@ export interface DownloadedLocalPackResult {
 export async function resolveAreaLabelForCoords(
   coords: Coordinates,
 ): Promise<{ areaName: string; countryCode: string }> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
   try {
-    const results = await Location.reverseGeocodeAsync(coords);
-    const first = results[0];
+    // Reverse geocoding must not hold up a download when it is slow.
+    const results = await Promise.race([
+      Location.reverseGeocodeAsync(coords),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 8000);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    const first = results?.[0];
     if (first) {
       const city =
         first.city || first.subregion || first.district || first.region || first.name;
@@ -115,6 +123,8 @@ export async function resolveAreaLabelForCoords(
     }
   } catch {
     // Fallback to clean coordinate label when offline or permission not granted
+  } finally {
+    if (timer) clearTimeout(timer);
   }
   return {
     areaName: `Area ${coords.latitude.toFixed(2)}°, ${coords.longitude.toFixed(2)}°`,
@@ -132,6 +142,8 @@ export async function downloadLocalRadiusMapPack(params: {
   areaName?: string | null;
   countryCode?: string | null;
   onProgress?: (pct: number) => void;
+  /** Aborting stops the pack wait and marks the download as cancelled. */
+  signal?: AbortSignal;
 }): Promise<DownloadedLocalPackResult> {
   const { center, radiusKm, onProgress } = params;
   onProgress?.(6);
@@ -157,10 +169,16 @@ export async function downloadLocalRadiusMapPack(params: {
   const maxZoom = getMaxZoomForRadius(radiusKm);
 
   const [packResult, places, routingGraph] = await Promise.all([
-    cacheMapLibrePackForBbox(getMapPackName(draft.id), draft.bbox, maxZoom, (pct) => {
-      onProgress?.(Math.min(92, Math.max(18, Math.round(pct))));
-    }),
-    fetchLocalPlacesInBbox(draft.id, draft.bbox, areaName ?? draft.name),
+    cacheMapLibrePackForBbox(
+      getMapPackName(draft.id),
+      draft.bbox,
+      maxZoom,
+      (pct) => {
+        onProgress?.(Math.min(92, Math.max(18, Math.round(pct))));
+      },
+      params.signal,
+    ),
+    fetchLocalPlacesInBbox(draft.id, draft.bbox, areaName ?? draft.name, params.signal),
     buildAndSaveLocalRoutingGraph(draft.id, draft.bbox),
   ]);
 
@@ -229,8 +247,7 @@ function buildDownloadedRegion(params: {
   return { region, places };
 }
 
-/** Max zoom for a radius. Kept here so recovery uses the same rule as download. */
-export function getMaxZoomForRadius(radiusKm: number): number {
+function getMaxZoomForRadius(radiusKm: number): number {
   return radiusKm <= 5 ? 15 : radiusKm <= 15 ? 14 : 13;
 }
 
@@ -312,6 +329,7 @@ async function cacheMapLibrePackForBbox(
   bbox: BoundingBox,
   maxZoom: number,
   onProgress?: (pct: number) => void,
+  signal?: AbortSignal,
 ): Promise<MapPackResult> {
   const manager = MapLibreGL.offlineManager;
   if (!manager?.createPack) {
@@ -341,6 +359,24 @@ async function cacheMapLibrePackForBbox(
       if (hardTimeout) clearTimeout(hardTimeout);
       resolve(result);
     };
+
+    if (signal?.aborted) {
+      finish({
+        ok: false,
+        error: 'Map download cancelled.',
+        completedBytes: 0,
+      });
+      return;
+    }
+
+    const onAbort = () => {
+      finish({
+        ok: false,
+        error: 'Map download cancelled.',
+        completedBytes: offlinePackDownloadedBytes(lastStatus),
+      });
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     const armStallTimeout = () => {
       if (stallTimeout) clearTimeout(stallTimeout);

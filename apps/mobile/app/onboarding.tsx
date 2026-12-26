@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
@@ -51,7 +51,6 @@ export default function OnboardingScreen() {
   const currentLocation = useKipStore((s) => s.currentLocation);
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
-  const upsertOfflineRegion = useKipStore((s) => s.upsertOfflineRegion);
   const completeOnboarding = useKipStore((s) => s.completeOnboarding);
 
   const [targetCenter, setTargetCenter] = useState<Coordinates>(
@@ -71,10 +70,21 @@ export default function OnboardingScreen() {
   const jobLabel = useDownloadJob((s) => s.areaLabel);
   const jobError = useDownloadJob((s) => s.error);
   const startDownload = useDownloadJob((s) => s.startDownload);
+  const cancelDownload = useDownloadJob((s) => s.cancelDownload);
   const resetDownloadJob = useDownloadJob((s) => s.resetDownloadJob);
+  const cancelling = useDownloadJob((s) => s.cancelling);
 
   const downloading = jobStatus === 'downloading';
   const displayStatus = jobError ?? statusMsg;
+
+  // The screen can unmount when the user continues in the background.
+  const mountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   const hasMapReady = hasAnyDownloadedOfflineMap(offlineRegions);
 
@@ -143,20 +153,32 @@ export default function OnboardingScreen() {
     resetDownloadJob();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
+    // Do not save a placeholder as the area name.
+    const usableAreaName =
+      areaName === 'Locating your area...' || areaName.startsWith('Drag map')
+        ? undefined
+        : areaName;
+
     const region = await startDownload({
       center: targetCenter,
       radiusKm,
-      areaName,
+      areaName: usableAreaName,
       countryCode,
-      label: `${areaName} · ${radiusKm} km`,
+      label: `${usableAreaName ?? 'Local area'} · ${radiusKm} km`,
     });
 
     if (!region) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      if (mountedRef.current) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      }
       return;
     }
 
-    // The download job already saved the region and its places.
+    // The download job already saved the region and its places. When the user
+    // continued in the background, the job already marked onboarding done and
+    // the app is on the map, so do not navigate again.
+    if (!mountedRef.current) return;
+
     completeOnboarding();
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace('/(tabs)');
@@ -243,6 +265,8 @@ export default function OnboardingScreen() {
               <DownloadProgressTile
                 progressPct={downloadPct}
                 label={jobLabel ?? `${areaName} · ${radiusKm} km`}
+                cancelling={cancelling}
+                onCancel={() => void cancelDownload()}
               />
             ) : null}
 
@@ -337,7 +361,12 @@ export default function OnboardingScreen() {
             variant="secondary"
             size="md"
             fullWidth
-            onPress={() => router.replace('/(tabs)')}
+            onPress={() => {
+              // The map download is the onboarding step. Let the user enter
+              // now; the gate shows progress until the region is saved.
+              completeOnboarding();
+              router.replace('/(tabs)');
+            }}
           />
         ) : null}
 

@@ -262,8 +262,10 @@ export async function fetchLocalPlacesInBbox(
   regionId: string,
   bbox: BoundingBox,
   areaLabel: string,
+  signal?: AbortSignal,
 ): Promise<Destination[]> {
   try {
+    if (signal?.aborted) return [];
     const viewbox = `${bbox.minLng},${bbox.maxLat},${bbox.maxLng},${bbox.minLat}`;
     const queries = ['park', 'station', 'market', 'hospital'];
     const collected: Destination[] = [];
@@ -276,6 +278,7 @@ export async function fetchLocalPlacesInBbox(
       // A slow or stuck place search must never hold up the map download.
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 7000);
+      signal?.addEventListener('abort', () => controller.abort(), { once: true });
       let res: Response;
       try {
         res = await fetch(url, {

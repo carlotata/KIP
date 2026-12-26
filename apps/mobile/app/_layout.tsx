@@ -8,6 +8,7 @@ import { initializeKipDatabase } from '../src/database/client';
 import { hydrateStoreFromDatabase } from '../src/database/repository';
 import { hasAnyDownloadedOfflineMap } from '../src/features/offline-regions/localRadiusPack';
 import { recoverPendingMapPack } from '../src/features/offline-regions/pendingPack';
+import { useDownloadJob } from '../src/features/offline-regions/downloadJob';
 import { useKipStore } from '../src/store/useKipStore';
 import { configureNotificationChannels } from '../src/services/notifications';
 
@@ -60,14 +61,18 @@ function RootNavigator() {
   }, [hydrateFromDisk, markHydrated, setIsOffline]);
 
   const hasMapDownloaded = hasAnyDownloadedOfflineMap(offlineRegions);
+  const downloadRunning = useDownloadJob((s) => s.status === 'downloading');
 
   useEffect(() => {
     if (!hydrated) return;
+    // A map download is in progress. Let the user stay where they are; the
+    // map screen gate shows the progress, and the map opens when it finishes.
+    if (downloadRunning) return;
     const inOnboarding = segments[0] === 'onboarding';
     if ((!onboardingCompleted || !hasMapDownloaded) && !inOnboarding) {
       router.replace('/onboarding');
     }
-  }, [hasMapDownloaded, hydrated, onboardingCompleted, router, segments]);
+  }, [downloadRunning, hasMapDownloaded, hydrated, onboardingCompleted, router, segments]);
 
   return (
     <>

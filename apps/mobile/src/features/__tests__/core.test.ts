@@ -207,12 +207,10 @@ describe('KIP mobile 100% offline core subsystems', () => {
   it('reads a pending download marker so an interrupted pack can be saved on start', () => {
     const raw = JSON.stringify({
       packName: 'local_10_2_15km@ofm-positron-v1',
-      regionId: 'local_10_2_15km',
       center: { latitude: 10.3157, longitude: 123.8854 },
       radiusKm: 15,
       areaName: 'Cebu, PH',
       countryCode: 'PH',
-      startedAt: 123,
     });
     expect(parsePendingMapPackJob(raw)).toMatchObject({
       packName: 'local_10_2_15km@ofm-positron-v1',

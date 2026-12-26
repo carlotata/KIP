@@ -139,7 +139,9 @@ export default function MapScreen() {
   const jobLabel = useDownloadJob((s) => s.areaLabel);
   const jobError = useDownloadJob((s) => s.error);
   const startDownload = useDownloadJob((s) => s.startDownload);
+  const cancelDownload = useDownloadJob((s) => s.cancelDownload);
   const resetDownloadJob = useDownloadJob((s) => s.resetDownloadJob);
+  const cancelling = useDownloadJob((s) => s.cancelling);
   const downloading = jobStatus === 'downloading';
 
   const hasDownloadedMap = useMemo(
@@ -555,17 +557,6 @@ export default function MapScreen() {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
-  // Close the drag deck when a download that ran in this session finishes.
-  const sawActiveDownloadRef = useRef(false);
-  useEffect(() => {
-    if (downloading) sawActiveDownloadRef.current = true;
-    if (jobStatus === 'done' && downloadMode && sawActiveDownloadRef.current) {
-      sawActiveDownloadRef.current = false;
-      setDownloadMode(false);
-      resetDownloadJob();
-    }
-  }, [downloading, downloadMode, jobStatus, resetDownloadJob]);
-
   // Hard gate fallback if user cleared all maps in settings
   if (!hasDownloadedMap && !downloadMode) {
     return (
@@ -621,17 +612,36 @@ export default function MapScreen() {
               <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
                 {jobLabel ?? 'The map download keeps running.'} You can wait here.
               </Text>
+              <TactileButton
+                label={cancelling ? 'Cancelling…' : 'Cancel Download'}
+                variant="secondary"
+                size="sm"
+                fullWidth
+                onPress={() => void cancelDownload()}
+              />
             </View>
           ) : (
-            <TactileButton
-              label="Drag & Download Local Map"
-              variant="primary"
-              size="lg"
-              fullWidth
-              icon={<DownloadIcon size={18} color={colors.onPrimary} />}
-              onPress={() => router.push('/onboarding')}
-              style={{ marginTop: KIP_SPACING.lg }}
-            />
+            <>
+              {jobError ? (
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.footnote,
+                    { color: colors.accent, marginTop: KIP_SPACING.md },
+                  ]}
+                >
+                  {jobError}
+                </Text>
+              ) : null}
+              <TactileButton
+                label="Drag & Download Local Map"
+                variant="primary"
+                size="lg"
+                fullWidth
+                icon={<DownloadIcon size={18} color={colors.onPrimary} />}
+                onPress={() => router.push('/onboarding')}
+                style={{ marginTop: KIP_SPACING.lg }}
+              />
+            </>
           )}
         </View>
       </View>
@@ -906,6 +916,8 @@ export default function MapScreen() {
           <DownloadProgressTile
             progressPct={downloadPct}
             label={jobLabel ?? `${radiusKm} km area`}
+            cancelling={cancelling}
+            onCancel={() => void cancelDownload()}
           />
         ) : null}
 

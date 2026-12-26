@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useKipTheme } from '../theme/ThemeProvider';
 import {
   KIP_BORDER_WIDTH,
@@ -13,6 +13,8 @@ export interface DownloadProgressTileProps {
   progressPct: number;
   label?: string | null;
   note?: string;
+  cancelling?: boolean;
+  onCancel?: () => void;
 }
 
 /**
@@ -23,6 +25,8 @@ export function DownloadProgressTile({
   progressPct,
   label,
   note = 'You can switch apps. The download keeps running in the background.',
+  cancelling = false,
+  onCancel,
 }: DownloadProgressTileProps) {
   const { colors } = useKipTheme();
   const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
@@ -73,6 +77,33 @@ export function DownloadProgressTile({
       <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
         {note}
       </Text>
+
+      {onCancel ? (
+        <Pressable
+          onPress={onCancel}
+          disabled={cancelling}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel map download"
+          style={({ pressed }) => [
+            styles.cancelBtn,
+            {
+              backgroundColor:
+                pressed || cancelling ? colors.surfacePressed : colors.surface,
+              borderColor: colors.border,
+              opacity: cancelling ? 0.6 : 1,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              KIP_TYPOGRAPHY.caption,
+              { color: colors.danger, fontWeight: '800' },
+            ]}
+          >
+            {cancelling ? 'CANCELLING…' : 'CANCEL DOWNLOAD'}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -103,5 +134,13 @@ const styles = StyleSheet.create({
   },
   barFill: {
     height: 10,
+  },
+  cancelBtn: {
+    alignSelf: 'flex-start',
+    minHeight: 32,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    borderRadius: 8,
+    borderWidth: KIP_BORDER_WIDTH,
   },
 });
