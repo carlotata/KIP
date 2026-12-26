@@ -262,6 +262,58 @@ export default function KipAiScreen() {
           return;
         }
 
+        // Deterministic grounded tool: "Where am I?" / "My location" (0% hallucination)
+        if (/\b(where am i|my location|current location|my gps|coordinates)\b/i.test(text)) {
+          const gpsLine = currentLocation
+            ? `Your current GPS is ${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}.`
+            : 'GPS has not locked yet. Open the Map tab to acquire your location.';
+          const nearest = currentLocation
+            ? offlineDestinations
+                .map((d) => ({
+                  name: d.name,
+                  dist: haversineMeters(currentLocation, {
+                    latitude: d.latitude,
+                    longitude: d.longitude,
+                  }),
+                }))
+                .sort((a, b) => a.dist - b.dist)[0]
+            : null;
+          appendMessage({
+            id: `m_a_${Date.now()}`,
+            conversationId: 'default',
+            role: 'assistant',
+            content: nearest
+              ? `${gpsLine} Nearest indexed landmark: ${nearest.name} (${formatDistance(nearest.dist, units)} away).`
+              : gpsLine,
+            toolCallsUsed: [],
+            modelId: loadedAiModelId,
+            createdAt: Date.now(),
+          });
+          return;
+        }
+
+        // Deterministic grounded tool: "How far did I travel this week?" (0% hallucination)
+        if (/\b(how far|distance|travel|trips?)\b.*\b(week|today|month|total)\b/i.test(text)) {
+          const weekAgoTs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+          const recentTrips = activities.filter(
+            (a) => !a.deletedAt && a.startedAt >= weekAgoTs,
+          );
+          const totalM = recentTrips.reduce((sum, a) => sum + a.distanceMeters, 0);
+          appendMessage({
+            id: `m_a_${Date.now()}`,
+            conversationId: 'default',
+            role: 'assistant',
+            content:
+              recentTrips.length > 0
+                ? `This week you logged ${recentTrips.length} trip${recentTrips.length === 1 ? '' : 's'} totaling ${formatDistance(totalM, units)}.`
+                : 'You have 0 recorded trips in the last 7 days. Start a trip on the Map or Record tab to track your distance.',
+            toolCallsUsed: [],
+            modelId: loadedAiModelId,
+            createdAt: Date.now(),
+          });
+          return;
+        }
+
         // Fast-path local place search: skip LLM inference when local places match
         const matchedPlaces = findMatchingLocalPlaces(text);
         if (matchedPlaces.length > 0) {

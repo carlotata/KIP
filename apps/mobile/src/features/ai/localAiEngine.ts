@@ -32,8 +32,12 @@ export interface LocalInferenceResponse {
 }
 
 const KIP_SYSTEM_PROMPT =
-  'You are KIP (Knowledgeable Intelligent Pathfinder), a calm, dependable, privacy-first offline travel and activity companion. ' +
-  'Answer concisely using only the provided local context. Never invent GPS coordinates, routes, or statistics you were not given.';
+  'You are KIP (Knowledgeable Intelligent Pathfinder), an offline GPS and travel assistant running locally on the user\'s phone. ' +
+  'STRICT GROUNDING RULES:\n' +
+  '1. ONLY state places, coordinates, distances, and trip stats that explicitly appear in the Authorized Local Context below.\n' +
+  '2. NEVER invent, guess, or recall from memory any place names, malls, restaurants, addresses, routes, or numbers.\n' +
+  '3. If the answer is not in the Authorized Local Context, reply briefly: "I don\'t have that in your offline map data yet. Try searching on the Map tab."\n' +
+  '4. Keep replies concise (1-3 sentences).';
 
 /**
  * On-device GGUF inference engine powered by llama.rn (llama.cpp).
@@ -135,8 +139,8 @@ export class KipLocalAIEngine {
       const result = await this.context.completion(
         {
           messages,
-          n_predict: params.maxTokens ?? 384,
-          temperature: 0.4,
+          n_predict: params.maxTokens ?? 256,
+          temperature: 0.1,
           stop: ['</s>', '<|im_end|>', '<|eot_id|>'],
         },
         (tok) => {
