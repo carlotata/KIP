@@ -113,13 +113,23 @@ export function parseOsrmRoute(
     };
   });
 
+  // router.project-osrm.org public demo server only serves driving speeds even for /foot/ and /bike/,
+  // so compute realistic travel-mode duration for walking (~4.9 km/h) and cycling (~15 km/h).
+  const distanceMeters = Math.round(raw.distance);
+  const durationSeconds =
+    profile === 'walking'
+      ? Math.max(60, Math.round(distanceMeters / 1.35))
+      : profile === 'cycling'
+        ? Math.max(60, Math.round(distanceMeters / 4.2))
+        : Math.max(60, Math.round(raw.duration));
+
   return {
     id: `osrm_${Date.now()}`,
     profile,
     regionId,
     engine: 'valhalla-native',
-    distanceMeters: Math.round(raw.distance),
-    durationSeconds: Math.round(raw.duration),
+    distanceMeters,
+    durationSeconds,
     geometry,
     maneuvers,
     isAlternative: false,

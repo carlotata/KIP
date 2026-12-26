@@ -93,13 +93,14 @@ export async function searchPlacesOnline(params: {
   if (q.length < 2) return [];
   const limit = params.limit ?? 6;
 
-  // 1. Try Photon (fast, no strict 1 req/s rate limit, supports bbox & lat/lon bias)
-  try {
+  // 1. Try Photon (fast, supports lat/lon GPS bias).
+  // Use lat/lon bias without hard bbox first if bbox returns 0, so partial landmark names always resolve.
+  const tryPhoton = async (useBbox: boolean): Promise<PlaceSearchResult[]> => {
     const searchParams = new URLSearchParams({
       q,
       limit: String(limit),
     });
-    if (params.bbox) {
+    if (useBbox && params.bbox) {
       const { minLng, minLat, maxLng, maxLat } = params.bbox;
       searchParams.set('bbox', `${minLng},${minLat},${maxLng},${maxLat}`);
     }
@@ -122,17 +123,26 @@ export async function searchPlacesOnline(params: {
       );
       if (res.ok) {
         const data = (await res.json()) as PhotonResponse;
-        const parsed = (data.features ?? [])
+        return (data.features ?? [])
           .map((f, idx) => parsePhotonFeature(f, idx))
           .filter((item): item is PlaceSearchResult => item !== null);
-        if (parsed.length > 0) return parsed;
       }
+    } catch {
+      // Fall through
     } finally {
       clearTimeout(timer);
     }
-  } catch {
-    if (params.signal?.aborted) return [];
+    return [];
+  };
+
+  const photonBounded = await tryPhoton(true);
+  if (photonBounded.length > 0) return photonBounded;
+  if (params.signal?.aborted) return [];
+  if (params.bbox && params.biasCenter) {
+    const photonBiased = await tryPhoton(false);
+    if (photonBiased.length > 0) return photonBiased;
   }
+  if (params.signal?.aborted) return [];
 
   // 2. Fallback to Nominatim
   try {

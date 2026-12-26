@@ -505,12 +505,24 @@ export default function MapScreen() {
         if (routes.length === 0) {
           const graph = await loadLocalRoutingGraphForRegion(covering);
           navServiceRef.current.registerLocalGraph(graph);
-          routes = await navServiceRef.current.calculateOfflineRoutes({
+          const rawOffline = await navServiceRef.current.calculateOfflineRoutes({
             region: covering,
             origin: effectiveOrigin,
             destination: destCoords,
             profile: activeProfile,
           });
+          // Ensure realistic ETA per travel mode (walking ~4.9 km/h, cycling ~15 km/h, driving ~40 km/h)
+          const speedMps =
+            activeProfile === 'walking'
+              ? 1.35
+              : activeProfile === 'cycling'
+                ? 4.2
+                : 11.0;
+          routes = rawOffline.map((r) => ({
+            ...r,
+            profile: activeProfile,
+            durationSeconds: Math.max(60, Math.round(r.distanceMeters / speedMps)),
+          }));
           routes.sort((a, b) => a.distanceMeters - b.distanceMeters);
         }
 
@@ -1655,7 +1667,15 @@ export default function MapScreen() {
           pointerEvents="box-none"
           style={[
             styles.fabColumn,
-            { bottom: activeRoute ? 186 : KIP_SPACING.lg },
+            {
+              bottom: activeRoute
+                ? isNavigating
+                  ? 144
+                  : routeAlternatives.length > 1
+                    ? 282
+                    : 244
+                : KIP_SPACING.lg,
+            },
           ]}
         >
           {!isNavigating ? (
@@ -1983,9 +2003,9 @@ export default function MapScreen() {
               <View style={styles.modeSwitchRow}>
                 {(
                   [
-                    { id: 'walking', label: 'Walk' },
-                    { id: 'cycling', label: 'Bike' },
-                    { id: 'driving', label: 'Drive' },
+                    { id: 'walking', label: '🚶 Walk' },
+                    { id: 'cycling', label: '🚲 Bike' },
+                    { id: 'driving', label: '🚗 Drive' },
                   ] as const
                 ).map((mode) => {
                   const active = routingProfile === mode.id;

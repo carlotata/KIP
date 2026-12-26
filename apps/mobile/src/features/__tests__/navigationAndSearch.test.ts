@@ -92,7 +92,7 @@ describe('roadRouter - parseOsrmRoute', () => {
 
     expect(route).not.toBeNull();
     expect(route?.distanceMeters).toBe(1420);
-    expect(route?.durationSeconds).toBe(960);
+    expect(route?.durationSeconds).toBe(1052);
     expect(route?.calculatedOffline).toBe(false);
     expect(route?.geometry).toHaveLength(3);
     expect(route?.geometry[0]).toEqual({ latitude: 10.31, longitude: 123.88 });
