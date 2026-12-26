@@ -351,15 +351,17 @@ export default function ProfileScreen() {
               title="Download your first area"
               subtitle="Frame any city or barangay to use offline"
               icon={<FrameAreaIcon size={16} color={colors.primary} />}
+              last
               onPress={() => router.push('/onboarding')}
             />
           ) : (
-            offlineRegions.map((region) => (
+            offlineRegions.map((region, index) => (
               <SetupRow
                 key={region.id}
                 title={region.name}
                 subtitle={`${(region.totalBytes / 1_000_000).toFixed(1)} MB`}
                 icon={<DownloadIcon size={16} color={colors.primary} />}
+                last={index === offlineRegions.length - 1}
                 accessory={
                   <View style={styles.rowAccessory}>
                     <KipBadge
@@ -378,13 +380,6 @@ export default function ProfileScreen() {
               />
             ))
           )}
-          <SetupRow
-            title="Saved Places"
-            subtitle="Home, work, and pinned spots"
-            icon={<PinIcon size={16} color={colors.primary} />}
-            last
-            onPress={() => router.push('/(tabs)/explore')}
-          />
         </SetupPanel>
 
         <SetupPanel

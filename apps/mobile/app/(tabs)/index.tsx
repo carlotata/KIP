@@ -124,6 +124,7 @@ export default function MapScreen() {
   const offlineDestinations = useKipStore((s) => s.offlineDestinations);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
   const addSavedPlace = useKipStore((s) => s.addSavedPlace);
+  const removeSavedPlace = useKipStore((s) => s.removeSavedPlace);
   const focusedPlaceId = useKipStore((s) => s.focusedPlaceId);
   const setFocusedPlaceId = useKipStore((s) => s.setFocusedPlaceId);
   const pendingDestination = useKipStore((s) => s.pendingDestination);
@@ -1440,6 +1441,17 @@ export default function MapScreen() {
                           place.name,
                         )
                       }
+                      onLongPress={() => {
+                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                        Alert.alert(place.name, 'Manage this saved place.', [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: () => removeSavedPlace(place.id),
+                          },
+                        ]);
+                      }}
                       style={({ pressed }) => [
                         styles.savedChip,
                         {

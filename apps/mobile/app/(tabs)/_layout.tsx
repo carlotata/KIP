@@ -151,7 +151,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="record" options={{ title: 'Timer' }} />
       <Tabs.Screen name="ai" options={{ title: 'Guide' }} />
       <Tabs.Screen name="profile" options={{ title: 'Packs & Setup' }} />
-      <Tabs.Screen name="explore" options={{ href: null, title: 'Places' }} />
       <Tabs.Screen name="activities" options={{ href: null, title: 'History' }} />
     </Tabs>
   );
