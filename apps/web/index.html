@@ -128,7 +128,7 @@
               </p>
               <a
                 class="btn btn-primary btn-sm"
-                href="https://github.com/carlotata/KIP/releases/latest/download/KIP-Pathfinder.apk"
+                href="/api/download"
                 data-drawer-close
               >
                 Download KIP
@@ -153,7 +153,7 @@
             <div class="hero-cta">
               <a
                 class="btn btn-primary"
-                href="https://github.com/carlotata/KIP/releases/latest/download/KIP-Pathfinder.apk"
+                href="/api/download"
               >
                 Download for Android
               </a>
@@ -330,7 +330,7 @@
             </div>
             <a
               class="btn btn-primary"
-              href="https://github.com/carlotata/KIP/releases/latest/download/KIP-Pathfinder.apk"
+              href="/api/download"
             >
               Download for Android
             </a>
@@ -1012,7 +1012,7 @@
       // Subtle click SFX on secondary buttons + download loading guard (prevents duplicate downloads)
       document.querySelectorAll('.btn').forEach((btn) => {
         const href = btn.getAttribute('href') || '';
-        const isDownload = href.endsWith('.apk') || href.includes('/releases/latest');
+        const isDownload = href === '/api/download' || href.endsWith('.apk') || href.includes('/releases/latest');
         btn.addEventListener('click', (e) => {
           if (btn.classList.contains('is-loading')) {
             e.preventDefault();
@@ -1035,9 +1035,9 @@
         });
       });
 
-      // Live true APK download counter from GitHub Releases API (stale-while-revalidate cache for 0ms paint)
+      // Privacy-safe unique APK download counter via /api/stats (hashed IP+UA HyperLogLog in Upstash Redis)
       (async () => {
-        const CACHE_KEY = 'kip_releases_cache_v1';
+        const CACHE_KEY = 'kip_unique_downloads_cache_v1';
         const chip = document.getElementById('downloadCountChip');
         const offlineChip = document.getElementById('offlinePctChip');
         const typeTarget = document.getElementById('heroTypeTarget');
@@ -1118,16 +1118,13 @@
         } catch {}
 
         try {
-          const res = await fetch('https://api.github.com/repos/carlotata/KIP/releases?per_page=30', {
-            headers: { Accept: 'application/vnd.github+json' },
+          const res = await fetch('/api/stats', {
+            headers: { Accept: 'application/json' },
           });
           if (!res.ok) return;
-          const releases = await res.json();
-          if (!Array.isArray(releases)) return;
-          const total = releases.reduce((sum, rel) => {
-            const assets = Array.isArray(rel.assets) ? rel.assets : [];
-            return sum + assets.reduce((aSum, a) => aSum + (Number(a.download_count) || 0), 0);
-          }, 0);
+          const data = await res.json();
+          const total = Number(data?.uniqueDownloads);
+          if (!Number.isFinite(total)) return;
           applyData(total);
           try {
             localStorage.setItem(CACHE_KEY, JSON.stringify({ total, ts: Date.now() }));
