@@ -110,6 +110,58 @@ function parseCoordinateQuery(raw: string): Coordinates | null {
   return { latitude: lat, longitude: lng };
 }
 
+function parseGoogleMapsUrl(raw: string): { coords: Coordinates; name: string | null } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const validate = (latStr: string, lngStr: string): Coordinates | null => {
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return null;
+    }
+    return { latitude: Number(lat.toFixed(5)), longitude: Number(lng.toFixed(5)) };
+  };
+
+  // Extract optional place name from /maps/place/<Name>/
+  let extractedName: string | null = null;
+  const placeMatch = trimmed.match(/\/maps\/place\/([^/@?]+)/i);
+  if (placeMatch?.[1]) {
+    try {
+      extractedName = decodeURIComponent(placeMatch[1].replace(/\+/g, ' ')).trim() || null;
+    } catch {
+      extractedName = placeMatch[1].replace(/\+/g, ' ').trim() || null;
+    }
+  }
+
+  // 1. !3d<lat>!4d<lng> (exact pin coords in Google Maps URLs)
+  const pinMatch = trimmed.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  if (pinMatch?.[1] && pinMatch[2]) {
+    const coords = validate(pinMatch[1], pinMatch[2]);
+    if (coords) return { coords, name: extractedName };
+  }
+
+  // 2. @lat,lng
+  const atMatch = trimmed.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (atMatch?.[1] && atMatch[2]) {
+    const coords = validate(atMatch[1], atMatch[2]);
+    if (coords) return { coords, name: extractedName };
+  }
+
+  // 3. ?q=lat,lng or &ll=lat,lng or &query=lat,lng or geo:lat,lng
+  const qMatch = trimmed.match(/(?:[?&](?:q|ll|query)=|geo:)(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i);
+  if (qMatch?.[1] && qMatch[2]) {
+    const coords = validate(qMatch[1], qMatch[2]);
+    if (coords) return { coords, name: extractedName };
+  }
+
+  return null;
+}
+
+function isShortGoogleMapsUrl(raw: string): boolean {
+  return /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(raw.trim());
+}
+
 export default function MapScreen() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
@@ -823,12 +875,13 @@ export default function MapScreen() {
     setSaveModalTarget(null);
   }, [addSavedPlace, saveModalTarget, savePlaceLabel, savePlaceName, savedPlaces, userId]);
 
-  const handleSubmitDestinationText = () => {
+  const handleSubmitDestinationText = async () => {
     if (!hasDownloadedMap) {
       setNotice('Download your local map first before choosing a destination.');
       return;
     }
-    const parsedCoords = parseCoordinateQuery(destinationQuery);
+    const raw = destinationQuery.trim();
+    const parsedCoords = parseCoordinateQuery(raw);
     if (parsedCoords) {
       void routeToDestination(
         parsedCoords,
@@ -836,6 +889,39 @@ export default function MapScreen() {
       );
       return;
     }
+
+    // Direct Google Maps link (works 100% offline for full URLs)
+    const directMapLink = parseGoogleMapsUrl(raw);
+    if (directMapLink) {
+      const label =
+        directMapLink.name ??
+        `Pin (${directMapLink.coords.latitude.toFixed(4)}, ${directMapLink.coords.longitude.toFixed(4)})`;
+      void routeToDestination(directMapLink.coords, label);
+      return;
+    }
+
+    // Short maps.app.goo.gl link (resolves redirect when online)
+    if (isShortGoogleMapsUrl(raw)) {
+      setRoutingBusy(true);
+      try {
+        const res = await fetch(raw, { redirect: 'follow' });
+        const resolved = parseGoogleMapsUrl(res.url);
+        if (resolved) {
+          const label =
+            resolved.name ??
+            `Pin (${resolved.coords.latitude.toFixed(4)}, ${resolved.coords.longitude.toFixed(4)})`;
+          await routeToDestination(resolved.coords, label);
+          return;
+        }
+        setNotice('Could not extract coordinates from that Google Maps link.');
+      } catch {
+        setNotice('Connect to internet to expand short maps.app.goo.gl links.');
+      } finally {
+        setRoutingBusy(false);
+      }
+      return;
+    }
+
     if (candidates[0]) {
       void routeToDestination(candidates[0].coords, candidates[0].name);
       return;
@@ -1401,7 +1487,7 @@ export default function MapScreen() {
                 onFocus={() => setInputFocused(true)}
                 onSubmitEditing={handleSubmitDestinationText}
                 returnKeyType="go"
-                placeholder="Search destination or tap map"
+                placeholder="Search place or paste Maps link"
                 placeholderTextColor={colors.textTertiary}
                 accessibilityLabel="Destination"
                 style={[

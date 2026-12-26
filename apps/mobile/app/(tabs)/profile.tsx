@@ -447,22 +447,10 @@ export default function ProfileScreen() {
 
         <SetupPanel kicker="LEGAL" title="Terms & Safety">
           <SetupRow
-            title="Terms of Service"
-            subtitle="Rules for using KIP"
+            title="Terms, Privacy & Safety"
+            subtitle="Offline data policy and GPS route limits"
             icon={<ShieldIcon size={16} color={colors.primary} />}
             onPress={() => router.push('/legal?doc=terms')}
-          />
-          <SetupRow
-            title="Privacy Policy"
-            subtitle="What stays on your device"
-            icon={<ShieldIcon size={16} color={colors.primary} />}
-            onPress={() => router.push('/legal?doc=privacy')}
-          />
-          <SetupRow
-            title="Safety Disclaimer"
-            subtitle="GPS, map data and route limits"
-            icon={<ShieldIcon size={16} color={colors.primary} />}
-            onPress={() => router.push('/legal?doc=safety')}
             last
           />
         </SetupPanel>
