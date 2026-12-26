@@ -21,11 +21,13 @@ import {
 } from '../src/features/offline-regions/regionManager';
 import { useKipTheme } from '../src/theme/ThemeProvider';
 import {
+  KIP_BORDER_WIDTH,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
   KIP_TYPOGRAPHY,
 } from '../src/theme/tokens';
+import { KipTopoBackdrop } from '../src/components/KipTopoBackdrop';
 import { requestLocationPermissions } from '../src/features/tracking/backgroundTracker';
 import { useKipStore } from '../src/store/useKipStore';
 
@@ -152,6 +154,7 @@ export default function OnboardingScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <KipTopoBackdrop />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -196,7 +199,13 @@ export default function OnboardingScreen() {
               key={feat.key}
               style={[
                 styles.featureCard,
-                { backgroundColor: colors.surfaceContainerLow },
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: KIP_BORDER_WIDTH,
+                  borderBottomWidth: 3,
+                  borderBottomColor: colors.shellShadow,
+                },
               ]}
             >
               <View

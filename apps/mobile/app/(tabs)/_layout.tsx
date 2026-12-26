@@ -4,7 +4,7 @@ import { Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
-import { KIP_HAIRLINE, KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
+import { KIP_BORDER_WIDTH, KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import {
   ActivityIcon,
@@ -40,7 +40,13 @@ function NavPillIcon({
     <View
       style={[
         styles.pillIndicator,
-        focused ? { backgroundColor: colors.secondaryContainer } : null,
+        focused
+          ? {
+              backgroundColor: colors.primaryContainer,
+              borderColor: colors.border,
+              borderWidth: KIP_BORDER_WIDTH,
+            }
+          : null,
       ]}
     >
       {children}
@@ -78,9 +84,9 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
-          backgroundColor: colors.surfaceContainerLow,
-          borderTopWidth: KIP_HAIRLINE,
-          borderTopColor: colors.outlineVariant,
+          backgroundColor: colors.surface,
+          borderTopWidth: KIP_BORDER_WIDTH,
+          borderTopColor: colors.border,
           height: barHeight,
           paddingBottom: bottomPad,
           paddingTop: 8,

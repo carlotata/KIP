@@ -14,12 +14,14 @@ import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
 import type { ActivityRecord, ActivityType } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
+  KIP_BORDER_WIDTH,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
   KIP_TABULAR_NUMS,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
+import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import {
   ACTIVITY_TYPE_LABELS,
   formatDistance,
@@ -38,12 +40,14 @@ import {
   PlayIcon,
   RouteIcon,
   ShieldIcon,
+  TrashIcon,
 } from '../../src/components/KipIcons';
 import {
   InsetRow,
   KipBadge,
   LargeTitleHeader,
   TactileButton,
+  TactilePressable,
 } from '../../src/components/KipUI';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -60,12 +64,6 @@ function formatSpeed(mps: number, units: 'metric' | 'imperial'): string {
     return `${(mps * 2.23694).toFixed(1)} mph`;
   }
   return `${(mps * 3.6).toFixed(1)} km/h`;
-}
-
-function formatVisibility(visibility: ActivityRecord['visibility']): string {
-  if (visibility === 'followers') return 'Followers';
-  if (visibility === 'public') return 'Public';
-  return 'Private';
 }
 
 function getActivityBadgeStyle(type: ActivityType): {
@@ -107,6 +105,7 @@ export default function ActivitiesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const activities = useKipStore((s) => s.activities);
+  const removeActivity = useKipStore((s) => s.removeActivity);
   const units = useKipStore((s) => s.settings.units);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -159,7 +158,11 @@ export default function ActivitiesScreen() {
           style={[
             styles.journeyCard,
             {
-              backgroundColor: colors.surfaceContainerLow,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderWidth: KIP_BORDER_WIDTH,
+              borderBottomWidth: 3,
+              borderBottomColor: colors.shellShadow,
             },
           ]}
         >
@@ -268,7 +271,7 @@ export default function ActivitiesScreen() {
                       style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}
                       maxFontSizeMultiplier={1.25}
                     >
-                      PRIVACY
+                      STORAGE
                     </Text>
                   </View>
                   <Text
@@ -277,9 +280,25 @@ export default function ActivitiesScreen() {
                       { color: colors.text, fontWeight: '700', marginTop: 4 },
                     ]}
                   >
-                    {formatVisibility(item.visibility)}
+                    Local SQLite
                   </Text>
                 </View>
+
+                <TactilePressable
+                  onPress={() => removeActivity(item.id)}
+                  haptic="light"
+                  accessibilityLabel={`Delete ${item.title}`}
+                  contentStyle={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: KIP_RADII.xs,
+                    backgroundColor: colors.dangerMuted,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <TrashIcon size={16} color={colors.danger} />
+                </TactilePressable>
               </View>
             ) : null}
           </InsetRow>
@@ -302,6 +321,7 @@ export default function ActivitiesScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <KipTopoBackdrop />
       <FlatList
         data={visibleActivities}
         keyExtractor={(item) => item.id}
@@ -323,7 +343,11 @@ export default function ActivitiesScreen() {
               style={[
                 styles.summaryCard,
                 {
-                  backgroundColor: colors.surfaceContainerLow,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: KIP_BORDER_WIDTH,
+                  borderBottomWidth: 3.5,
+                  borderBottomColor: colors.shellShadow,
                 },
               ]}
             >

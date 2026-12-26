@@ -16,6 +16,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../theme/ThemeProvider';
 import {
+  KIP_BORDER_WIDTH,
   KIP_HAIRLINE,
   KIP_RADII,
   KIP_SPACING,
@@ -339,8 +340,10 @@ export function InsetGroupedSection({
           styles.insetSectionCard,
           {
             backgroundColor: colors.surfaceContainerLow,
-            borderColor: colors.outlineVariant,
-            borderWidth: KIP_HAIRLINE,
+            borderColor: colors.border,
+            borderWidth: KIP_BORDER_WIDTH,
+            borderBottomWidth: 3,
+            borderBottomColor: colors.shellShadow,
           },
           contentStyle,
         ]}
@@ -571,7 +574,11 @@ export function FloatingCapsule({
           ? styles.floatingCapsuleHorizontal
           : styles.floatingCapsuleVertical,
         {
-          backgroundColor: colors.surfaceContainerHigh,
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          borderWidth: KIP_BORDER_WIDTH,
+          borderBottomWidth: 3,
+          borderBottomColor: colors.shellShadow,
         },
         floatingShadow,
         style,
@@ -709,26 +716,30 @@ export function TactileButton({
     primary: {
       bg: colors.primary,
       fg: colors.onPrimary,
-      border: 'transparent',
-      borderWidth: 0,
+      border: colors.primaryShadow,
+      borderWidth: KIP_BORDER_WIDTH,
+      bottomWidth: 3.5,
     },
     secondary: {
-      bg: colors.secondaryContainer,
-      fg: colors.onSecondaryContainer,
-      border: 'transparent',
-      borderWidth: 0,
+      bg: colors.surface,
+      fg: colors.text,
+      border: colors.border,
+      borderWidth: KIP_BORDER_WIDTH,
+      bottomWidth: 3,
     },
     destructive: {
       bg: colors.danger,
       fg: colors.onPrimary,
-      border: 'transparent',
-      borderWidth: 0,
+      border: colors.danger,
+      borderWidth: KIP_BORDER_WIDTH,
+      bottomWidth: 3,
     },
     ghost: {
       bg: 'transparent',
       fg: colors.primary,
       border: 'transparent',
       borderWidth: 0,
+      bottomWidth: 0,
     },
   }[variant];
 
@@ -759,7 +770,8 @@ export function TactileButton({
           backgroundColor: palette.bg,
           borderColor: palette.border,
           borderWidth: palette.borderWidth,
-          borderRadius: pill ? KIP_RADII.pill : KIP_RADII.md,
+          borderBottomWidth: palette.bottomWidth,
+          borderRadius: pill ? KIP_RADII.md : KIP_RADII.sm,
         },
       ]}
     >
@@ -809,7 +821,11 @@ export function SegmentedControl<T extends string>({
       accessibilityRole="tablist"
       style={[
         styles.segmentedWell,
-        { backgroundColor: colors.surfaceContainerHigh },
+        {
+          backgroundColor: colors.surfaceContainerHigh,
+          borderColor: colors.border,
+          borderWidth: KIP_BORDER_WIDTH,
+        },
         style,
       ]}
     >
@@ -882,8 +898,10 @@ export function KipCard({
           backgroundColor: elevated
             ? colors.surfaceContainerHigh
             : colors.surfaceContainerLow,
-          borderColor: colors.outlineVariant,
-          borderWidth: KIP_HAIRLINE,
+          borderColor: colors.border,
+          borderWidth: KIP_BORDER_WIDTH,
+          borderBottomWidth: 3,
+          borderBottomColor: colors.shellShadow,
         },
         style,
       ]}

@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import type { ChatMessage } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
+  KIP_BORDER_WIDTH,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -21,6 +22,7 @@ import {
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
+import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import { useKipStore } from '../../src/store/useKipStore';
 import { KipMascot } from '../../src/components/KipMascot';
 import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
@@ -190,6 +192,7 @@ export default function KipAiScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <KipTopoBackdrop />
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -199,7 +202,9 @@ export default function KipAiScreen() {
           style={[
             styles.header,
             {
-              backgroundColor: colors.surfaceContainerLow,
+              backgroundColor: colors.surface,
+              borderBottomColor: colors.border,
+              borderBottomWidth: KIP_BORDER_WIDTH,
               paddingTop: insets.top + KIP_SPACING.sm,
             },
           ]}
@@ -449,7 +454,11 @@ export default function KipAiScreen() {
             style={[
               styles.composerPill,
               {
-                backgroundColor: colors.surfaceContainerHigh,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: KIP_BORDER_WIDTH,
+                borderBottomWidth: 3,
+                borderBottomColor: colors.shellShadow,
               },
               floatingShadow,
             ]}

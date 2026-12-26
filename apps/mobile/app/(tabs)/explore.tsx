@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import type { SavedPlace } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
+  KIP_BORDER_WIDTH,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -21,6 +22,7 @@ import {
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
+import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import { useKipStore } from '../../src/store/useKipStore';
 import {
   CheckCircleIcon,
@@ -30,6 +32,7 @@ import {
   PinIcon,
   PlusIcon,
   SearchIcon,
+  TrashIcon,
   WifiOffIcon,
 } from '../../src/components/KipIcons';
 import {
@@ -67,6 +70,8 @@ export default function ExploreScreen() {
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
   const addSavedPlace = useKipStore((s) => s.addSavedPlace);
+  const removeSavedPlace = useKipStore((s) => s.removeSavedPlace);
+  const setFocusedPlaceId = useKipStore((s) => s.setFocusedPlaceId);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
 
@@ -159,7 +164,7 @@ export default function ExploreScreen() {
   const getBadgeColorForPlace = (label: SavedPlace['label']) => {
     if (label === 'trailhead') return KIP_ICON_BADGE_COLORS.ai;
     if (label === 'home') return KIP_ICON_BADGE_COLORS.maps;
-    if (label === 'work') return KIP_ICON_BADGE_COLORS.sync;
+    if (label === 'work') return KIP_ICON_BADGE_COLORS.preferences;
     return KIP_ICON_BADGE_COLORS.explore;
   };
 
@@ -168,6 +173,7 @@ export default function ExploreScreen() {
       style={[styles.container, { backgroundColor: colors.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <KipTopoBackdrop />
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
@@ -199,7 +205,11 @@ export default function ExploreScreen() {
           style={[
             styles.searchBar,
             {
-              backgroundColor: colors.surfaceContainerHigh,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderWidth: KIP_BORDER_WIDTH,
+              borderBottomWidth: 3,
+              borderBottomColor: colors.shellShadow,
             },
           ]}
         >
@@ -525,9 +535,24 @@ export default function ExploreScreen() {
                 subtitle={`${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)} · ${place.label}`}
                 icon={<PinIcon size={18} color="#FFFFFF" filled />}
                 iconBg={getBadgeColorForPlace(place.label)}
-                rightAccessory={<KipBadge label="Offline" tone="secondary" />}
+                rightAccessory={
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <KipBadge label="Offline" tone="secondary" />
+                    <TactilePressable
+                      onPress={() => {
+                        removeSavedPlace(place.id);
+                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      }}
+                      accessibilityLabel={`Delete ${place.name}`}
+                      contentStyle={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <TrashIcon size={16} color={colors.danger} />
+                    </TactilePressable>
+                  </View>
+                }
                 showChevron
                 onPress={() => {
+                  setFocusedPlaceId(place.id);
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   router.push('/(tabs)');
                 }}

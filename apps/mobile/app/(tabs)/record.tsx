@@ -5,12 +5,14 @@ import * as Haptics from 'expo-haptics';
 import type { ActivityRecord, ActivityType } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
+  KIP_BORDER_WIDTH,
   KIP_RADII,
   KIP_SPACING,
   KIP_TABULAR_NUMS,
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
+import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import {
   ACTIVITY_TYPE_LABELS,
   formatDistance,
@@ -263,6 +265,7 @@ export default function RecordScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <KipTopoBackdrop />
       <ScrollView
         style={styles.container}
         contentContainerStyle={[
@@ -451,7 +454,7 @@ export default function RecordScreen() {
                 ? 'RECORDING OFFLINE'
                 : isPaused
                   ? 'PAUSED'
-                  : `READY · ${defaultVisibility.toUpperCase()}`}
+                  : 'READY · OFFLINE SQLITE'}
             </Text>
           </View>
 
@@ -510,7 +513,13 @@ export default function RecordScreen() {
           <View
             style={[
               styles.metricsSurface,
-              { backgroundColor: colors.surfaceContainerLow },
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: KIP_BORDER_WIDTH,
+                borderBottomWidth: 3,
+                borderBottomColor: colors.shellShadow,
+              },
             ]}
           >
             <View style={styles.railCol}>

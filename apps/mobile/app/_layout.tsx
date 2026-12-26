@@ -1,15 +1,18 @@
 import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as Network from 'expo-network';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KipThemeProvider, useKipTheme } from '../src/theme/ThemeProvider';
 import { initializeKipDatabase } from '../src/database/client';
 import { hydrateStoreFromDatabase } from '../src/database/repository';
 import { useKipStore } from '../src/store/useKipStore';
+import { configureNotificationChannels } from '../src/services/notifications';
 
 function RootNavigator() {
   const { colors, isDark } = useKipTheme();
   const hydrateFromDisk = useKipStore((s) => s.hydrateFromDisk);
+  const setIsOffline = useKipStore((s) => s.setIsOffline);
 
   useEffect(() => {
     void initializeKipDatabase()
@@ -22,7 +25,25 @@ function RootNavigator() {
       .catch(() => {
         // Handled gracefully in UI; local store remains responsive
       });
-  }, [hydrateFromDisk]);
+
+    void configureNotificationChannels().catch(() => {});
+
+    void Network.getNetworkStateAsync()
+      .then((state) => {
+        const online = Boolean(state.isConnected && state.isInternetReachable !== false);
+        setIsOffline(!online);
+      })
+      .catch(() => {});
+
+    const sub = Network.addNetworkStateListener?.((state) => {
+      const online = Boolean(state.isConnected && state.isInternetReachable !== false);
+      setIsOffline(!online);
+    });
+
+    return () => {
+      sub?.remove?.();
+    };
+  }, [hydrateFromDisk, setIsOffline]);
 
   return (
     <>

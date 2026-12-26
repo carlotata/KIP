@@ -4,7 +4,7 @@ const config: ExpoConfig = {
   name: 'KIP',
   slug: 'kip-pathfinder',
   scheme: 'kip',
-  version: '0.2.0',
+  version: '0.2.1',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   icon: './assets/kip/icon.png',
@@ -37,11 +37,19 @@ const config: ExpoConfig = {
       'FOREGROUND_SERVICE',
       'FOREGROUND_SERVICE_LOCATION',
       'POST_NOTIFICATIONS',
+      'REQUEST_INSTALL_PACKAGES',
     ],
   },
   plugins: [
     'expo-router',
     'expo-sqlite',
+    [
+      'expo-notifications',
+      {
+        icon: './assets/kip/icon.png',
+        color: '#0B6E4F',
+      },
+    ],
     [
       'expo-location',
       {

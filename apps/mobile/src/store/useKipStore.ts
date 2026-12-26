@@ -39,19 +39,25 @@ export interface KipAppState {
   activities: ActivityRecord[];
   activeActivity: ActivityRecord | null;
   activeRoute: RouteResult | null;
+  focusedPlaceId: string | null;
   aiModels: AIModelSpec[];
   loadedAiModelId: string | null;
   messages: ChatMessage[];
 
   completeOnboarding: () => void;
+  setIsOffline: (offline: boolean) => void;
   setMascotState: (state: MascotState) => void;
   setCurrentLocation: (coords: Coordinates, accuracyMeters: number) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   setOfflineRegions: (regions: OfflineRegion[]) => void;
   addSavedPlace: (place: SavedPlace) => void;
+  removeSavedPlace: (placeId: string) => void;
+  setFocusedPlaceId: (placeId: string | null) => void;
   addPrivacyZone: (zone: PrivacyZone) => void;
+  removePrivacyZone: (zoneId: string) => void;
   setActiveActivity: (activity: ActivityRecord | null) => void;
   saveCompletedActivity: (activity: ActivityRecord) => void;
+  removeActivity: (activityId: string) => void;
   setActiveRoute: (route: RouteResult | null) => void;
   appendMessage: (msg: ChatMessage) => void;
   setAiModels: (models: AIModelSpec[]) => void;
@@ -102,11 +108,13 @@ export const useKipStore = create<KipAppState>((set) => ({
   activities: [],
   activeActivity: null,
   activeRoute: null,
+  focusedPlaceId: null,
   aiModels: CURATED_GGUF_MODELS,
   loadedAiModelId: null,
   messages: [],
 
   completeOnboarding: () => set({ onboardingCompleted: true }),
+  setIsOffline: (isOffline) => set({ isOffline }),
   setMascotState: (mascotState) => set({ mascotState }),
   setCurrentLocation: (coords, accuracyMeters) =>
     set({ currentLocation: coords, gpsAccuracyMeters: accuracyMeters }),
@@ -122,11 +130,21 @@ export const useKipStore = create<KipAppState>((set) => ({
       void persistSavedPlace(place).catch(() => {});
       return { savedPlaces: [place, ...s.savedPlaces] };
     }),
+  removeSavedPlace: (placeId) =>
+    set((s) => ({
+      savedPlaces: s.savedPlaces.filter((p) => p.id !== placeId),
+      focusedPlaceId: s.focusedPlaceId === placeId ? null : s.focusedPlaceId,
+    })),
+  setFocusedPlaceId: (focusedPlaceId) => set({ focusedPlaceId }),
   addPrivacyZone: (zone) =>
     set((s) => {
       void persistPrivacyZone(zone).catch(() => {});
       return { privacyZones: [zone, ...s.privacyZones] };
     }),
+  removePrivacyZone: (zoneId) =>
+    set((s) => ({
+      privacyZones: s.privacyZones.filter((z) => z.id !== zoneId),
+    })),
   setActiveActivity: (activeActivity) => {
     if (activeActivity) {
       void persistActivity(activeActivity).catch(() => {});
@@ -141,6 +159,10 @@ export const useKipStore = create<KipAppState>((set) => ({
         activities: [activity, ...s.activities.filter((a) => a.id !== activity.id)],
       };
     }),
+  removeActivity: (activityId) =>
+    set((s) => ({
+      activities: s.activities.filter((a) => a.id !== activityId),
+    })),
   setActiveRoute: (activeRoute) => set({ activeRoute }),
   appendMessage: (msg) =>
     set((s) => {

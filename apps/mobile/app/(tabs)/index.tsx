@@ -12,6 +12,7 @@ import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
+  KIP_BORDER_WIDTH,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
@@ -49,7 +50,6 @@ export default function MapScreen() {
 
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [recenterNonce, setRecenterNonce] = useState(0);
 
   const isOffline = useKipStore((s) => s.isOffline);
@@ -60,6 +60,8 @@ export default function MapScreen() {
   const activeRoute = useKipStore((s) => s.activeRoute);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
   const addSavedPlace = useKipStore((s) => s.addSavedPlace);
+  const selectedPlaceId = useKipStore((s) => s.focusedPlaceId);
+  const setSelectedPlaceId = useKipStore((s) => s.setFocusedPlaceId);
   const units = useKipStore((s) => s.settings.units);
   const setActiveRoute = useKipStore((s) => s.setActiveRoute);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
@@ -186,7 +188,11 @@ export default function MapScreen() {
             contentStyle={[
               styles.searchPill,
               {
-                backgroundColor: colors.surfaceContainerHigh,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderWidth: KIP_BORDER_WIDTH,
+                borderBottomWidth: 3,
+                borderBottomColor: colors.shellShadow,
               },
               floatingShadow,
             ]}
@@ -332,6 +338,8 @@ export default function MapScreen() {
           styles.sheetShell,
           {
             backgroundColor: colors.sheetBackdrop,
+            borderTopColor: colors.border,
+            borderTopWidth: KIP_BORDER_WIDTH,
           },
           floatingShadow,
         ]}
@@ -552,8 +560,8 @@ export default function MapScreen() {
                     <TactilePressable
                       key={place.id}
                       onPress={() =>
-                        setSelectedPlaceId((prev) =>
-                          prev === place.id ? null : place.id,
+                        setSelectedPlaceId(
+                          selectedPlaceId === place.id ? null : place.id,
                         )
                       }
                       haptic="selection"
