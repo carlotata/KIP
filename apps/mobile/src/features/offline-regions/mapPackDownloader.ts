@@ -7,6 +7,7 @@ import {
   buildLocalRoutingGraphForBbox,
   createLocalAreaRegionDraft,
   fetchLocalPlacesInBbox,
+  getMaxZoomForRadius,
   type MapRadiusKm,
 } from './localRadiusPack';
 import { hydrateRegionStatus } from './readiness';
@@ -174,7 +175,10 @@ export async function downloadLocalRadiusMapPack(params: {
       draft.bbox,
       maxZoom,
       (pct) => {
-        onProgress?.(Math.min(92, Math.max(18, Math.round(pct))));
+        // Show the real pack progress. Keep 100 for a verified pack, so the
+        // bar does not sit at a made-up cap while the last tiles finish.
+        const real = Math.max(0, Math.min(100, pct));
+        onProgress?.(Math.round(18 + (real / 100) * 81));
       },
       params.signal,
     ),
@@ -245,10 +249,6 @@ function buildDownloadedRegion(params: {
   });
 
   return { region, places };
-}
-
-function getMaxZoomForRadius(radiusKm: number): number {
-  return radiusKm <= 5 ? 15 : radiusKm <= 15 ? 14 : 13;
 }
 
 /** Deletes a native pack that never finished, so a retry starts clean. */

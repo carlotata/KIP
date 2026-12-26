@@ -11,6 +11,12 @@ import { recoverPendingMapPack } from '../src/features/offline-regions/pendingPa
 import { useDownloadJob } from '../src/features/offline-regions/downloadJob';
 import { useKipStore } from '../src/store/useKipStore';
 import { configureNotificationChannels } from '../src/services/notifications';
+import { UpdateModal } from '../src/components/UpdateModal';
+import {
+  maybeOpenUpdatePrompt,
+  snoozeUpdatePrompt,
+  useUpdatePrompt,
+} from '../src/features/updates/updatePrompt';
 
 function RootNavigator() {
   const { colors } = useKipTheme();
@@ -19,6 +25,7 @@ function RootNavigator() {
 
   const hydrated = useKipStore((s) => s.hydrated);
   const onboardingCompleted = useKipStore((s) => s.onboardingCompleted);
+  const legalAccepted = useKipStore((s) => s.legalAccepted);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
   const hydrateFromDisk = useKipStore((s) => s.hydrateFromDisk);
   const markHydrated = useKipStore((s) => s.markHydrated);
@@ -62,6 +69,18 @@ function RootNavigator() {
 
   const hasMapDownloaded = hasAnyDownloadedOfflineMap(offlineRegions);
   const downloadRunning = useDownloadJob((s) => s.status === 'downloading');
+  const updatePromptVisible = useUpdatePrompt((s) => s.visible);
+  const closeUpdatePrompt = useUpdatePrompt((s) => s.close);
+
+  // Ask about a new release once per start, on any screen. The popup has a
+  // Later button, and Later keeps KIP quiet for a day.
+  useEffect(() => {
+    if (!hydrated || !legalAccepted) return;
+    const timer = setTimeout(() => {
+      void maybeOpenUpdatePrompt();
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [hydrated, legalAccepted]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -69,10 +88,25 @@ function RootNavigator() {
     // map screen gate shows the progress, and the map opens when it finishes.
     if (downloadRunning) return;
     const inOnboarding = segments[0] === 'onboarding';
-    if ((!onboardingCompleted || !hasMapDownloaded) && !inOnboarding) {
+    const inLegal = segments[0] === 'legal';
+    if (inOnboarding || inLegal) return;
+    // The terms gate comes first: no map download runs before the user agrees.
+    if (!legalAccepted) {
+      router.replace('/legal?gate=1');
+      return;
+    }
+    if (!onboardingCompleted || !hasMapDownloaded) {
       router.replace('/onboarding');
     }
-  }, [downloadRunning, hasMapDownloaded, hydrated, onboardingCompleted, router, segments]);
+  }, [
+    downloadRunning,
+    hasMapDownloaded,
+    hydrated,
+    legalAccepted,
+    onboardingCompleted,
+    router,
+    segments,
+  ]);
 
   return (
     <>
@@ -91,7 +125,20 @@ function RootNavigator() {
             gestureEnabled: false,
           }}
         />
+        <Stack.Screen
+          name="legal"
+          options={{
+            gestureEnabled: false,
+          }}
+        />
       </Stack>
+      <UpdateModal
+        visible={updatePromptVisible}
+        onClose={() => {
+          closeUpdatePrompt();
+          void snoozeUpdatePrompt();
+        }}
+      />
     </>
   );
 }

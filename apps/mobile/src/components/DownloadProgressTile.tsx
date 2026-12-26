@@ -30,6 +30,10 @@ export function DownloadProgressTile({
 }: DownloadProgressTileProps) {
   const { colors } = useKipTheme();
   const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
+  // At the end the last tiles and the save step take time. Say so, instead
+  // of leaving a bar that looks stuck.
+  const displayNote =
+    pct >= 97 ? 'Almost done. KIP is saving the map to your device.' : note;
 
   return (
     <View
@@ -75,7 +79,7 @@ export function DownloadProgressTile({
       ) : null}
 
       <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
-        {note}
+        {displayNote}
       </Text>
 
       {onCancel ? (

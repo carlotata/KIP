@@ -30,6 +30,7 @@ export interface KipAppState {
   initialized: boolean;
   hydrated: boolean;
   onboardingCompleted: boolean;
+  legalAccepted: boolean;
   isOffline: boolean;
   mascotState: MascotState;
   currentLocation: Coordinates | null;
@@ -52,6 +53,7 @@ export interface KipAppState {
 
   markHydrated: () => void;
   completeOnboarding: () => void;
+  acceptLegalTerms: () => void;
   setIsOffline: (offline: boolean) => void;
   setMascotState: (state: MascotState) => void;
   setCurrentLocation: (coords: Coordinates, accuracyMeters: number) => void;
@@ -134,6 +136,7 @@ export const useKipStore = create<KipAppState>((set) => ({
   initialized: true,
   hydrated: false,
   onboardingCompleted: false,
+  legalAccepted: false,
   isOffline: true,
   mascotState: 'idle',
   currentLocation: null,
@@ -158,6 +161,10 @@ export const useKipStore = create<KipAppState>((set) => ({
   completeOnboarding: () => {
     void persistKeyValue('onboarding_completed', 'true').catch(() => {});
     set({ onboardingCompleted: true });
+  },
+  acceptLegalTerms: () => {
+    void persistKeyValue('legal_accepted_v1', 'true').catch(() => {});
+    set({ legalAccepted: true });
   },
   setIsOffline: (isOffline) => set({ isOffline }),
   setMascotState: (mascotState) => set({ mascotState }),
@@ -282,6 +289,7 @@ export const useKipStore = create<KipAppState>((set) => ({
     set((s) => ({
       hydrated: true,
       onboardingCompleted: data.onboardingCompleted,
+      legalAccepted: data.legalAccepted,
       offlineRegions: parsePersistedRegions(data.offlineRegionsJson),
       offlineDestinations: parsePersistedDestinations(data.offlineDestinationsJson),
       activities: data.activities,

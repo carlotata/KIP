@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
 import type { SavedPlace } from '@kip/shared-types';
@@ -36,14 +37,17 @@ import {
   WifiOffIcon,
 } from '../../src/components/KipIcons';
 import {
-  InsetGroupedSection,
-  InsetRow,
   KipBadge,
-  LargeTitleHeader,
   SheetGrabber,
   TactileButton,
   TactilePressable,
 } from '../../src/components/KipUI';
+import {
+  KipLensHeader,
+  PanelBlock,
+  SetupPanel,
+  SetupRow,
+} from '../../src/components/KipPanels';
 
 const CATEGORIES = ['All', 'Favorite', 'Trailhead', 'Home', 'Work'] as const;
 const SAVE_LABELS: Array<{ label: string; value: SavedPlace['label'] }> = [
@@ -56,6 +60,7 @@ const SAVE_LABELS: Array<{ label: string; value: SavedPlace['label'] }> = [
 export default function ExploreScreen() {
   const { colors } = useKipTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -201,24 +206,36 @@ export default function ExploreScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <LargeTitleHeader
-          title="Explore"
-          subtitle={
-            isOffline
-              ? 'Offline discovery & saved pins'
-              : `${savedPlaces.length} saved offline place${savedPlaces.length === 1 ? '' : 's'}`
+        <KipLensHeader
+          includeTopInset
+          topInset={insets.top}
+          statusLabel={isOffline ? 'GPS LOCK · OFFLINE' : 'GPS LOCK'}
+          title="Places"
+          subtitle={`${savedPlaces.length} pinned place${savedPlaces.length === 1 ? '' : 's'} saved on this phone`}
+          mascot={<PinIcon size={30} color={colors.primary} filled />}
+          chips={[{ label: 'SAVED OFFLINE', live: true }, { label: 'NO CLOUD' }]}
+          rightAccessory={
+            <TactilePressable
+              onPress={handleOpenAddSheet}
+              haptic="light"
+              accessibilityLabel={
+                showAddForm ? 'Close save place form' : 'Save a new offline place'
+              }
+              contentStyle={[
+                styles.headerActionBtn,
+                {
+                  backgroundColor: colors.primary,
+                  borderColor: colors.primaryShadow,
+                },
+              ]}
+            >
+              {showAddForm ? (
+                <CloseIcon size={16} color={colors.onPrimary} />
+              ) : (
+                <PlusIcon size={18} color={colors.onPrimary} />
+              )}
+            </TactilePressable>
           }
-          rightActionIcon={
-            showAddForm ? (
-              <CloseIcon size={18} color={colors.onSecondaryContainer} />
-            ) : (
-              <PlusIcon size={20} color={colors.onSecondaryContainer} />
-            )
-          }
-          rightActionAccessibilityLabel={
-            showAddForm ? 'Close save place form' : 'Save a new offline place'
-          }
-          onRightAction={handleOpenAddSheet}
         />
 
         {/* Material 3 Expressive 56dp Search Bar */}
@@ -456,16 +473,18 @@ export default function ExploreScreen() {
         ) : null}
 
         {/* Offline Search Status */}
-        <InsetGroupedSection
-          title="Offline Search"
+        <SetupPanel
+          kicker="01 / SEARCH"
+          title="Offline search index"
+          caption="Names and pins work with zero signal."
           footer={
             searchReadyRegions.length > 0
               ? `Searching ${searchReadyRegions.length} local region index${searchReadyRegions.length === 1 ? '' : 'es'} completely offline.`
-              : 'Your saved places work 100% offline. Download a regional search index in Profile to search POIs without signal.'
+              : 'Your saved places work 100% offline. Download a map area to add local place search.'
           }
         >
-          <InsetRow
-            title="Local Search Index"
+          <SetupRow
+            title="Local search index"
             subtitle={
               searchReadyRegions.length > 0
                 ? `${searchReadyRegions.length} region${searchReadyRegions.length === 1 ? '' : 's'} verified`
@@ -473,17 +492,14 @@ export default function ExploreScreen() {
             }
             icon={
               searchReadyRegions.length > 0 ? (
-                <CheckCircleIcon size={18} color="#FFFFFF" filled />
+                <CheckCircleIcon size={16} color={colors.primary} filled />
               ) : (
-                <WifiOffIcon size={18} color="#FFFFFF" />
+                <WifiOffIcon size={16} color={colors.primary} />
               )
             }
-            iconBg={
-              searchReadyRegions.length > 0
-                ? KIP_ICON_BADGE_COLORS.ai
-                : KIP_ICON_BADGE_COLORS.privacy
-            }
-            rightAccessory={
+            onPress={() => router.push('/(tabs)/profile')}
+            last
+            accessory={
               <KipBadge
                 label={
                   searchReadyRegions.length > 0
@@ -495,19 +511,19 @@ export default function ExploreScreen() {
                 tone={searchReadyRegions.length > 0 ? 'success' : 'accent'}
               />
             }
-            showChevron
-            onPress={() => router.push('/(tabs)/profile')}
-            accessibilityLabel="Manage offline search indexes in Profile"
           />
-        </InsetGroupedSection>
+        </SetupPanel>
 
         {/* Saved Offline Places */}
-        <InsetGroupedSection
-          title={`Saved Offline Places (${filteredSaved.length})`}
-          actionLabel={showAddForm ? 'Done' : '+ Save Place'}
+        <SetupPanel
+          kicker="02 / PINNED PLACES"
+          title={`Saved places (${filteredSaved.length})`}
+          caption="Tap a pin to show it on the map. Everything is stored locally."
+          actionLabel={showAddForm ? 'DONE' : '+ SAVE PLACE'}
           onAction={handleOpenAddSheet}
         >
           {filteredSaved.length === 0 ? (
+            <PanelBlock last>
             <View style={styles.emptyState}>
               <View
                 style={[
@@ -548,27 +564,29 @@ export default function ExploreScreen() {
                 />
               ) : null}
             </View>
+            </PanelBlock>
           ) : (
-            filteredSaved.map((place) => (
-              <InsetRow
+            filteredSaved.map((place, index) => (
+              <SetupRow
                 key={place.id}
                 title={place.name}
                 subtitle={`${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)} · ${place.label}`}
-                icon={<PinIcon size={18} color="#FFFFFF" filled />}
-                iconBg={getBadgeColorForPlace(place.label)}
-                rightAccessory={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                icon={<PinIcon size={16} color={getBadgeColorForPlace(place.label)} filled />}
+                last={index === filteredSaved.length - 1}
+                onPress={() => {
+                  setFocusedPlaceId(place.id);
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  router.push('/(tabs)');
+                }}
+                accessory={
+                  <View style={styles.rowActions}>
                     <TactilePressable
                       onPress={() => handleStartEditPlace(place)}
                       accessibilityLabel={`Edit ${place.name}`}
-                      contentStyle={{
-                        paddingHorizontal: 10,
-                        height: 30,
-                        borderRadius: KIP_RADII.pill,
-                        backgroundColor: colors.secondaryContainer,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
+                      contentStyle={[
+                        styles.editPill,
+                        { backgroundColor: colors.secondaryContainer },
+                      ]}
                     >
                       <Text
                         style={[
@@ -576,7 +594,7 @@ export default function ExploreScreen() {
                           { color: colors.onSecondaryContainer },
                         ]}
                       >
-                        Edit
+                        EDIT
                       </Text>
                     </TactilePressable>
                     <TactilePressable
@@ -585,23 +603,16 @@ export default function ExploreScreen() {
                         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                       }}
                       accessibilityLabel={`Delete ${place.name}`}
-                      contentStyle={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+                      contentStyle={styles.rowDeleteBtn}
                     >
-                      <TrashIcon size={16} color={colors.danger} />
+                      <TrashIcon size={15} color={colors.danger} />
                     </TactilePressable>
                   </View>
                 }
-                showChevron
-                onPress={() => {
-                  setFocusedPlaceId(place.id);
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  router.push('/(tabs)');
-                }}
-                accessibilityLabel={`${place.name}, ${place.label}, saved offline`}
               />
             ))
           )}
-        </InsetGroupedSection>
+        </SetupPanel>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -700,6 +711,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: KIP_SPACING.md,
     marginTop: KIP_SPACING.lg,
+  },
+  headerActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  editPill: {
+    paddingHorizontal: 9,
+    height: 28,
+    borderRadius: KIP_RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowDeleteBtn: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyState: {
     alignItems: 'center',

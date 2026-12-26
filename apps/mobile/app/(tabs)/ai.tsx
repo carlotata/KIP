@@ -2,7 +2,6 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -28,8 +27,7 @@ import { KipMascot } from '../../src/components/KipMascot';
 import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
 import { ArrowUpIcon, CpuIcon, StopIcon } from '../../src/components/KipIcons';
 import { TactilePressable } from '../../src/components/KipUI';
-
-const KIP_FAVICON = require('../../assets/kip/favicon.png');
+import { Kicker, KipLensHeader } from '../../src/components/KipPanels';
 
 const QUICK_QUESTIONS = [
   'How far did I travel this week?',
@@ -146,52 +144,44 @@ export default function KipAiScreen() {
     >
       <KipTopoBackdrop />
 
-      {/* Top Cartridge Bar matching Landing Page AI Panel */}
+      {/* Handheld lens header, in the landing page AI panel style */}
       <View
         style={[
-          styles.header,
-          {
-            backgroundColor: colors.shell,
-            borderBottomColor: colors.border,
-            paddingTop: Math.max(insets.top + 8, 14),
-          },
+          styles.headerWrap,
+          { paddingTop: Math.max(insets.top + 12, 18) },
         ]}
       >
-        <View style={styles.brandRow}>
-          <Image source={KIP_FAVICON} style={styles.headerFavicon} />
-          <View>
-            <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
-              KIP GUIDE · OFFLINE
-            </Text>
-            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
-              {loadedAiModelId ? `MODEL: ${loadedAiModelId}` : 'PRIVATE ON-DEVICE'}
-            </Text>
-          </View>
-        </View>
-
-        <TactilePressable
-          onPress={() => router.push('/(tabs)/profile')}
-          haptic="light"
-          accessibilityLabel="Load offline AI model"
-          contentStyle={[
-            styles.modelsBtn,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              borderBottomColor: colors.shellShadow,
-            },
-          ]}
-        >
-          <CpuIcon size={15} color={colors.primary} />
-          <Text
-            style={[
-              KIP_TYPOGRAPHY.footnote,
-              { color: colors.text, fontWeight: '800' },
-            ]}
-          >
-            Models
-          </Text>
-        </TactilePressable>
+        <KipLensHeader
+          statusLabel={loadedAiModelId ? 'MODEL LOADED' : 'ON-DEVICE AI'}
+          title="Ask KIP"
+          subtitle="Private answers from your phone. No internet."
+          mascot={<KipMascot state="idle" size={48} />}
+          chips={[{ label: '100% PRIVATE', live: true }, { label: 'OFFLINE' }]}
+          rightAccessory={
+            <TactilePressable
+              onPress={() => router.push('/(tabs)/profile')}
+              haptic="light"
+              accessibilityLabel="Load offline AI model"
+              contentStyle={[
+                styles.modelsBtn,
+                {
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <CpuIcon size={15} color={colors.primary} />
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.caption,
+                  { color: colors.text, fontWeight: '800' },
+                ]}
+              >
+                MODELS
+              </Text>
+            </TactilePressable>
+          }
+        />
       </View>
 
       <FlatList
@@ -231,6 +221,10 @@ export default function KipAiScreen() {
             >
               All answers run privately on your phone with zero internet.
             </Text>
+
+            <View style={styles.quickKicker}>
+              <Kicker>01 / QUICK ASKS</Kicker>
+            </View>
 
             <View style={styles.quickCol}>
               {QUICK_QUESTIONS.map((q) => (
@@ -349,23 +343,13 @@ export default function KipAiScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  headerWrap: {
     paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: 12,
-    borderBottomWidth: 1.5,
+    paddingBottom: KIP_SPACING.sm,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  headerFavicon: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
+  quickKicker: {
+    marginTop: KIP_SPACING.lg,
+    alignSelf: 'flex-start',
   },
   modelsBtn: {
     minHeight: 38,
@@ -389,7 +373,7 @@ const styles = StyleSheet.create({
   quickCol: {
     width: '100%',
     gap: 8,
-    marginTop: KIP_SPACING.lg,
+    marginTop: KIP_SPACING.sm,
   },
   quickChip: {
     minHeight: KIP_TOUCH_TARGET,

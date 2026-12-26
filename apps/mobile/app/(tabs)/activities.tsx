@@ -45,10 +45,10 @@ import {
 import {
   InsetRow,
   KipBadge,
-  LargeTitleHeader,
   TactileButton,
   TactilePressable,
 } from '../../src/components/KipUI';
+import { Kicker, KipLensHeader } from '../../src/components/KipPanels';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -333,11 +333,44 @@ export default function ActivitiesScreen() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View>
-            <LargeTitleHeader
-              title="History"
-              rightActionLabel="Back"
-              onRightAction={() => router.replace('/(tabs)/record')}
+            <KipLensHeader
+              includeTopInset
+              topInset={insets.top}
+              statusLabel="TRIP LOG"
+              title="Journey history"
+              subtitle={
+                visibleActivities.length === 0
+                  ? 'No trips saved yet'
+                  : `${visibleActivities.length} trip${visibleActivities.length === 1 ? '' : 's'} · ${formatDistance(weeklyStats.distanceMeters, units)} this week`
+              }
+              mascot={<KipMascot state="idle" size={50} />}
+              chips={[{ label: 'ON DEVICE', live: true }, { label: 'SQLITE' }]}
+              rightAccessory={
+                <TactilePressable
+                  onPress={() => router.replace('/(tabs)/record')}
+                  haptic="light"
+                  accessibilityLabel="Back to timer"
+                  contentStyle={[
+                    styles.backBtn,
+                    {
+                      backgroundColor: colors.surfaceContainerHigh,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.caption,
+                      { color: colors.text, fontWeight: '800' },
+                    ]}
+                  >
+                    BACK
+                  </Text>
+                </TactilePressable>
+              }
             />
+
+            <Kicker>01 / WEEK</Kicker>
 
             {/* Expressive 7-Day Activity Summary Card */}
             <View
@@ -483,16 +516,13 @@ export default function ActivitiesScreen() {
             </View>
 
             {visibleActivities.length > 0 ? (
-              <Text
-                accessibilityRole="header"
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  styles.sectionLabel,
-                  { color: colors.primary },
-                ]}
-              >
-                Recorded Journeys
-              </Text>
+              <View style={styles.sectionLabelRow}>
+                <Kicker>02 / JOURNEYS</Kicker>
+                <KipBadge
+                  label={`${visibleActivities.length}`}
+                  tone="neutral"
+                />
+              </View>
             ) : null}
           </View>
         }
@@ -561,7 +591,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: KIP_SPACING.lg,
   },
   summaryCard: {
-    borderRadius: KIP_RADII.sheet,
+    marginTop: KIP_SPACING.xs,
+    borderRadius: KIP_RADII.lg,
     padding: KIP_SPACING.section,
   },
   summaryTop: {
@@ -592,11 +623,21 @@ const styles = StyleSheet.create({
   chartWrap: {
     marginTop: KIP_SPACING.lg,
   },
-  sectionLabel: {
-    fontWeight: '700',
+  sectionLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: KIP_SPACING.xs,
     marginTop: KIP_SPACING.xl,
     marginBottom: KIP_SPACING.sm,
+  },
+  backBtn: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: KIP_BORDER_WIDTH,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   journeyCard: {
     borderRadius: KIP_RADII.lg,

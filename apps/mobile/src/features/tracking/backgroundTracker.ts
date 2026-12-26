@@ -20,6 +20,47 @@ interface ActiveTrackingContext {
 }
 
 let activeContext: ActiveTrackingContext | null = null;
+/** Used when the background task cannot run; GPS still records while the app is open. */
+let foregroundWatch: Location.LocationSubscription | null = null;
+
+function ingestLocation(loc: Location.LocationObject): void {
+  if (!activeContext) return;
+  const sample: GpsSample = {
+    latitude: loc.coords.latitude,
+    longitude: loc.coords.longitude,
+    altitude: loc.coords.altitude ?? null,
+    altitudeAccuracy: loc.coords.altitudeAccuracy ?? null,
+    accuracy: loc.coords.accuracy ?? 999,
+    speed: loc.coords.speed !== null && loc.coords.speed >= 0 ? loc.coords.speed : null,
+    heading: loc.coords.heading !== null && loc.coords.heading >= 0 ? loc.coords.heading : null,
+    timestamp: loc.timestamp,
+  };
+
+  const decision = activeContext.processor.ingest(sample);
+  if (!decision.accepted) return;
+  void activeContext.sink
+    .onAcceptedSample(activeContext.activityId, sample, activeContext.processor.serialize())
+    .catch(() => {
+      // Persistence errors are retried on the next sample; never crash the GPS task.
+    });
+}
+
+async function startForegroundWatch(): Promise<void> {
+  if (foregroundWatch) return;
+  foregroundWatch = await Location.watchPositionAsync(
+    {
+      accuracy: Location.Accuracy.BestForNavigation,
+      timeInterval: 2000,
+      distanceInterval: 3,
+    },
+    (loc) => ingestLocation(loc),
+  );
+}
+
+function stopForegroundWatch(): void {
+  foregroundWatch?.remove();
+  foregroundWatch = null;
+}
 
 /**
  * Isolated background GPS task handler.
@@ -34,29 +75,7 @@ if (!TaskManager.isTaskDefined(KIP_BACKGROUND_LOCATION_TASK)) {
 
     const { locations } = data as { locations: Location.LocationObject[] };
     for (const loc of locations) {
-      const sample: GpsSample = {
-        latitude: loc.coords.latitude,
-        longitude: loc.coords.longitude,
-        altitude: loc.coords.altitude ?? null,
-        altitudeAccuracy: loc.coords.altitudeAccuracy ?? null,
-        accuracy: loc.coords.accuracy ?? 999,
-        speed: loc.coords.speed !== null && loc.coords.speed >= 0 ? loc.coords.speed : null,
-        heading: loc.coords.heading !== null && loc.coords.heading >= 0 ? loc.coords.heading : null,
-        timestamp: loc.timestamp,
-      };
-
-      const decision = activeContext.processor.ingest(sample);
-      if (decision.accepted) {
-        try {
-          await activeContext.sink.onAcceptedSample(
-            activeContext.activityId,
-            sample,
-            activeContext.processor.serialize(),
-          );
-        } catch {
-          // Persistence errors are retried on the next sample; never crash the GPS task.
-        }
-      }
+      ingestLocation(loc);
     }
   });
 }
@@ -121,32 +140,40 @@ export async function startBackgroundTrackingSession(params: {
   }
 
   if (perms.backgroundGranted) {
-    const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(
-      KIP_BACKGROUND_LOCATION_TASK,
-    );
-    if (!alreadyStarted) {
-      await Location.startLocationUpdatesAsync(KIP_BACKGROUND_LOCATION_TASK, {
-        accuracy: Location.Accuracy.BestForNavigation,
-        timeInterval: 2000,
-        distanceInterval: 3,
-        deferredUpdatesInterval: 5000,
-        showsBackgroundLocationIndicator: true,
-        foregroundService: {
-          notificationTitle: 'KIP is recording your journey',
-          notificationBody: 'GPS tracking active offline. Tap to return to KIP.',
-          notificationColor: '#0B6E4F',
-        },
-      });
+    try {
+      const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(
+        KIP_BACKGROUND_LOCATION_TASK,
+      );
+      if (!alreadyStarted) {
+        await Location.startLocationUpdatesAsync(KIP_BACKGROUND_LOCATION_TASK, {
+          accuracy: Location.Accuracy.BestForNavigation,
+          timeInterval: 2000,
+          distanceInterval: 3,
+          deferredUpdatesInterval: 5000,
+          showsBackgroundLocationIndicator: true,
+          foregroundService: {
+            notificationTitle: 'KIP is recording your journey',
+            notificationBody: 'GPS tracking active offline. Tap to return to KIP.',
+            notificationColor: '#0B6E4F',
+          },
+        });
+      }
+      return { backgroundActive: true };
+    } catch {
+      // Fall through to the foreground watcher, so the trip still tracks.
     }
-    return { backgroundActive: true };
   }
 
+  // No background permission, or the background task failed to start. Track
+  // automatically while the app is open, so distance never stays at zero.
+  await startForegroundWatch();
   return { backgroundActive: false };
 }
 
 export async function stopBackgroundTrackingSession(): Promise<SerializedTrackState | null> {
   const snapshot = activeContext?.processor.serialize() ?? null;
   activeContext = null;
+  stopForegroundWatch();
 
   const isRunning = await Location.hasStartedLocationUpdatesAsync(
     KIP_BACKGROUND_LOCATION_TASK,

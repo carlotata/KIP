@@ -26,6 +26,7 @@ export interface HydratedKipData {
   messages: ChatMessage[];
   settingsPatch: Partial<AppSettings> | null;
   onboardingCompleted: boolean;
+  legalAccepted: boolean;
   offlineRegionsJson: string | null;
   offlineDestinationsJson: string | null;
 }
@@ -148,6 +149,8 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
 
   const onboardingRow = settingRows.find((r) => r.key === 'onboarding_completed');
   const onboardingCompleted = onboardingRow?.valueJson === 'true';
+  const legalRow = settingRows.find((r) => r.key === 'legal_accepted_v1');
+  const legalAccepted = legalRow?.valueJson === 'true';
 
   const regionsRow = settingRows.find((r) => r.key === 'offline_regions_v1');
   const destRow = settingRows.find((r) => r.key === 'offline_destinations_v1');
@@ -160,6 +163,7 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
     messages: mappedMessages,
     settingsPatch,
     onboardingCompleted,
+    legalAccepted,
     offlineRegionsJson: regionsRow?.valueJson ?? null,
     offlineDestinationsJson: destRow?.valueJson ?? null,
   };

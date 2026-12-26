@@ -11,8 +11,17 @@ import { hydrateRegionStatus } from './readiness';
 import { MAP_STYLE_URL, MAP_STYLE_VERSION } from '../../config/mapStyle';
 
 export const RADIUS_MIN_KM = 1;
-export const RADIUS_MAX_KM = 50;
+/**
+ * Upper bound is a storage guard, not a product limit. Any radius from 1 km
+ * to 500 km is allowed; the tile zoom drops as the radius grows so the pack
+ * stays a size a phone can hold.
+ */
+export const RADIUS_MAX_KM = 500;
 export const RADIUS_DEFAULT_KM = 15;
+
+/** Lowest zoom stored in every pack, so the area stays readable when zoomed out. */
+const MIN_PACK_ZOOM = 9;
+const ESTIMATED_BYTES_PER_TILE = 26_000;
 
 /** The user picks any radius in km between the min and the max. */
 export type MapRadiusKm = number;
@@ -25,8 +34,28 @@ export function clampRadiusKm(radiusKm: number): number {
 const ALL_PROFILES: RoutingProfile[] = ['walking', 'cycling', 'driving'];
 
 /**
- * Estimates lightweight download size so users never accidentally pull massive bulk regions.
- * 5 km ~ 4 MB, 15 km ~ 12 MB, 30 km ~ 26 MB.
+ * Highest tile zoom stored for a radius. A big radius keeps one tile per
+ * roughly 20 km, so the file stays close to the same size for every radius.
+ */
+export function getMaxZoomForRadius(radiusKm: number): number {
+  const r = clampRadiusKm(radiusKm);
+  if (r <= 5) return 15;
+  if (r <= 15) return 14;
+  if (r <= 50) return 13;
+  if (r <= 150) return 12;
+  if (r <= 300) return 11;
+  return 10;
+}
+
+/** Screen zoom that fits the chosen radius in the framing map. */
+export function getPreviewZoomForRadius(radiusKm: number): number {
+  const dz = getMaxZoomForRadius(radiusKm) - 15;
+  return 12.2 + dz * 1.0;
+}
+
+/**
+ * Estimates the download size from the real tile count of the pack
+ * (zoom 9 up to the pack max zoom). The estimate goes up with the radius.
  */
 export function estimateRadiusPackBytes(radiusKm: number): {
   tileBytes: number;
@@ -35,9 +64,16 @@ export function estimateRadiusPackBytes(radiusKm: number): {
   labelMb: string;
 } {
   const clamped = clampRadiusKm(radiusKm);
-  const areaFactor = (clamped / 5) ** 1.45;
-  const tileBytes = Math.round(3_600_000 * areaFactor);
-  const graphBytes = Math.round(450_000 * areaFactor);
+  const maxZoom = getMaxZoomForRadius(clamped);
+  const spanKm = clamped * 2;
+  let tileCount = 0;
+  for (let zoom = MIN_PACK_ZOOM; zoom <= maxZoom; zoom++) {
+    const tileKm = 40075 / 2 ** zoom;
+    const perSide = Math.max(1, Math.ceil(spanKm / tileKm));
+    tileCount += perSide * perSide;
+  }
+  const tileBytes = Math.round(tileCount * ESTIMATED_BYTES_PER_TILE);
+  const graphBytes = 60_000;
   const totalBytes = tileBytes + graphBytes;
   const mb = (totalBytes / 1_000_000).toFixed(1);
   return {
@@ -56,7 +92,7 @@ export function computeRadiusBoundingBox(
   center: Coordinates,
   radiusKm: number,
 ): BoundingBox {
-  const safeRadius = Math.max(1, Math.min(60, radiusKm));
+  const safeRadius = clampRadiusKm(radiusKm);
   const latDelta = safeRadius / 111.32;
   const cosLat = Math.max(0.15, Math.cos((center.latitude * Math.PI) / 180));
   const lngDelta = safeRadius / (111.32 * cosLat);

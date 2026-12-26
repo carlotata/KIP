@@ -227,11 +227,19 @@ describe('KIP mobile 100% offline core subsystems', () => {
   it('accepts any radius in km instead of fixed presets', () => {
     expect(clampRadiusKm(0)).toBe(1);
     expect(clampRadiusKm(7)).toBe(7);
-    expect(clampRadiusKm(999)).toBe(50);
+    // Radii far above the old 50 km cap are allowed.
+    expect(clampRadiusKm(120)).toBe(120);
+    expect(clampRadiusKm(999)).toBe(500);
     expect(clampRadiusKm(Number.NaN)).toBe(15);
     expect(estimateRadiusPackBytes(7).totalBytes).toBeGreaterThan(
       estimateRadiusPackBytes(6).totalBytes,
     );
+    expect(estimateRadiusPackBytes(120).totalBytes).toBeGreaterThan(
+      estimateRadiusPackBytes(50).totalBytes,
+    );
+    // A big radius must produce a real bounding box, not a capped 60 km one.
+    const bigBox = computeRadiusBoundingBox({ latitude: 10.3157, longitude: 123.8854 }, 120);
+    expect(bigBox.maxLat - bigBox.minLat).toBeGreaterThan(2);
   });
 
   it('uses one versioned map style so offline packs stay separate from older tiles', () => {

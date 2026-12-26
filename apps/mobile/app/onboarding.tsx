@@ -17,6 +17,7 @@ import { TactileButton, TactilePressable } from '../src/components/KipUI';
 import {
   computeRadiusBoundingBox,
   estimateRadiusPackBytes,
+  getPreviewZoomForRadius,
   hasAnyDownloadedOfflineMap,
   RADIUS_DEFAULT_KM,
   RADIUS_MAX_KM,
@@ -52,6 +53,8 @@ export default function OnboardingScreen() {
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
   const completeOnboarding = useKipStore((s) => s.completeOnboarding);
+  const legalAccepted = useKipStore((s) => s.legalAccepted);
+  const acceptLegalTerms = useKipStore((s) => s.acceptLegalTerms);
 
   const [targetCenter, setTargetCenter] = useState<Coordinates>(
     currentLocation ?? FALLBACK_WORLD_CENTER,
@@ -62,6 +65,8 @@ export default function OnboardingScreen() {
   const [locating, setLocating] = useState(false);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  // The download starts only after the user accepts the terms.
+  const [consent, setConsent] = useState(legalAccepted);
 
   // The job lives outside the screen, so a download keeps running in the
   // background and finishes even if this screen unmounts.
@@ -73,6 +78,7 @@ export default function OnboardingScreen() {
   const cancelDownload = useDownloadJob((s) => s.cancelDownload);
   const resetDownloadJob = useDownloadJob((s) => s.resetDownloadJob);
   const cancelling = useDownloadJob((s) => s.cancelling);
+  const notice = useDownloadJob((s) => s.notice);
 
   const downloading = jobStatus === 'downloading';
   const displayStatus = jobError ?? statusMsg;
@@ -136,8 +142,7 @@ export default function OnboardingScreen() {
     [radiusKm],
   );
 
-  const zoomForRadius =
-    radiusKm <= 5 ? 12.2 : radiusKm <= 15 ? 10.7 : radiusKm <= 30 ? 9.7 : 8.6;
+  const zoomForRadius = getPreviewZoomForRadius(radiusKm);
 
   const handleMapDragged = useCallback(
     (nextCenter: Coordinates) => {
@@ -148,9 +153,10 @@ export default function OnboardingScreen() {
   );
 
   const handleDownloadAndStart = async () => {
-    if (downloading) return;
+    if (downloading || !consent) return;
     setStatusMsg(null);
     resetDownloadJob();
+    acceptLegalTerms();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     // Do not save a placeholder as the area name.
@@ -265,6 +271,10 @@ export default function OnboardingScreen() {
               <DownloadProgressTile
                 progressPct={downloadPct}
                 label={jobLabel ?? `${areaName} · ${radiusKm} km`}
+                note={
+                  notice ??
+                  'You can switch apps. The download keeps running in the background.'
+                }
                 cancelling={cancelling}
                 onCancel={() => void cancelDownload()}
               />
@@ -341,16 +351,44 @@ export default function OnboardingScreen() {
           </Text>
         ) : null}
 
+        <TactilePressable
+          onPress={() => setConsent((v) => !v)}
+          accessibilityRole="button"
+          accessibilityState={{ checked: consent }}
+          contentStyle={styles.consentRow}
+        >
+          <View
+            style={[
+              styles.consentBox,
+              {
+                backgroundColor: consent ? colors.primary : 'transparent',
+                borderColor: consent ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            {consent ? (
+              <Text style={[styles.consentMark, { color: colors.onPrimary }]}>✓</Text>
+            ) : null}
+          </View>
+          <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary, flex: 1 }]}>
+            I agree to the Terms of Service, Privacy Policy and Safety Disclaimer.
+            KIP is not for emergency use and its maps and routes can be wrong.
+          </Text>
+        </TactilePressable>
+
         <TactileButton
           label={
             downloading
               ? `Downloading Local Map (${downloadPct}%)...`
-              : `Download ${radiusKm} km Map & Start`
+              : consent
+                ? `Download ${radiusKm} km Map & Start`
+                : 'Accept the terms to download'
           }
           variant="primary"
           size="lg"
           fullWidth
           loading={downloading}
+          disabled={!consent}
           icon={<DownloadIcon size={18} color={colors.onPrimary} />}
           onPress={() => void handleDownloadAndStart()}
         />
@@ -484,5 +522,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  consentBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  consentMark: {
+    fontSize: 14,
+    fontWeight: '900',
+    lineHeight: 16,
+  },
 });

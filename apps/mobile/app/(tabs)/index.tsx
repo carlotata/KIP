@@ -142,6 +142,7 @@ export default function MapScreen() {
   const cancelDownload = useDownloadJob((s) => s.cancelDownload);
   const resetDownloadJob = useDownloadJob((s) => s.resetDownloadJob);
   const cancelling = useDownloadJob((s) => s.cancelling);
+  const jobNotice = useDownloadJob((s) => s.notice);
   const downloading = jobStatus === 'downloading';
 
   const hasDownloadedMap = useMemo(
@@ -916,6 +917,10 @@ export default function MapScreen() {
           <DownloadProgressTile
             progressPct={downloadPct}
             label={jobLabel ?? `${radiusKm} km area`}
+            note={
+              jobNotice ??
+              'You can switch apps. The download keeps running in the background.'
+            }
             cancelling={cancelling}
             onCancel={() => void cancelDownload()}
           />

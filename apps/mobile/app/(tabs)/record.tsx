@@ -47,6 +47,7 @@ export default function RecordScreen() {
   const [liveDistanceM, setLiveDistanceM] = useState(0);
   const [liveAvgSpeedMps, setLiveAvgSpeedMps] = useState(0);
   const [liveElevationGain, setLiveElevationGain] = useState<number | null>(null);
+  const [gpsNote, setGpsNote] = useState<string | null>(null);
 
   const activeActivity = useKipStore((s) => s.activeActivity);
   const setActiveActivity = useKipStore((s) => s.setActiveActivity);
@@ -96,6 +97,7 @@ export default function RecordScreen() {
     setLiveAvgSpeedMps(0);
     setLiveElevationGain(null);
 
+    setGpsNote(null);
     try {
       await startBackgroundTrackingSession({
         activityId: id,
@@ -113,7 +115,8 @@ export default function RecordScreen() {
         },
       });
     } catch {
-      // Wall-clock timer continues running automatically even if background GPS is unavailable
+      // The timer still runs, but no points are recorded without location.
+      setGpsNote('Location is off. Allow location for KIP to track your distance.');
     }
   }, [defaultType, defaultVisibility, setActiveActivity, userId]);
 
@@ -344,6 +347,17 @@ export default function RecordScreen() {
           >
             {formatDistance(liveDistanceM, units)}
           </Text>
+
+          {gpsNote ? (
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.caption,
+                { color: colors.accent, textAlign: 'center' },
+              ]}
+            >
+              {gpsNote}
+            </Text>
+          ) : null}
 
           <View
             style={[
