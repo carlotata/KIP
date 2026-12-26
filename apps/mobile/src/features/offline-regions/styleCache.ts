@@ -24,12 +24,21 @@ export async function cacheMapStyleOnDevice(
 ): Promise<string | null> {
   if (!FileSystem.documentDirectory) return null;
   try {
-    const res = await fetch(styleUrl, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'KIP-Offline-Pathfinder/0.2',
-      },
-    });
+    // A stuck style fetch must not hold up the pack save for minutes.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    let res: Response;
+    try {
+      res = await fetch(styleUrl, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'KIP-Offline-Pathfinder/0.2',
+        },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
     if (!res.ok) return null;
 
     const style = (await res.json()) as Record<string, unknown>;

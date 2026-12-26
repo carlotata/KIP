@@ -3,6 +3,7 @@ import type { OfflineRegion, OfflineResource } from '@kip/shared-types';
 import { computeRegionReadiness, hydrateRegionStatus } from '../offline-regions/readiness';
 import {
   buildLocalRoutingGraphForBbox,
+  clampRadiusKm,
   computeRadiusBoundingBox,
   createLocalAreaRegionDraft,
   estimateRadiusPackBytes,
@@ -22,6 +23,7 @@ import {
   isOfflinePackComplete,
   offlinePackDownloadedBytes,
 } from '../offline-regions/mapPackStatus';
+import { parsePendingMapPackJob } from '../offline-regions/pendingPackRecord';
 import {
   DEFAULT_MAP_STYLE_URL,
   MAP_STYLE_URL,
@@ -183,6 +185,12 @@ describe('KIP mobile 100% offline core subsystems', () => {
     });
     expect(routes.length).toBeGreaterThan(0);
     expect(routes[0]!.distanceMeters).toBeGreaterThan(1000);
+    // The simplified grid must not pretend to know real street names.
+    const grid = buildLocalRoutingGraphForBbox(downloaded.id, downloaded.bbox);
+    expect(grid.edges.every((e) => e.streetName === null)).toBe(true);
+    expect(
+      routes[0]!.maneuvers.every((m) => m.streetName === null && !/Route/.test(m.instruction)),
+    ).toBe(true);
 
     // Far destination outside the downloaded 15 km radius (e.g. Dallas) is cleanly rejected
     const outsideDest = { latitude: 32.7767, longitude: -96.797 };
@@ -194,6 +202,38 @@ describe('KIP mobile 100% offline core subsystems', () => {
     const cebuBbox = computeRadiusBoundingBox({ latitude: 10.3157, longitude: 123.8854 }, 10);
     expect(cebuBbox.maxLat - cebuBbox.minLat).toBeGreaterThan(0.15);
     expect(cebuBbox.maxLat - cebuBbox.minLat).toBeLessThan(0.22);
+  });
+
+  it('reads a pending download marker so an interrupted pack can be saved on start', () => {
+    const raw = JSON.stringify({
+      packName: 'local_10_2_15km@ofm-positron-v1',
+      regionId: 'local_10_2_15km',
+      center: { latitude: 10.3157, longitude: 123.8854 },
+      radiusKm: 15,
+      areaName: 'Cebu, PH',
+      countryCode: 'PH',
+      startedAt: 123,
+    });
+    expect(parsePendingMapPackJob(raw)).toMatchObject({
+      packName: 'local_10_2_15km@ofm-positron-v1',
+      radiusKm: 15,
+      areaName: 'Cebu, PH',
+    });
+
+    expect(parsePendingMapPackJob(null)).toBeNull();
+    expect(parsePendingMapPackJob('')).toBeNull();
+    expect(parsePendingMapPackJob('not json')).toBeNull();
+    expect(parsePendingMapPackJob(JSON.stringify({ radiusKm: 15 }))).toBeNull();
+  });
+
+  it('accepts any radius in km instead of fixed presets', () => {
+    expect(clampRadiusKm(0)).toBe(1);
+    expect(clampRadiusKm(7)).toBe(7);
+    expect(clampRadiusKm(999)).toBe(50);
+    expect(clampRadiusKm(Number.NaN)).toBe(15);
+    expect(estimateRadiusPackBytes(7).totalBytes).toBeGreaterThan(
+      estimateRadiusPackBytes(6).totalBytes,
+    );
   });
 
   it('uses one versioned map style so offline packs stay separate from older tiles', () => {

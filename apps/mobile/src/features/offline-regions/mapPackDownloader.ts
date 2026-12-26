@@ -20,11 +20,12 @@ import {
 } from './mapPackStatus';
 
 /**
- * Safety guard only. If the native pack never reports a terminal state, the
- * download is reported as failed so the region stays not_downloaded. It never
- * marks a pack ready.
+ * Safety guards only. They never mark a pack ready; they report failure.
+ * The timer restarts on every progress event, so a slow but moving download
+ * is not cut off. A hard cap still ends a download that never finishes.
  */
-const MAP_PACK_WAIT_TIMEOUT_MS = 10 * 60 * 1000;
+const MAP_PACK_STALL_TIMEOUT_MS = 3 * 60 * 1000;
+const MAP_PACK_HARD_TIMEOUT_MS = 45 * 60 * 1000;
 const LOCAL_GRAPH_DIR = `${FileSystem.documentDirectory ?? ''}kip_graphs/`;
 
 function getLocalGraphFilePath(regionId: string): string {
@@ -152,8 +153,8 @@ export async function downloadLocalRadiusMapPack(params: {
 
   onProgress?.(15);
 
-  // Max zoom scales intelligently with radius so tile count stays fast and compact
-  const maxZoom = radiusKm <= 5 ? 15 : radiusKm <= 15 ? 14 : 13;
+  // Max zoom scales with radius so tile count stays fast and compact.
+  const maxZoom = getMaxZoomForRadius(radiusKm);
 
   const [packResult, places, routingGraph] = await Promise.all([
     cacheMapLibrePackForBbox(getMapPackName(draft.id), draft.bbox, maxZoom, (pct) => {
@@ -163,7 +164,25 @@ export async function downloadLocalRadiusMapPack(params: {
     buildAndSaveLocalRoutingGraph(draft.id, draft.bbox),
   ]);
 
-  const now = Date.now();
+  if (packResult.ok) {
+    onProgress?.(100);
+  }
+
+  return {
+    ...buildDownloadedRegion({ draft, places, routingGraph, packResult, now: Date.now() }),
+    mapPackError: packResult.ok ? null : packResult.error,
+  };
+}
+
+/** Builds the saved region from a finished pack, a place list and a routing graph. */
+function buildDownloadedRegion(params: {
+  draft: OfflineRegion;
+  places: Destination[];
+  routingGraph: OfflineRoutingGraph;
+  packResult: MapPackResult;
+  now: number;
+}): { region: OfflineRegion; places: Destination[] } {
+  const { draft, places, routingGraph, packResult, now } = params;
   const resources = draft.resources.map((res) => {
     if (res.type === 'map_tiles') {
       if (!packResult.ok) {
@@ -207,14 +226,67 @@ export async function downloadLocalRadiusMapPack(params: {
     updatedAt: now,
   });
 
-  if (packResult.ok) {
-    onProgress?.(100);
+  return { region, places };
+}
+
+/** Max zoom for a radius. Kept here so recovery uses the same rule as download. */
+export function getMaxZoomForRadius(radiusKm: number): number {
+  return radiusKm <= 5 ? 15 : radiusKm <= 15 ? 14 : 13;
+}
+
+/** Deletes a native pack that never finished, so a retry starts clean. */
+export async function discardOfflinePack(packName: string): Promise<void> {
+  try {
+    await MapLibreGL.offlineManager?.deletePack?.(packName);
+  } catch {
+    // Ignore a missing pack
   }
+}
+
+/**
+ * Finishes a download that the OS stopped before the app could save it.
+ * Returns null when the native pack is missing or not complete.
+ */
+export async function finishPendingMapPack(job: {
+  packName: string;
+  center: Coordinates;
+  radiusKm: number;
+  areaName: string | null;
+  countryCode: string | null;
+}): Promise<DownloadedLocalPackResult | null> {
+  const manager = MapLibreGL.offlineManager;
+  if (!manager?.getPack) return null;
+
+  const pack = await manager.getPack(job.packName);
+  if (!pack) return null;
+
+  const status = await pack.status();
+  if (!isOfflinePackComplete(status)) return null;
+
+  const packResult: MapPackResult = {
+    ok: true,
+    error: null,
+    completedBytes: offlinePackDownloadedBytes(status),
+  };
+
+  const draft = createLocalAreaRegionDraft({
+    center: job.center,
+    radiusKm: job.radiusKm,
+    areaName: job.areaName,
+    countryCode: job.countryCode,
+  });
+
+  const [places, routingGraph] = await Promise.all([
+    fetchLocalPlacesInBbox(draft.id, draft.bbox, job.areaName ?? draft.name),
+    buildAndSaveLocalRoutingGraph(draft.id, draft.bbox),
+  ]);
+
+  // Best effort: the style is also fetched on demand for ready regions.
+  await cacheMapStyleOnDevice().catch(() => null);
 
   return {
-    region,
-    places,
-    mapPackError: packResult.ok ? null : packResult.error,
+    ...buildDownloadedRegion({ draft, places, routingGraph, packResult, now: Date.now() }),
+    mapPackError: null,
   };
 }
 
@@ -259,22 +331,36 @@ async function cacheMapLibrePackForBbox(
   const eventResult = await new Promise<MapPackResult>((resolve) => {
     let settled = false;
     let lastStatus: OfflinePackProgress | null = null;
-    let timeout: ReturnType<typeof setTimeout> | null = null;
+    let stallTimeout: ReturnType<typeof setTimeout> | null = null;
+    let hardTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const finish = (result: MapPackResult) => {
       if (settled) return;
       settled = true;
-      if (timeout) clearTimeout(timeout);
+      if (stallTimeout) clearTimeout(stallTimeout);
+      if (hardTimeout) clearTimeout(hardTimeout);
       resolve(result);
     };
 
-    timeout = setTimeout(() => {
+    const armStallTimeout = () => {
+      if (stallTimeout) clearTimeout(stallTimeout);
+      stallTimeout = setTimeout(() => {
+        finish({
+          ok: false,
+          error: 'Map download stopped making progress. Check your connection and try again.',
+          completedBytes: offlinePackDownloadedBytes(lastStatus),
+        });
+      }, MAP_PACK_STALL_TIMEOUT_MS);
+    };
+
+    armStallTimeout();
+    hardTimeout = setTimeout(() => {
       finish({
         ok: false,
-        error: 'Map download timed out before the pack finished.',
+        error: 'Map download took too long and was stopped. Try a smaller radius.',
         completedBytes: offlinePackDownloadedBytes(lastStatus),
       });
-    }, MAP_PACK_WAIT_TIMEOUT_MS);
+    }, MAP_PACK_HARD_TIMEOUT_MS);
 
     manager
       .createPack(
@@ -293,6 +379,8 @@ async function cacheMapLibrePackForBbox(
           if (status?.percentage != null) {
             onProgress?.(status.percentage);
           }
+          // Progress arrived, so the download is alive. Restart the stall timer.
+          if (!settled) armStallTimeout();
           if (isOfflinePackComplete(status)) {
             finish({
               ok: true,

@@ -15,7 +15,7 @@ kip/
 │   ├── shared-types/       # Canonical domain types across mobile & core packages
 │   ├── validation/         # Zod schemas for inputs and strict AI tool arguments
 │   ├── activity-core/      # Geodesic math, GPS jump/jitter filtering, arrival state machine, privacy zones
-│   └── routing-core/       # On-device A* road-graph router, turn-by-turn maneuvers, off-route detection
+│   └── routing-core/       # On-device A* graph router, turn maneuvers, off-route detection
 ├── scripts/
 │   └── publish-ota.mjs     # Exports self-hosted Android OTA bundle to apps/web/ota/
 ├── docs/                   # Architecture, Design System, Security, Privacy Draft, Licensing, Offline Acceptance Test

@@ -6,7 +6,7 @@
       "id": "ph-cebu",
       "name": "Philippines — Cebu",
       "countryCode": "PH",
-      "description": "Metro Cebu, Mandaue, Lapu-Lapu, Talisay & Busay offline vector tiles and A* road routing.",
+      "description": "Metro Cebu, Mandaue, Lapu-Lapu, Talisay & Busay offline vector tiles and estimated routing.",
       "bbox": {
         "minLat": 10.21,
         "minLng": 123.82,
@@ -56,7 +56,7 @@
       "id": "ph-metro-manila",
       "name": "Philippines — Metro Manila",
       "countryCode": "PH",
-      "description": "Metro Manila offline vector map tiles and A* road routing graph.",
+      "description": "Metro Manila offline vector map tiles and estimated routing graph.",
       "bbox": {
         "minLat": 14.47,
         "minLng": 120.94,

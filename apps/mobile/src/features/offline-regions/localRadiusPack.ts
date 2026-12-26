@@ -10,8 +10,17 @@ import type { GraphEdge, GraphNode, OfflineRoutingGraph } from '@kip/routing-cor
 import { hydrateRegionStatus } from './readiness';
 import { MAP_STYLE_URL, MAP_STYLE_VERSION } from '../../config/mapStyle';
 
-export const RADIUS_PRESETS_KM = [5, 15, 30] as const;
-export type MapRadiusKm = (typeof RADIUS_PRESETS_KM)[number];
+export const RADIUS_MIN_KM = 1;
+export const RADIUS_MAX_KM = 50;
+export const RADIUS_DEFAULT_KM = 15;
+
+/** The user picks any radius in km between the min and the max. */
+export type MapRadiusKm = number;
+
+export function clampRadiusKm(radiusKm: number): number {
+  if (!Number.isFinite(radiusKm)) return RADIUS_DEFAULT_KM;
+  return Math.max(RADIUS_MIN_KM, Math.min(RADIUS_MAX_KM, Math.round(radiusKm)));
+}
 
 const ALL_PROFILES: RoutingProfile[] = ['walking', 'cycling', 'driving'];
 
@@ -25,7 +34,7 @@ export function estimateRadiusPackBytes(radiusKm: number): {
   totalBytes: number;
   labelMb: string;
 } {
-  const clamped = Math.max(2, Math.min(50, radiusKm));
+  const clamped = clampRadiusKm(radiusKm);
   const areaFactor = (clamped / 5) ** 1.45;
   const tileBytes = Math.round(3_600_000 * areaFactor);
   const graphBytes = Math.round(450_000 * areaFactor);
@@ -86,7 +95,7 @@ export function createLocalAreaRegionDraft(params: {
     id,
     name: `${cleanName} · ${radiusKm} km`,
     countryCode: (countryCode?.trim() || 'LOCAL').toUpperCase(),
-    description: `${radiusKm} km radius offline vector map & road routing around ${cleanName}`,
+    description: `${radiusKm} km radius offline vector map & estimated routing around ${cleanName}`,
     bbox,
     attribution: '© OpenStreetMap contributors',
     license: 'ODbL',
@@ -170,10 +179,10 @@ export function findCoveringDownloadedRegion(
 }
 
 /**
- * Generates a dense, connected local routing graph inside any downloaded radius bounding box
- * fully offline (no live street API), ensuring A* navigation works anywhere on earth inside
- * the user's downloaded radius (US, Europe, Cebu, Tokyo, etc.) while still refusing points
- * outside the downloaded bbox.
+ * Generates a connected local routing graph inside any downloaded radius bounding box,
+ * fully offline (no live street API). The graph is a simplified grid with no street
+ * names, so its routes are estimates, not real road guidance. Points outside the
+ * downloaded bbox are still refused.
  */
 export function buildLocalRoutingGraphForBbox(
   regionId: string,
@@ -198,17 +207,18 @@ export function buildLocalRoutingGraphForBbox(
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges: GraphEdge[] = [];
 
-  const connect = (aId: string, bId: string, label: string) => {
+  const connect = (aId: string, bId: string) => {
     const a = byId.get(aId);
     const b = byId.get(bId);
     if (!a || !b) return;
     const dist = Math.max(15, Math.round(haversineDistanceMeters(a, b)));
+    // No street names: the grid is not real road data.
     edges.push({
       id: `e_${aId}_${bId}`,
       from: aId,
       to: bId,
       distanceMeters: dist,
-      streetName: label,
+      streetName: null,
       allowedProfiles: ALL_PROFILES,
     });
     edges.push({
@@ -216,7 +226,7 @@ export function buildLocalRoutingGraphForBbox(
       from: bId,
       to: aId,
       distanceMeters: dist,
-      streetName: label,
+      streetName: null,
       allowedProfiles: ALL_PROFILES,
     });
   };
@@ -224,10 +234,10 @@ export function buildLocalRoutingGraphForBbox(
   for (let r = 0; r < steps; r++) {
     for (let c = 0; c < steps; c++) {
       const cur = `n_${r}_${c}`;
-      if (c + 1 < steps) connect(cur, `n_${r}_${c + 1}`, 'East-West Route');
-      if (r + 1 < steps) connect(cur, `n_${r + 1}_${c}`, 'North-South Route');
-      if (r + 1 < steps && c + 1 < steps) connect(cur, `n_${r + 1}_${c + 1}`, 'Connector');
-      if (r + 1 < steps && c - 1 >= 0) connect(cur, `n_${r + 1}_${c - 1}`, 'Connector');
+      if (c + 1 < steps) connect(cur, `n_${r}_${c + 1}`);
+      if (r + 1 < steps) connect(cur, `n_${r + 1}_${c}`);
+      if (r + 1 < steps && c + 1 < steps) connect(cur, `n_${r + 1}_${c + 1}`);
+      if (r + 1 < steps && c - 1 >= 0) connect(cur, `n_${r + 1}_${c - 1}`);
     }
   }
 
@@ -263,12 +273,21 @@ export async function fetchLocalPlacesInBbox(
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
         q,
       )}&viewbox=${viewbox}&bounded=1&limit=6`;
-      const res = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'KIP-Offline-Pathfinder/0.2',
-        },
-      });
+      // A slow or stuck place search must never hold up the map download.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': 'KIP-Offline-Pathfinder/0.2',
+          },
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) continue;
       const rows = (await res.json()) as Array<{
         place_id?: number | string;

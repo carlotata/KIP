@@ -7,6 +7,7 @@ import { KipThemeProvider, useKipTheme } from '../src/theme/ThemeProvider';
 import { initializeKipDatabase } from '../src/database/client';
 import { hydrateStoreFromDatabase } from '../src/database/repository';
 import { hasAnyDownloadedOfflineMap } from '../src/features/offline-regions/localRadiusPack';
+import { recoverPendingMapPack } from '../src/features/offline-regions/pendingPack';
 import { useKipStore } from '../src/store/useKipStore';
 import { configureNotificationChannels } from '../src/services/notifications';
 
@@ -34,7 +35,10 @@ function RootNavigator() {
       })
       .catch(() => {
         markHydrated();
-      });
+      })
+      // If the app was killed during a map download, save the pack now.
+      .then(() => recoverPendingMapPack())
+      .catch(() => {});
 
     void configureNotificationChannels().catch(() => {});
 

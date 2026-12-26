@@ -45,13 +45,14 @@ import {
   findCoveringDownloadedRegion,
   hasAnyDownloadedOfflineMap,
   isPointInsideBbox,
-  RADIUS_PRESETS_KM,
-  type MapRadiusKm,
+  RADIUS_DEFAULT_KM,
+  RADIUS_MAX_KM,
+  RADIUS_MIN_KM,
 } from '../../src/features/offline-regions/localRadiusPack';
-import {
-  downloadLocalRadiusMapPack,
-  loadLocalRoutingGraphForRegion,
-} from '../../src/features/offline-regions/mapPackDownloader';
+import { loadLocalRoutingGraphForRegion } from '../../src/features/offline-regions/mapPackDownloader';
+import { useDownloadJob } from '../../src/features/offline-regions/downloadJob';
+import { KipRadiusSlider } from '../../src/components/KipRadiusSlider';
+import { DownloadProgressTile } from '../../src/components/DownloadProgressTile';
 import { ensureCachedMapStyle } from '../../src/features/offline-regions/styleCache';
 import {
   getActiveTrackProcessor,
@@ -130,9 +131,16 @@ export default function MapScreen() {
   // Inline draggable radius download mode (for adding a new local area anytime)
   const [downloadMode, setDownloadMode] = useState(false);
   const [dragCenter, setDragCenter] = useState<Coordinates | null>(null);
-  const [radiusKm, setRadiusKm] = useState<MapRadiusKm>(15);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadPct, setDownloadPct] = useState(0);
+  const [radiusKm, setRadiusKm] = useState<number>(RADIUS_DEFAULT_KM);
+
+  // The download job lives outside the screen, so it continues in the background.
+  const jobStatus = useDownloadJob((s) => s.status);
+  const downloadPct = useDownloadJob((s) => s.progressPct);
+  const jobLabel = useDownloadJob((s) => s.areaLabel);
+  const jobError = useDownloadJob((s) => s.error);
+  const startDownload = useDownloadJob((s) => s.startDownload);
+  const resetDownloadJob = useDownloadJob((s) => s.resetDownloadJob);
+  const downloading = jobStatus === 'downloading';
 
   const hasDownloadedMap = useMemo(
     () => hasAnyDownloadedOfflineMap(offlineRegions),
@@ -526,28 +534,37 @@ export default function MapScreen() {
 
   const handleDownloadDraggedArea = async () => {
     if (downloading) return;
-    setDownloading(true);
-    setDownloadPct(8);
     setNotice(null);
+    resetDownloadJob();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    try {
-      const res = await downloadLocalRadiusMapPack({
-        center: activeDragTarget,
-        radiusKm,
-        onProgress: (pct) => setDownloadPct(pct),
-      });
-      if (res.mapPackError) {
-        throw new Error(res.mapPackError);
-      }
-      upsertOfflineRegion(res.region, res.places);
-      setDownloadMode(false);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Map download failed.');
-    } finally {
-      setDownloading(false);
+
+    const region = await startDownload({
+      center: activeDragTarget,
+      radiusKm,
+      label: `${radiusKm} km area around your map center`,
+    });
+
+    if (!region) {
+      setNotice(
+        useDownloadJob.getState().error ?? 'Map download failed. Try again.',
+      );
+      return;
     }
+
+    setDownloadMode(false);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
+
+  // Close the drag deck when a download that ran in this session finishes.
+  const sawActiveDownloadRef = useRef(false);
+  useEffect(() => {
+    if (downloading) sawActiveDownloadRef.current = true;
+    if (jobStatus === 'done' && downloadMode && sawActiveDownloadRef.current) {
+      sawActiveDownloadRef.current = false;
+      setDownloadMode(false);
+      resetDownloadJob();
+    }
+  }, [downloading, downloadMode, jobStatus, resetDownloadJob]);
 
   // Hard gate fallback if user cleared all maps in settings
   if (!hasDownloadedMap && !downloadMode) {
@@ -582,15 +599,40 @@ export default function MapScreen() {
           >
             KIP does not accept destinations until you download your local map radius. Drag the map to your area and download a lightweight pack first.
           </Text>
-          <TactileButton
-            label="Drag & Download Local Map"
-            variant="primary"
-            size="lg"
-            fullWidth
-            icon={<DownloadIcon size={18} color={colors.onPrimary} />}
-            onPress={() => router.push('/onboarding')}
-            style={{ marginTop: KIP_SPACING.lg }}
-          />
+          {downloading ? (
+            <View style={{ marginTop: KIP_SPACING.lg, gap: 6 }}>
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.subhead,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.primary, fontWeight: '800' },
+                ]}
+              >
+                Downloading offline map {downloadPct}%
+              </Text>
+              <View style={[styles.gateBar, { backgroundColor: colors.border }]}>
+                <View
+                  style={[
+                    styles.gateBarFill,
+                    { backgroundColor: colors.primary, width: `${downloadPct}%` },
+                  ]}
+                />
+              </View>
+              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+                {jobLabel ?? 'The map download keeps running.'} You can wait here.
+              </Text>
+            </View>
+          ) : (
+            <TactileButton
+              label="Drag & Download Local Map"
+              variant="primary"
+              size="lg"
+              fullWidth
+              icon={<DownloadIcon size={18} color={colors.onPrimary} />}
+              onPress={() => router.push('/onboarding')}
+              style={{ marginTop: KIP_SPACING.lg }}
+            />
+          )}
         </View>
       </View>
     );
@@ -628,44 +670,32 @@ export default function MapScreen() {
                 <CloseIcon size={18} color={colors.textSecondary} />
               </TactilePressable>
             </View>
+            <KipRadiusSlider
+              value={radiusKm}
+              min={RADIUS_MIN_KM}
+              max={RADIUS_MAX_KM}
+              disabled={downloading}
+              onChange={setRadiusKm}
+            />
+            {jobError ? (
+              <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.accent }]}>
+                {jobError}
+              </Text>
+            ) : null}
             <View style={styles.radiusInlineRow}>
-              {RADIUS_PRESETS_KM.map((km) => {
-                const selected = radiusKm === km;
-                return (
-                  <Pressable
-                    key={km}
-                    onPress={() => setRadiusKm(km)}
-                    style={[
-                      styles.smallRadiusBtn,
-                      {
-                        backgroundColor: selected
-                          ? colors.primary
-                          : colors.surface,
-                        borderColor: selected
-                          ? colors.primaryShadow
-                          : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        KIP_TYPOGRAPHY.footnote,
-                        KIP_TABULAR_NUMS,
-                        {
-                          color: selected ? colors.onPrimary : colors.text,
-                          fontWeight: '800',
-                        },
-                      ]}
-                    >
-                      {km} km
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.footnote,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.textSecondary },
+                ]}
+              >
+                {radiusKm} km · {sizeEst.labelMb}
+              </Text>
               <TactileButton
                 label={
                   downloading
-                    ? `${downloadPct}%`
+                    ? `Downloading ${downloadPct}%`
                     : `Save (${sizeEst.labelMb})`
                 }
                 variant="primary"
@@ -828,14 +858,14 @@ export default function MapScreen() {
               </ScrollView>
             ) : null}
 
-            {notice ? (
+            {(jobError ?? notice) ? (
               <Text
                 style={[
                   KIP_TYPOGRAPHY.footnote,
                   { color: colors.accent, marginTop: 2 },
                 ]}
               >
-                {notice}
+                {jobError ?? notice}
               </Text>
             ) : null}
           </View>
@@ -872,6 +902,13 @@ export default function MapScreen() {
           </View>
         ) : null}
 
+        {downloading ? (
+          <DownloadProgressTile
+            progressPct={downloadPct}
+            label={jobLabel ?? `${radiusKm} km area`}
+          />
+        ) : null}
+
         {/* Active Route Summary Strip (Direct Distance + ETA + Auto-Running Timer) */}
         {activeRoute && !downloadMode ? (
           <View
@@ -903,6 +940,15 @@ export default function MapScreen() {
               >
                 {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
                 {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min
+              </Text>
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.caption,
+                  { color: colors.accent, marginTop: 2 },
+                ]}
+                numberOfLines={1}
+              >
+                OFFLINE ESTIMATE · GRID ROUTE, NOT REAL STREETS
               </Text>
               {activeRoute.maneuvers[0] ? (
                 <Text
@@ -965,6 +1011,14 @@ const styles = StyleSheet.create({
     borderWidth: KIP_BORDER_WIDTH,
     borderBottomWidth: 4,
     padding: KIP_SPACING.xl,
+  },
+  gateBar: {
+    height: 10,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  gateBarFill: {
+    height: 10,
   },
   topDeckWrap: {
     paddingHorizontal: KIP_SPACING.md,

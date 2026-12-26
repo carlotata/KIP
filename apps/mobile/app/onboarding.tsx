@@ -18,13 +18,14 @@ import {
   computeRadiusBoundingBox,
   estimateRadiusPackBytes,
   hasAnyDownloadedOfflineMap,
-  RADIUS_PRESETS_KM,
-  type MapRadiusKm,
+  RADIUS_DEFAULT_KM,
+  RADIUS_MAX_KM,
+  RADIUS_MIN_KM,
 } from '../src/features/offline-regions/localRadiusPack';
-import {
-  downloadLocalRadiusMapPack,
-  resolveAreaLabelForCoords,
-} from '../src/features/offline-regions/mapPackDownloader';
+import { resolveAreaLabelForCoords } from '../src/features/offline-regions/mapPackDownloader';
+import { useDownloadJob } from '../src/features/offline-regions/downloadJob';
+import { KipRadiusSlider } from '../src/components/KipRadiusSlider';
+import { DownloadProgressTile } from '../src/components/DownloadProgressTile';
 import { useKipTheme } from '../src/theme/ThemeProvider';
 import {
   KIP_BORDER_WIDTH,
@@ -56,14 +57,24 @@ export default function OnboardingScreen() {
   const [targetCenter, setTargetCenter] = useState<Coordinates>(
     currentLocation ?? FALLBACK_WORLD_CENTER,
   );
-  const [radiusKm, setRadiusKm] = useState<MapRadiusKm>(15);
+  const [radiusKm, setRadiusKm] = useState<number>(RADIUS_DEFAULT_KM);
   const [areaName, setAreaName] = useState<string>('Locating your area...');
   const [countryCode, setCountryCode] = useState<string>('LOCAL');
   const [locating, setLocating] = useState(false);
   const [recenterNonce, setRecenterNonce] = useState(0);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadPct, setDownloadPct] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // The job lives outside the screen, so a download keeps running in the
+  // background and finishes even if this screen unmounts.
+  const jobStatus = useDownloadJob((s) => s.status);
+  const downloadPct = useDownloadJob((s) => s.progressPct);
+  const jobLabel = useDownloadJob((s) => s.areaLabel);
+  const jobError = useDownloadJob((s) => s.error);
+  const startDownload = useDownloadJob((s) => s.startDownload);
+  const resetDownloadJob = useDownloadJob((s) => s.resetDownloadJob);
+
+  const downloading = jobStatus === 'downloading';
+  const displayStatus = jobError ?? statusMsg;
 
   const hasMapReady = hasAnyDownloadedOfflineMap(offlineRegions);
 
@@ -115,7 +126,8 @@ export default function OnboardingScreen() {
     [radiusKm],
   );
 
-  const zoomForRadius = radiusKm <= 5 ? 12.2 : radiusKm <= 15 ? 10.7 : 9.7;
+  const zoomForRadius =
+    radiusKm <= 5 ? 12.2 : radiusKm <= 15 ? 10.7 : radiusKm <= 30 ? 9.7 : 8.6;
 
   const handleMapDragged = useCallback(
     (nextCenter: Coordinates) => {
@@ -127,36 +139,27 @@ export default function OnboardingScreen() {
 
   const handleDownloadAndStart = async () => {
     if (downloading) return;
-    setDownloading(true);
-    setDownloadPct(5);
     setStatusMsg(null);
+    resetDownloadJob();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    try {
-      const result = await downloadLocalRadiusMapPack({
-        center: targetCenter,
-        radiusKm,
-        areaName,
-        countryCode,
-        onProgress: (pct) => setDownloadPct(pct),
-      });
-      if (result.mapPackError) {
-        throw new Error(result.mapPackError);
-      }
-      upsertOfflineRegion(result.region, result.places);
-      completeOnboarding();
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace('/(tabs)');
-    } catch (err) {
-      setStatusMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not download map area. Check connection and try again.',
-      );
+    const region = await startDownload({
+      center: targetCenter,
+      radiusKm,
+      areaName,
+      countryCode,
+      label: `${areaName} · ${radiusKm} km`,
+    });
+
+    if (!region) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    } finally {
-      setDownloading(false);
+      return;
     }
+
+    // The download job already saved the region and its places.
+    completeOnboarding();
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.replace('/(tabs)');
   };
 
   const handleEnterIfAlreadyDownloaded = () => {
@@ -236,6 +239,14 @@ export default function OnboardingScreen() {
             </View>
 
             {/* Re-center on My GPS button */}
+            {downloading ? (
+              <DownloadProgressTile
+                progressPct={downloadPct}
+                label={jobLabel ?? `${areaName} · ${radiusKm} km`}
+              />
+            ) : null}
+
+            {!downloading ? (
             <View style={styles.locateBtnAnchor}>
               <TactilePressable
                 onPress={() => void locateCurrentArea()}
@@ -261,6 +272,7 @@ export default function OnboardingScreen() {
                 </Text>
               </TactilePressable>
             </View>
+            ) : null}
           </View>
         </View>
       </View>
@@ -284,67 +296,24 @@ export default function OnboardingScreen() {
             style={[
               KIP_TYPOGRAPHY.footnote,
               KIP_TABULAR_NUMS,
-              { color: colors.textSecondary },
+              { color: colors.primary, fontWeight: '800' },
             ]}
           >
-            Fast local pack ({sizeEstimate.labelMb})
+            {radiusKm} km · {sizeEstimate.labelMb}
           </Text>
         </View>
 
-        <View style={styles.radiusRow} accessibilityRole="tablist">
-          {RADIUS_PRESETS_KM.map((km) => {
-            const active = radiusKm === km;
-            const est = estimateRadiusPackBytes(km);
-            return (
-              <Pressable
-                key={km}
-                disabled={downloading}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setRadiusKm(km);
-                  setRecenterNonce((n) => n + 1);
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                style={[
-                  styles.radiusPill,
-                  {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primaryShadow : colors.border,
-                    borderBottomColor: active
-                      ? colors.primaryShadow
-                      : colors.shellShadow,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.headline,
-                    KIP_TABULAR_NUMS,
-                    { color: active ? colors.onPrimary : colors.text },
-                  ]}
-                >
-                  {km} km
-                </Text>
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.caption,
-                    KIP_TABULAR_NUMS,
-                    {
-                      color: active ? colors.primaryContainer : colors.textSecondary,
-                    },
-                  ]}
-                >
-                  {est.labelMb}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <KipRadiusSlider
+          value={radiusKm}
+          min={RADIUS_MIN_KM}
+          max={RADIUS_MAX_KM}
+          disabled={downloading}
+          onChange={setRadiusKm}
+        />
 
-        {statusMsg ? (
+        {displayStatus ? (
           <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.accent }]}>
-            {statusMsg}
+            {displayStatus}
           </Text>
         ) : null}
 
@@ -361,6 +330,16 @@ export default function OnboardingScreen() {
           icon={<DownloadIcon size={18} color={colors.onPrimary} />}
           onPress={() => void handleDownloadAndStart()}
         />
+
+        {downloading ? (
+          <TactileButton
+            label="Continue in Background"
+            variant="secondary"
+            size="md"
+            fullWidth
+            onPress={() => router.replace('/(tabs)')}
+          />
+        ) : null}
 
         {hasMapReady && !downloading ? (
           <TactileButton
@@ -476,18 +455,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  radiusRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  radiusPill: {
-    flex: 1,
-    minHeight: KIP_TOUCH_TARGET + 6,
-    borderRadius: KIP_RADII.md,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-  },
+
 });

@@ -7,7 +7,8 @@ Map rendering tiles and routing graphs are tracked as **independent resources** 
 - Public OpenStreetMap tile servers are never bulk-downloaded; regions must come from a licensed tile/graph manifest (`EXPO_PUBLIC_OFFLINE_MANIFEST_URL`).
 
 ## 2. Offline Routing Engine (`@kip/routing-core` + Valhalla Adapter)
-- `KipLocalGraphRouter` implements a real on-device A* road-network router over `kip-graph-v1` OpenStreetMap-derived graphs supporting `walking`, `cycling`, and `driving` profiles, penalty-based route alternatives, bearing-derived turn maneuvers, and `evaluateRouteProgress` off-route detection.
+- `KipLocalGraphRouter` implements an on-device A* router over `kip-graph-v1` graphs supporting `walking`, `cycling`, and `driving` profiles, penalty-based route alternatives, bearing-derived turn maneuvers, and `evaluateRouteProgress` off-route detection.
+- The graph built with each radius pack is a simplified grid, not real roads. It carries no street names, and the UI labels the route as an offline estimate. Real-road graphs need prebuilt OSM data (see the routing data plan).
 - `OfflineNavigationService.registerNativeValhallaEngine()` provides a clean adapter seam for native Valhalla Mobile tiles on Android/iOS dev builds.
 - Missing routing graphs or unsupported travel modes throw structured `OfflineRoutingError` codes rather than returning fake straight-line routes.
 

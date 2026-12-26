@@ -1,0 +1,107 @@
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useKipTheme } from '../theme/ThemeProvider';
+import {
+  KIP_BORDER_WIDTH,
+  KIP_RADII,
+  KIP_SPACING,
+  KIP_TABULAR_NUMS,
+  KIP_TYPOGRAPHY,
+} from '../theme/tokens';
+
+export interface DownloadProgressTileProps {
+  progressPct: number;
+  label?: string | null;
+  note?: string;
+}
+
+/**
+ * Loader tile shown over the map while tiles download. It always shows the
+ * percentage, because the native pack reports real progress.
+ */
+export function DownloadProgressTile({
+  progressPct,
+  label,
+  note = 'You can switch apps. The download keeps running in the background.',
+}: DownloadProgressTileProps) {
+  const { colors } = useKipTheme();
+  const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
+
+  return (
+    <View
+      style={[
+        styles.tile,
+        {
+          backgroundColor: colors.shell,
+          borderColor: colors.border,
+          borderBottomColor: colors.shellShadow,
+        },
+      ]}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: pct }}
+    >
+      <View style={styles.headerRow}>
+        <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+          DOWNLOADING OFFLINE MAP
+        </Text>
+        <Text
+          style={[
+            KIP_TYPOGRAPHY.title2,
+            KIP_TABULAR_NUMS,
+            { color: colors.primary },
+          ]}
+        >
+          {pct}%
+        </Text>
+      </View>
+
+      <View style={[styles.bar, { backgroundColor: colors.border }]}>
+        <View
+          style={[styles.barFill, { backgroundColor: colors.primary, width: `${pct}%` }]}
+        />
+      </View>
+
+      {label ? (
+        <Text
+          style={[KIP_TYPOGRAPHY.footnote, { color: colors.text, fontWeight: '700' }]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      ) : null}
+
+      <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+        {note}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: {
+    position: 'absolute',
+    left: KIP_SPACING.sm,
+    right: KIP_SPACING.sm,
+    bottom: KIP_SPACING.sm,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 3.5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  bar: {
+    height: 10,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: 10,
+  },
+});

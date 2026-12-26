@@ -374,6 +374,14 @@ export async function persistSettings(settings: AppSettings): Promise<void> {
     });
 }
 
+export async function readKeyValue(key: string): Promise<string | null> {
+  const db = safeDb();
+  if (!db) return null;
+
+  const rows = await db.select().from(appSettings).where(eq(appSettings.key, key)).limit(1);
+  return rows[0]?.valueJson ?? null;
+}
+
 export async function persistKeyValue(key: string, valueJson: string): Promise<void> {
   const db = safeDb();
   if (!db) return;
