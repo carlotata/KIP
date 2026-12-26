@@ -90,7 +90,6 @@
             </div>
             <div class="spec-chips">
               <span class="chip chip-live">100% OFFLINE</span>
-              <span class="chip">PRIVATE AI</span>
               <span id="downloadCountChip" class="chip" hidden></span>
             </div>
           </div>
@@ -169,10 +168,17 @@
                   <button class="dpad-hit dpad-right" type="button" data-dir="right" aria-label="Move right"></button>
                 </div>
 
-                <div class="mode-pills" role="tablist" aria-label="Switch handheld mode">
-                  <button class="mode-btn active" type="button" data-tab="map" role="tab" aria-selected="true">MAP</button>
-                  <button class="mode-btn" type="button" data-tab="record" role="tab" aria-selected="false">TIMER</button>
-                  <button class="mode-btn" type="button" data-tab="ai" role="tab" aria-selected="false">GUIDE</button>
+                <div class="mode-stepper" role="group" aria-label="Switch handheld mode">
+                  <div class="mode-stepper-row">
+                    <button class="mode-arrow" id="btnModePrev" type="button" aria-label="Previous mode">&#9664;</button>
+                    <span class="mode-label" id="modeLabel" aria-live="polite">MAP</span>
+                    <button class="mode-arrow" id="btnModeNext" type="button" aria-label="Next mode">&#9654;</button>
+                  </div>
+                  <div class="mode-dots" role="tablist" aria-label="Handheld modes">
+                    <button class="mode-dot active" type="button" data-tab="map" role="tab" aria-selected="true" aria-label="Map mode"></button>
+                    <button class="mode-dot" type="button" data-tab="record" role="tab" aria-selected="false" aria-label="Timer mode"></button>
+                    <button class="mode-dot" type="button" data-tab="ai" role="tab" aria-selected="false" aria-label="Guide mode"></button>
+                  </div>
                 </div>
 
                 <div class="ab-cluster">
@@ -785,38 +791,44 @@
         targets.forEach((el) => obs.observe(el));
       })();
 
-      // Handheld mode switching (Mode pills + A/B buttons)
+      // Handheld mode switching (Arrow stepper + dots + A/B buttons)
       const order = ['map', 'record', 'ai'];
+      const modeLabels = { map: 'MAP', record: 'TIMER', ai: 'GUIDE' };
       let currentIdx = 0;
-      const tabs = document.querySelectorAll('.mode-btn');
+      const dots = document.querySelectorAll('.mode-dot');
       const panels = document.querySelectorAll('.screen-panel');
+      const modeLabelEl = document.getElementById('modeLabel');
 
       function setMode(target) {
         currentIdx = Math.max(0, order.indexOf(target));
-        tabs.forEach((t) => {
-          const active = t.getAttribute('data-tab') === target;
-          t.classList.toggle('active', active);
-          t.setAttribute('aria-selected', String(active));
+        if (modeLabelEl) {
+          modeLabelEl.textContent = modeLabels[target] || 'MAP';
+        }
+        dots.forEach((d) => {
+          const active = d.getAttribute('data-tab') === target;
+          d.classList.toggle('active', active);
+          d.setAttribute('aria-selected', String(active));
         });
         panels.forEach((p) => {
           p.classList.toggle('active', p.getAttribute('data-panel') === target);
         });
       }
 
-      tabs.forEach((t) =>
-        t.addEventListener('click', () => {
+      function stepMode(delta) {
+        kipSfx.button();
+        setMode(order[(currentIdx + delta + order.length) % order.length]);
+      }
+
+      dots.forEach((d) =>
+        d.addEventListener('click', () => {
           kipSfx.button();
-          setMode(t.getAttribute('data-tab'));
+          setMode(d.getAttribute('data-tab'));
         }),
       );
-      document.getElementById('btnA').addEventListener('click', () => {
-        kipSfx.button();
-        setMode(order[(currentIdx + 1) % order.length]);
-      });
-      document.getElementById('btnB').addEventListener('click', () => {
-        kipSfx.button();
-        setMode(order[(currentIdx - 1 + order.length) % order.length]);
-      });
+      document.getElementById('btnModePrev').addEventListener('click', () => stepMode(-1));
+      document.getElementById('btnModeNext').addEventListener('click', () => stepMode(1));
+      document.getElementById('btnA').addEventListener('click', () => stepMode(1));
+      document.getElementById('btnB').addEventListener('click', () => stepMode(-1));
 
       // Subtle click SFX on secondary buttons + download loading guard (prevents duplicate downloads)
       document.querySelectorAll('.btn').forEach((btn) => {
