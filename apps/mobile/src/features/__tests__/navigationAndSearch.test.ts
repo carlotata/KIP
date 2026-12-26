@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePhotonFeature } from '../offline-regions/placeSearch';
 import { parseOsrmRoute } from '../navigation/roadRouter';
+import { computeLiveNavProgress } from '../navigation/liveNavProgress';
 
 describe('placeSearch - parsePhotonFeature', () => {
   it('parses a Photon GeoJSON feature with name, street, city, and coordinates', () => {
@@ -102,5 +103,69 @@ describe('roadRouter - parseOsrmRoute', () => {
 
   it('returns null when OSRM response has no routes', () => {
     expect(parseOsrmRoute({ code: 'NoRoute', routes: [] }, 'driving', 'r1')).toBeNull();
+  });
+});
+
+describe('computeLiveNavProgress', () => {
+  const sampleRoute = {
+    id: 'r-live',
+    profile: 'walking' as const,
+    distanceMeters: 1000,
+    durationSeconds: 600,
+    calculatedOffline: true,
+    regionId: 'local_test',
+    engine: 'kip-local-graph' as const,
+    isAlternative: false,
+    calculatedAt: Date.now(),
+    geometry: [
+      { latitude: 10.3100, longitude: 123.8800 },
+      { latitude: 10.3145, longitude: 123.8800 },
+      { latitude: 10.3190, longitude: 123.8800 },
+    ],
+    maneuvers: [
+      {
+        index: 0,
+        type: 'depart' as const,
+        instruction: 'Head north on Main St',
+        streetName: 'Main St',
+        distanceMeters: 450,
+        durationSeconds: 270,
+        location: { latitude: 10.3100, longitude: 123.8800 },
+        bearingAfter: 0,
+      },
+      {
+        index: 1,
+        type: 'turn_right' as const,
+        instruction: 'Turn right onto Oak Ave',
+        streetName: 'Oak Ave',
+        distanceMeters: 550,
+        durationSeconds: 330,
+        location: { latitude: 10.3145, longitude: 123.8800 },
+        bearingAfter: 90,
+      },
+    ],
+  };
+
+  it('shrinks remaining distance/ETA and advances maneuver mid-route', () => {
+    const mid = computeLiveNavProgress(
+      { latitude: 10.3148, longitude: 123.8800 },
+      sampleRoute,
+      'Park',
+    );
+    expect(mid.arrived).toBe(false);
+    expect(mid.remainingDistanceMeters).toBeLessThan(600);
+    expect(mid.remainingDurationSeconds).toBeLessThan(400);
+    expect(mid.activeInstruction).toBe('Turn right onto Oak Ave');
+  });
+
+  it('detects arrival within 35 meters of destination', () => {
+    const done = computeLiveNavProgress(
+      { latitude: 10.3189, longitude: 123.8800 },
+      sampleRoute,
+      'Park',
+    );
+    expect(done.arrived).toBe(true);
+    expect(done.remainingDistanceMeters).toBe(0);
+    expect(done.activeInstruction).toBe('Arrived at Park');
   });
 });

@@ -43,6 +43,7 @@ import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
 import { fetchRoadRoute } from '../../src/features/navigation/roadRouter';
+import { computeLiveNavProgress } from '../../src/features/navigation/liveNavProgress';
 import {
   searchPlacesOnline,
   type PlaceSearchResult,
@@ -216,6 +217,55 @@ export default function MapScreen() {
   useEffect(() => {
     void acquireCurrentLocation();
   }, [acquireCurrentLocation]);
+
+  // Continuous live GPS updates while actively navigating (works 100% offline)
+  useEffect(() => {
+    if (!isNavigating) return;
+    let cancelled = false;
+    let sub: Location.LocationSubscription | null = null;
+    void Location.requestForegroundPermissionsAsync()
+      .then(({ status }) => {
+        if (cancelled || status !== 'granted') return null;
+        return Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.BestForNavigation,
+            timeInterval: 2000,
+            distanceInterval: 5,
+          },
+          (pos) => {
+            if (cancelled) return;
+            setCurrentLocation(
+              {
+                latitude: Number(pos.coords.latitude.toFixed(5)),
+                longitude: Number(pos.coords.longitude.toFixed(5)),
+              },
+              pos.coords.accuracy ?? 10,
+            );
+          },
+        );
+      })
+      .then((watcher) => {
+        if (cancelled) {
+          watcher?.remove();
+        } else {
+          sub = watcher;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
+  }, [isNavigating, setCurrentLocation]);
+
+  const liveNav = useMemo(
+    () =>
+      activeRoute
+        ? computeLiveNavProgress(currentLocation, activeRoute, activeDestinationName)
+        : null,
+    [activeDestinationName, activeRoute, currentLocation],
+  );
 
   // Intercept Android hardware back to dismiss inline overlays before exiting
   useEffect(() => {
@@ -1015,17 +1065,24 @@ export default function MapScreen() {
                 style={[KIP_TYPOGRAPHY.title2, { color: colors.onPrimary }]}
                 numberOfLines={2}
               >
-                {activeRoute.maneuvers[0]?.instruction ??
+                {liveNav?.activeInstruction ??
+                  activeRoute.maneuvers[0]?.instruction ??
                   `Head toward ${activeDestinationName ?? 'Destination'}`}
               </Text>
               <Text
                 style={[
                   KIP_TYPOGRAPHY.footnote,
+                  KIP_TABULAR_NUMS,
                   { color: colors.primaryContainer, marginTop: 2 },
                 ]}
                 numberOfLines={1}
               >
-                To {activeDestinationName ?? 'Destination'}
+                {liveNav?.arrived
+                  ? 'Destination reached'
+                  : liveNav?.distanceToNextTurnMeters != null &&
+                      liveNav.distanceToNextTurnMeters > 0
+                    ? `In ${formatDistance(liveNav.distanceToNextTurnMeters, units)} · ${activeDestinationName ?? 'Destination'}`
+                    : `To ${activeDestinationName ?? 'Destination'}`}
               </Text>
             </View>
           </View>
@@ -1211,7 +1268,9 @@ export default function MapScreen() {
                     { color: colors.primary },
                   ]}
                 >
-                  {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min
+                  {liveNav?.arrived
+                    ? 'Arrived'
+                    : `${Math.max(1, Math.round((liveNav?.remainingDurationSeconds ?? activeRoute.durationSeconds) / 60))} min`}
                 </Text>
                 <Text
                   style={[
@@ -1220,8 +1279,11 @@ export default function MapScreen() {
                     { color: colors.textSecondary, marginTop: 2 },
                   ]}
                 >
-                  {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
-                  {activeRoute.calculatedOffline ? 'Offline route' : 'Road route'}
+                  {formatDistance(
+                    liveNav?.remainingDistanceMeters ?? activeRoute.distanceMeters,
+                    units,
+                  )}{' '}
+                  · {activeRoute.calculatedOffline ? 'Offline route' : 'Road route'}
                 </Text>
               </View>
 

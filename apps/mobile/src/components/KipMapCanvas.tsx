@@ -217,6 +217,14 @@ export function KipMapCanvas({
             centerCoordinate: resolvedCenter,
             zoomLevel: resolvedZoom,
           }}
+          followUserLocation={navigationMode}
+          followUserMode={
+            navigationMode
+              ? MapLibreGL.UserTrackingMode.FollowWithCourse
+              : MapLibreGL.UserTrackingMode.Follow
+          }
+          followZoomLevel={16.5}
+          followPitch={50}
         />
 
         <MapLibreGL.UserLocation visible showsUserHeadingIndicator />
