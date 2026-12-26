@@ -118,7 +118,6 @@ button:focus-visible {
 }
 
 .nav.is-open {
-  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
   box-shadow:
     0 6px 0 var(--shell-shadow),
     0 20px 42px rgba(19, 28, 24, 0.18),
@@ -254,14 +253,14 @@ button:focus-visible {
   padding: 14px 18px;
 }
 
-.nav-drawer-col-mobile {
-  display: none;
-}
-
 .nav-drawer-col {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.nav-drawer-col.nav-drawer-col-mobile {
+  display: none;
 }
 
 .nav-drawer-kicker {
@@ -1633,7 +1632,7 @@ footer {
   .nav-links {
     display: none;
   }
-  .nav-drawer-col-mobile {
+  .nav-drawer-col.nav-drawer-col-mobile {
     display: flex;
   }
   .nav-drawer-links {
