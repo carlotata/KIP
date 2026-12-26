@@ -3,11 +3,10 @@ import { StyleSheet, View } from 'react-native';
 import MapLibreGL from '@maplibre/maplibre-react-native';
 import type { BoundingBox, Coordinates, RouteResult, SavedPlace } from '@kip/shared-types';
 import { useKipTheme } from '../theme/ThemeProvider';
+import { MAP_STYLE_URL } from '../config/mapStyle';
 
 // OpenFreeMap vector tiles require no proprietary token
 MapLibreGL.setAccessToken(null);
-
-const LIGHT_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 
 export interface KipMapCanvasProps {
   currentLocation: Coordinates | null;
@@ -21,6 +20,8 @@ export interface KipMapCanvasProps {
   zoomLevel?: number;
   recenterNonce?: number;
   offlineStyleUrl?: string | null;
+  /** Style JSON loaded from the device for a downloaded region. */
+  offlineStyle?: Record<string, unknown> | null;
   /** Fires when user finishes panning/dragging the map with the new center coordinates. */
   onCenterChange?: (center: Coordinates) => void;
   /** Fires when user taps a point on the map (e.g. to pick a destination directly). */
@@ -42,11 +43,13 @@ export function KipMapCanvas({
   zoomLevel,
   recenterNonce = 0,
   offlineStyleUrl,
+  offlineStyle = null,
   onCenterChange,
   onMapTap,
 }: KipMapCanvasProps) {
   const { colors } = useKipTheme();
-  const styleURL = offlineStyleUrl || LIGHT_STYLE_URL;
+  const styleURL = offlineStyleUrl || MAP_STYLE_URL;
+  const resolvedStyle = offlineStyle ?? styleURL;
 
   const resolvedCenter = useMemo<[number, number]>(() => {
     const target = cameraCenter ?? currentLocation;
@@ -164,9 +167,9 @@ export function KipMapCanvas({
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <MapLibreGL.MapView
         style={styles.map}
-        mapStyle={styleURL}
+        mapStyle={resolvedStyle}
         logoEnabled={false}
-        attributionEnabled={false}
+        attributionEnabled
         compassEnabled={false}
         pitchEnabled={false}
         rotateEnabled={false}

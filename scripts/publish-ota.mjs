@@ -10,7 +10,7 @@ const BUNDLE_DIR = path.join(OTA_DIR, 'bundle');
 const BASE_URL = (process.env.KIP_OTA_BASE_URL || 'https://kipways.vercel.app').replace(/\/$/, '');
 
 const pkg = JSON.parse(fs.readFileSync(path.join(MOBILE_DIR, 'package.json'), 'utf8'));
-const runtimeVersion = pkg.version || '0.2.6';
+const runtimeVersion = pkg.version || '0.2.7';
 
 fs.rmSync(BUNDLE_DIR, { recursive: true, force: true });
 fs.mkdirSync(BUNDLE_DIR, { recursive: true });

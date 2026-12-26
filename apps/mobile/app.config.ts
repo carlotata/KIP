@@ -4,8 +4,8 @@ const config: ExpoConfig = {
   name: 'KIP',
   slug: 'kip-pathfinder',
   scheme: 'kip',
-  version: '0.2.6',
-  runtimeVersion: '0.2.6',
+  version: '0.2.7',
+  runtimeVersion: '0.2.7',
   updates: {
     enabled: true,
     checkAutomatically: 'ON_LOAD',
@@ -25,7 +25,7 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'app.kip.pathfinder',
-    buildNumber: '26',
+    buildNumber: '27',
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
         'KIP uses your location to display your position on offline maps, calculate local routes, and detect arrival.',
@@ -36,7 +36,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'app.kip.pathfinder',
-    versionCode: 26,
+    versionCode: 27,
     adaptiveIcon: {
       foregroundImage: './assets/kip/adaptive-icon.png',
       backgroundColor: '#0B6E4F',

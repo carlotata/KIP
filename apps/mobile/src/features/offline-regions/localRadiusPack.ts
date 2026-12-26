@@ -8,6 +8,7 @@ import type {
 import { haversineDistanceMeters } from '@kip/activity-core';
 import type { GraphEdge, GraphNode, OfflineRoutingGraph } from '@kip/routing-core';
 import { hydrateRegionStatus } from './readiness';
+import { MAP_STYLE_URL, MAP_STYLE_VERSION } from '../../config/mapStyle';
 
 export const RADIUS_PRESETS_KM = [5, 15, 30] as const;
 export type MapRadiusKm = (typeof RADIUS_PRESETS_KM)[number];
@@ -96,9 +97,9 @@ export function createLocalAreaRegionDraft(params: {
         id: `${id}_tiles`,
         regionId: id,
         type: 'map_tiles',
-        version: '1.0.0',
+        version: MAP_STYLE_VERSION,
         format: 'maplibre-offline-pack',
-        downloadUrl: 'https://tiles.openfreemap.org/styles/positron',
+        downloadUrl: MAP_STYLE_URL,
         localPath: null,
         expectedBytes: est.tileBytes,
         downloadedBytes: 0,

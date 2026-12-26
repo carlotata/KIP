@@ -10,14 +10,14 @@ import {
   type MapRadiusKm,
 } from './localRadiusPack';
 import { hydrateRegionStatus } from './readiness';
+import { MAP_STYLE_URL, getMapPackName } from '../../config/mapStyle';
+import { cacheMapStyleOnDevice } from './styleCache';
 import {
   OFFLINE_PACK_STATE_INVALID,
   isOfflinePackComplete,
   offlinePackDownloadedBytes,
   type OfflinePackProgress,
 } from './mapPackStatus';
-
-const LIGHT_OFFLINE_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 
 /**
  * Safety guard only. If the native pack never reports a terminal state, the
@@ -156,7 +156,7 @@ export async function downloadLocalRadiusMapPack(params: {
   const maxZoom = radiusKm <= 5 ? 15 : radiusKm <= 15 ? 14 : 13;
 
   const [packResult, places, routingGraph] = await Promise.all([
-    cacheMapLibrePackForBbox(draft.id, draft.bbox, maxZoom, (pct) => {
+    cacheMapLibrePackForBbox(getMapPackName(draft.id), draft.bbox, maxZoom, (pct) => {
       onProgress?.(Math.min(92, Math.max(18, Math.round(pct))));
     }),
     fetchLocalPlacesInBbox(draft.id, draft.bbox, areaName ?? draft.name),
@@ -225,10 +225,13 @@ interface MapPackResult {
 }
 
 export async function removeOfflineMapPack(region: OfflineRegion): Promise<void> {
-  try {
-    await MapLibreGL.offlineManager?.deletePack?.(region.id);
-  } catch {
-    // Ignore if pack wasn't stored in native MapLibre cache
+  // Delete the versioned pack name, and the bare region id from older builds.
+  for (const name of [getMapPackName(region.id), region.id]) {
+    try {
+      await MapLibreGL.offlineManager?.deletePack?.(name);
+    } catch {
+      // Ignore if pack wasn't stored in native MapLibre cache
+    }
   }
 }
 
@@ -277,7 +280,7 @@ async function cacheMapLibrePackForBbox(
       .createPack(
         {
           name: packName,
-          styleURL: LIGHT_OFFLINE_STYLE_URL,
+          styleURL: MAP_STYLE_URL,
           bounds: [
             [bbox.maxLng, bbox.maxLat],
             [bbox.minLng, bbox.minLat],
@@ -341,11 +344,24 @@ async function cacheMapLibrePackForBbox(
         completedBytes: offlinePackDownloadedBytes(status),
       };
     }
+    const confirmedBytes =
+      offlinePackDownloadedBytes(status) || eventResult.completedBytes;
+
+    // Save the style JSON now, while the user is online. Without it the map
+    // cannot open offline even when every tile is on the device.
+    const stylePath = await cacheMapStyleOnDevice();
+    if (!stylePath) {
+      return {
+        ok: false,
+        error: 'The map style could not be saved for offline use.',
+        completedBytes: confirmedBytes,
+      };
+    }
+
     return {
       ok: true,
       error: null,
-      completedBytes:
-        offlinePackDownloadedBytes(status) || eventResult.completedBytes,
+      completedBytes: confirmedBytes,
     };
   } catch {
     return {

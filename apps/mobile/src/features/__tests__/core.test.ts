@@ -21,6 +21,13 @@ import {
   isOfflinePackComplete,
   offlinePackDownloadedBytes,
 } from '../offline-regions/mapPackStatus';
+import {
+  DEFAULT_MAP_STYLE_URL,
+  MAP_STYLE_URL,
+  MAP_STYLE_VERSION,
+  absolutizeStyleUrls,
+  getMapPackName,
+} from '../../config/mapStyle';
 
 describe('KIP mobile 100% offline core subsystems', () => {
   it('never marks a region navigationReady when only map_tiles are downloaded', () => {
@@ -184,6 +191,46 @@ describe('KIP mobile 100% offline core subsystems', () => {
     const cebuBbox = computeRadiusBoundingBox({ latitude: 10.3157, longitude: 123.8854 }, 10);
     expect(cebuBbox.maxLat - cebuBbox.minLat).toBeGreaterThan(0.15);
     expect(cebuBbox.maxLat - cebuBbox.minLat).toBeLessThan(0.22);
+  });
+
+  it('uses one versioned map style so offline packs stay separate from older tiles', () => {
+    expect(MAP_STYLE_URL).toBe(DEFAULT_MAP_STYLE_URL);
+    expect(getMapPackName('local_1_2_5km')).toBe(
+      `local_1_2_5km@${MAP_STYLE_VERSION}`,
+    );
+
+    const draft = createLocalAreaRegionDraft({
+      center: { latitude: 10.3157, longitude: 123.8854 },
+      radiusKm: 5,
+      areaName: 'Cebu, PH',
+      countryCode: 'PH',
+    });
+    const tiles = draft.resources.find((r) => r.type === 'map_tiles')!;
+    expect(tiles.downloadUrl).toBe(MAP_STYLE_URL);
+    // MapLibre owns tile integrity, so there must be no fake checksum.
+    expect(tiles.expectedSha256).toBe('');
+    expect(draft.resources.find((r) => r.type === 'routing_graph')!.expectedSha256).toBe('');
+  });
+
+  it('makes a cached style JSON self-contained for offline use', () => {
+    const style = {
+      version: 8,
+      sprite: '/sprites/ofm_f384/ofm',
+      glyphs: '/fonts/{fontstack}/{range}.pbf',
+      sources: {
+        openmaptiles: { type: 'vector', url: '/planet', tiles: ['/t/{z}/{x}/{y}.pbf'] },
+        raster: { type: 'raster', tiles: ['https://cdn.example.com/r/{z}/{x}/{y}.png'] },
+      },
+    };
+
+    const cached = absolutizeStyleUrls(style, DEFAULT_MAP_STYLE_URL);
+    expect(cached.sprite).toBe('https://tiles.openfreemap.org/sprites/ofm_f384/ofm');
+    expect(cached.glyphs).toBe('https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf');
+    const sources = cached.sources as Record<string, { url?: string; tiles?: string[] }>;
+    expect(sources.openmaptiles!.url).toBe('https://tiles.openfreemap.org/planet');
+    expect(sources.openmaptiles!.tiles![0]).toBe('https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf');
+    // Absolute URLs stay untouched.
+    expect(sources.raster!.tiles![0]).toBe('https://cdn.example.com/r/{z}/{x}/{y}.png');
   });
 
   it('selects hardware-appropriate GGUF model and rejects models exceeding device RAM', () => {

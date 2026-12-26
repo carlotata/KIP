@@ -52,6 +52,7 @@ import {
   downloadLocalRadiusMapPack,
   loadLocalRoutingGraphForRegion,
 } from '../../src/features/offline-regions/mapPackDownloader';
+import { loadCachedMapStyle } from '../../src/features/offline-regions/styleCache';
 import {
   getActiveTrackProcessor,
   startBackgroundTrackingSession,
@@ -137,6 +138,24 @@ export default function MapScreen() {
     () => hasAnyDownloadedOfflineMap(offlineRegions),
     [offlineRegions],
   );
+
+  // Style JSON saved with the pack, so a downloaded region opens with no network.
+  const [offlineStyle, setOfflineStyle] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!hasDownloadedMap) {
+      setOfflineStyle(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+    void loadCachedMapStyle().then((style) => {
+      if (!cancelled) setOfflineStyle(style);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasDownloadedMap]);
 
   const defaultRegionCenter = useMemo<Coordinates | null>(() => {
     const first = offlineRegions.find((r) => r.navigationReady);
@@ -846,6 +865,7 @@ export default function MapScreen() {
               : undefined
           }
           recenterNonce={recenterNonce}
+          offlineStyle={offlineStyle}
           onCenterChange={downloadMode ? setDragCenter : undefined}
           onMapTap={handleMapTap}
         />
