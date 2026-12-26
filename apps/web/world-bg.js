@@ -5,22 +5,47 @@
   if (!ctx) return;
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const SAMPLES = 110;
+  const SAMPLES = 48;
   let width = 0;
   let height = 0;
-  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let dpr = 1;
   const pointer = { x: -9999, y: -9999, active: false };
+
+  // Cached DOM landmark metrics (never read getBoundingClientRect inside rAF)
+  let cachedDocHeight = 0;
+  let cachedNavBottom = 96;
+  let cachedSectionDocY = null;
+
+  const navEl = document.querySelector('.nav-bar') || document.querySelector('.nav');
+  const sectionTitleEl = document.querySelector('.section-title');
+
+  function measureLandmarks() {
+    const sy = window.scrollY || window.pageYOffset || 0;
+    cachedDocHeight = Math.max(document.documentElement.scrollHeight || 0, height);
+    if (navEl) {
+      cachedNavBottom = navEl.getBoundingClientRect().bottom;
+    }
+    if (sectionTitleEl) {
+      const secRect = sectionTitleEl.getBoundingClientRect();
+      cachedSectionDocY = secRect.top + sy + secRect.height * 0.5;
+    }
+  }
 
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, width < 768 ? 1 : 1.5);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    measureLandmarks();
   }
 
   window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('load', measureLandmarks, { passive: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(measureLandmarks).catch(() => {});
+  }
   window.addEventListener(
     'pointermove',
     (e) => {
@@ -66,30 +91,16 @@
     elCut: new Float32Array(SAMPLES + 1), // Smooth per-sample element break interpolation
   }));
 
-  // Layered road network anchored to real DOM landmarks so layout holds on every width & height
-  const navEl = document.querySelector('.nav-bar') || document.querySelector('.nav');
-  const heroTitleEl = document.querySelector('.hero-title');
-  const specChipsEl = document.querySelector('.spec-chips');
-  const handheldEl = document.querySelector('.handheld-stage');
-  const sectionTitleEl = document.querySelector('.section-title');
-
   function getRoads(scrollY) {
     const pad = 140;
-    const totalH = Math.max(document.documentElement.scrollHeight || 0, height);
+    const totalH = cachedDocHeight || height;
 
-    // Road 0: Always fully visible in the clean band below .nav-bar and above the hero, scrolling 1:1 with the page
-    let topRoadY = height * 0.1 - scrollY;
-    if (navEl) {
-      const navRect = navEl.getBoundingClientRect();
-      topRoadY = navRect.bottom + 34 - scrollY;
-    }
+    // Road 0: Clean band below .nav-bar and above the hero, scrolling 1:1 with the page
+    const topRoadY = cachedNavBottom + 34 - scrollY;
 
-    // Road 1: Always locked dead-center to "Built for zero signal." on all screen sizes & scroll positions
-    let sectionRoadY = height * 0.86 - scrollY;
-    if (sectionTitleEl) {
-      const secRect = sectionTitleEl.getBoundingClientRect();
-      sectionRoadY = secRect.top + secRect.height * 0.5;
-    }
+    // Road 1: Locked dead-center to "Built for zero signal." using cached document Y (zero reflow)
+    const sectionRoadY =
+      cachedSectionDocY !== null ? cachedSectionDocY - scrollY : height * 0.86 - scrollY;
 
     return [
       {
@@ -628,8 +639,18 @@
       for (const edge of tunnelEdges) drawBarrier(road, edge);
     });
 
-    requestAnimationFrame(frame);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(frame);
+    } else {
+      rafId = 0;
+    }
   }
 
-  requestAnimationFrame(frame);
+  let rafId = requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !rafId) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(frame);
+    }
+  });
 })();
