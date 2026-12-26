@@ -75,7 +75,6 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
           {
             backgroundColor: colors.shell,
             borderColor: colors.border,
-            borderBottomColor: colors.shellShadow,
           },
         ]}
       >
@@ -105,10 +104,8 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
                 styles.modeBtn,
                 focused && {
                   backgroundColor: colors.primary,
-                  borderBottomWidth: 3,
-                  borderBottomColor: colors.primaryShadow,
                 },
-                { opacity: pressed ? 0.8 : 1 },
+                { opacity: pressed ? 0.85 : 1 },
               ]}
             >
               <View style={styles.iconWrap}>
@@ -172,8 +169,7 @@ const styles = StyleSheet.create({
     gap: 4,
     padding: 4,
     borderRadius: 15,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
+    borderWidth: 1,
   },
   modeBtn: {
     flex: 1,

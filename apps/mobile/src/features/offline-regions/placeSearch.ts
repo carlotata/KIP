@@ -102,7 +102,8 @@ export async function searchPlacesOnline(params: {
     if (params.bbox) {
       const { minLng, minLat, maxLng, maxLat } = params.bbox;
       searchParams.set('bbox', `${minLng},${minLat},${maxLng},${maxLat}`);
-    } else if (params.biasCenter) {
+    }
+    if (params.biasCenter) {
       searchParams.set('lat', String(params.biasCenter.latitude));
       searchParams.set('lon', String(params.biasCenter.longitude));
     }
@@ -220,13 +221,16 @@ export async function fetchOverpassPlacesInBbox(
   const north = bbox.maxLat.toFixed(5);
   const east = bbox.maxLng.toFixed(5);
 
-  const query = `[out:json][timeout:10];(
+  const query = `[out:json][timeout:12];(
     node["name"]["amenity"](${south},${west},${north},${east});
     node["name"]["shop"](${south},${west},${north},${east});
     node["name"]["tourism"](${south},${west},${north},${east});
     node["name"]["leisure"](${south},${west},${north},${east});
     node["name"]["place"](${south},${west},${north},${east});
-  );out center 120;`;
+    way["name"]["shop"~"mall|supermarket|department_store|convenience"](${south},${west},${north},${east});
+    way["name"]["amenity"~"hospital|clinic|pharmacy|fuel|restaurant|cafe|fast_food|bank|marketplace|school|university"](${south},${west},${north},${east});
+    way["name"]["leisure"="park"](${south},${west},${north},${east});
+  );out center 250;`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 11_000);

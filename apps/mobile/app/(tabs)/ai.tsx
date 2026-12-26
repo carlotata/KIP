@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import * as Location from 'expo-location';
 import type { ChatMessage, Coordinates } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
@@ -79,11 +80,39 @@ export default function KipAiScreen() {
   const addSavedPlace = useKipStore((s) => s.addSavedPlace);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
   const currentLocation = useKipStore((s) => s.currentLocation);
+  const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const units = useKipStore((s) => s.settings.units);
   const setPendingDestination = useKipStore((s) => s.setPendingDestination);
   const [placeCardsByMsgId, setPlaceCardsByMsgId] = useState<
     Record<string, SuggestedPlaceCard[]>
   >({});
+
+  // Ensure Guide has a GPS fix for accurate nearest-place sorting
+  useEffect(() => {
+    if (currentLocation) return;
+    let cancelled = false;
+    void Location.getForegroundPermissionsAsync()
+      .then(({ status }) => {
+        if (cancelled || status !== 'granted') return null;
+        return Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+      })
+      .then((pos) => {
+        if (cancelled || !pos) return;
+        setCurrentLocation(
+          {
+            latitude: Number(pos.coords.latitude.toFixed(5)),
+            longitude: Number(pos.coords.longitude.toFixed(5)),
+          },
+          pos.coords.accuracy ?? 15,
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentLocation, setCurrentLocation]);
 
   const findMatchingLocalPlaces = useCallback(
     (prompt: string): SuggestedPlaceCard[] => {
@@ -153,8 +182,12 @@ export default function KipAiScreen() {
             })
           : pool;
 
-      const list = filtered.length > 0 ? filtered : pool;
-      return list
+      // Do NOT silently fall back to unrelated places when the user asked for a specific category (e.g. "mall")
+      if (keywords.length > 0 && filtered.length === 0) {
+        return [];
+      }
+
+      return filtered
         .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity))
         .slice(0, 3);
     },

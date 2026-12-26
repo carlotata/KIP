@@ -45,7 +45,7 @@ import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
 import { fetchRoadRoute } from '../../src/features/navigation/roadRouter';
-import { computeLiveNavProgress } from '../../src/features/navigation/liveNavProgress';
+import { computeLiveNavProgress, haversineMeters } from '../../src/features/navigation/liveNavProgress';
 import {
   searchPlacesOnline,
   type PlaceSearchResult,
@@ -83,6 +83,7 @@ interface CandidateDestination {
   name: string;
   subtitle: string;
   coords: Coordinates;
+  distanceMeters?: number | null;
 }
 
 function parseCoordinateQuery(raw: string): Coordinates | null {
@@ -157,6 +158,7 @@ export default function MapScreen() {
   // Inline draggable radius download mode (for adding a new local area anytime)
   const [downloadMode, setDownloadMode] = useState(false);
   const [dragCenter, setDragCenter] = useState<Coordinates | null>(null);
+  const mapCenterRef = useRef<Coordinates | null>(null);
   const [radiusKm, setRadiusKm] = useState<number>(RADIUS_DEFAULT_KM);
   const [areaSearchQuery, setAreaSearchQuery] = useState('');
   const [areaSearchResults, setAreaSearchResults] = useState<PlaceSearchResult[]>([]);
@@ -554,7 +556,8 @@ export default function MapScreen() {
       void searchPlacesOnline({
         query: q,
         bbox: combinedBbox,
-        limit: 6,
+        biasCenter: effectiveOrigin ?? undefined,
+        limit: 8,
         signal: controller.signal,
       }).then((hits) => {
         if (controller.signal.aborted) return;
@@ -633,15 +636,26 @@ export default function MapScreen() {
     }
 
     const q = destinationQuery.trim().toLowerCase();
-    const localMatches = !q
-      ? list.slice(0, 6)
-      : list
-          .filter(
-            (item) =>
-              item.name.toLowerCase().includes(q) ||
-              item.subtitle.toLowerCase().includes(q),
-          )
-          .slice(0, 6);
+    const withDist = (item: CandidateDestination): CandidateDestination => ({
+      ...item,
+      distanceMeters: effectiveOrigin
+        ? Math.round(haversineMeters(effectiveOrigin, item.coords))
+        : null,
+    });
+    const sortByDist = (a: CandidateDestination, b: CandidateDestination) =>
+      (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity);
+
+    const localMatches = (!q
+      ? list
+      : list.filter(
+          (item) =>
+            item.name.toLowerCase().includes(q) ||
+            item.subtitle.toLowerCase().includes(q),
+        )
+    )
+      .map(withDist)
+      .sort(sortByDist)
+      .slice(0, 6);
 
     if (!q || onlineCandidates.length === 0) return localMatches;
     const seen = new Set(localMatches.map((m) => m.name.toLowerCase()));
@@ -649,12 +663,13 @@ export default function MapScreen() {
     for (const hit of onlineCandidates) {
       if (!seen.has(hit.name.toLowerCase())) {
         seen.add(hit.name.toLowerCase());
-        merged.push(hit);
+        merged.push(withDist(hit));
       }
     }
-    return merged.slice(0, 6);
+    return merged.sort(sortByDist).slice(0, 8);
   }, [
     destinationQuery,
+    effectiveOrigin,
     hasDownloadedMap,
     offlineDestinations,
     offlineRegions,
@@ -1035,7 +1050,10 @@ export default function MapScreen() {
         resetHeadingNonce={resetHeadingNonce}
         offlineStyle={offlineStyle}
         navigationMode={isNavigating}
-        onCenterChange={downloadMode ? setDragCenter : undefined}
+        onCenterChange={(c) => {
+          mapCenterRef.current = c;
+          if (downloadMode) setDragCenter(c);
+        }}
         onMapTap={handleMapTap}
       />
 
@@ -1414,15 +1432,60 @@ export default function MapScreen() {
                           {item.name}
                         </Text>
                         <Text
-                          style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}
+                          style={[
+                            KIP_TYPOGRAPHY.footnote,
+                            KIP_TABULAR_NUMS,
+                            { color: colors.textSecondary },
+                          ]}
                           numberOfLines={1}
                         >
-                          {item.subtitle}
+                          {item.distanceMeters != null
+                            ? `${formatDistance(item.distanceMeters, units)} · ${item.subtitle}`
+                            : item.subtitle}
                         </Text>
                       </View>
                     </Pressable>
                   ))}
                 </ScrollView>
+              </View>
+            ) : null}
+
+            {/* Tap-Readiness Status Indicator */}
+            {!inputFocused && hasDownloadedMap ? (
+              <View
+                style={[
+                  styles.tapStatusPill,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.tapStatusDot,
+                    {
+                      backgroundColor: routingBusy
+                        ? colors.accent
+                        : activeRoute
+                          ? colors.textTertiary
+                          : colors.primary,
+                    },
+                  ]}
+                />
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.footnote,
+                    { color: colors.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {routingBusy
+                    ? 'Calculating route…'
+                    : activeRoute
+                      ? 'Map tap locked · Tap × to pick a new pin'
+                      : 'Ready · Tap map to drop a pin'}
+                </Text>
               </View>
             ) : null}
 
@@ -1454,7 +1517,7 @@ export default function MapScreen() {
           {!isNavigating ? (
             <TactilePressable
               onPress={() => {
-                setDragCenter(effectiveOrigin);
+                setDragCenter(mapCenterRef.current ?? effectiveOrigin);
                 setDownloadMode(true);
               }}
               haptic="light"
@@ -1624,11 +1687,11 @@ export default function MapScreen() {
 
               <View style={styles.previewActionsRow}>
                 <TactileButton
-                  label={routingBusy ? 'Calculating...' : 'Start Navigation'}
+                  label={routingBusy ? 'Routing...' : 'Start'}
                   variant="primary"
-                  size="lg"
+                  size="md"
                   loading={routingBusy}
-                  icon={<PlayIcon size={16} color={colors.onPrimary} />}
+                  icon={<PlayIcon size={15} color={colors.onPrimary} />}
                   onPress={() => void handleStartNavigation()}
                   style={{ flex: 1 }}
                 />
@@ -1636,7 +1699,7 @@ export default function MapScreen() {
                   <TactileButton
                     label={waypoints.length > 0 ? `+Pin (${waypoints.length})` : '+Pin'}
                     variant="secondary"
-                    size="lg"
+                    size="md"
                     onPress={() => {
                       setWaypoints((prev) => [...prev, activeDestinationCoords]);
                       setNotice(`Pinned stop #${waypoints.length + 1} on map.`);
@@ -1647,8 +1710,8 @@ export default function MapScreen() {
                   <TactileButton
                     label="Save"
                     variant="secondary"
-                    size="lg"
-                    icon={<PinIcon size={16} color={colors.primary} />}
+                    size="md"
+                    icon={<PinIcon size={15} color={colors.primary} />}
                     onPress={() =>
                       openSavePlaceModal(
                         activeDestinationName ?? 'Saved Pin',
@@ -2054,6 +2117,22 @@ const styles = StyleSheet.create({
     gap: KIP_SPACING.sm,
     paddingTop: KIP_SPACING.sm,
     paddingBottom: 2,
+  },
+  tapStatusPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: KIP_SPACING.xs,
+    paddingHorizontal: KIP_SPACING.md,
+    paddingVertical: 5,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  tapStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   savedChip: {
     flexDirection: 'row',
