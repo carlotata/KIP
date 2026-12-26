@@ -770,13 +770,6 @@ export function TactileButton({
           backgroundColor: palette.bg,
           borderColor: palette.border,
           borderWidth: palette.borderWidth,
-          borderBottomWidth: variant === 'ghost' ? 0 : 4,
-          borderBottomColor:
-            variant === 'primary'
-              ? colors.primaryShadow
-              : variant === 'destructive'
-                ? '#763510'
-                : colors.shellShadow,
           borderRadius: 14,
         },
       ]}

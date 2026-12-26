@@ -248,8 +248,7 @@ export default function ExploreScreen() {
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
-              borderWidth: KIP_BORDER_WIDTH,
-              borderBottomWidth: 3,
+              borderWidth: 1,
               borderBottomColor: colors.shellShadow,
             },
           ]}
@@ -720,8 +719,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: KIP_RADII.sm,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

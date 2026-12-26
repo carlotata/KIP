@@ -160,8 +160,7 @@ export default function ActivitiesScreen() {
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
-              borderWidth: KIP_BORDER_WIDTH,
-              borderBottomWidth: 3,
+              borderWidth: 1,
               borderBottomColor: colors.shellShadow,
             },
           ]}
@@ -379,8 +378,7 @@ export default function ActivitiesScreen() {
                 {
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
-                  borderWidth: KIP_BORDER_WIDTH,
-                  borderBottomWidth: 3.5,
+                  borderWidth: 1,
                   borderBottomColor: colors.shellShadow,
                 },
               ]}
