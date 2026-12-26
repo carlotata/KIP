@@ -29,6 +29,7 @@ import { useKipStore } from '../src/store/useKipStore';
 import { configureNotificationChannels } from '../src/services/notifications';
 import { UpdateModal } from '../src/components/UpdateModal';
 import { KipAppSkeleton } from '../src/components/KipAppSkeleton';
+import { KipBrandMark } from '../src/components/KipBrandMark';
 import {
   maybeOpenUpdatePrompt,
   snoozeUpdatePrompt,
@@ -182,14 +183,16 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
               backgroundColor: colors.background,
               alignItems: 'center',
               justifyContent: 'center',
+              gap: 12,
               zIndex: 999,
             },
           ]}
         >
+          <KipBrandMark size={64} backgroundColor={colors.primary} color={colors.onPrimary} />
           <Text
             style={{
               fontFamily: 'SpaceGrotesk_700Bold',
-              fontSize: 28,
+              fontSize: 22,
               color: colors.primary,
               letterSpacing: 4,
             }}

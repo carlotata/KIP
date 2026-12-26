@@ -3,6 +3,7 @@ import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../theme/ThemeProvider';
 import { KIP_RADII, KIP_SPACING } from '../theme/tokens';
+import { KipBrandMark } from './KipBrandMark';
 
 /**
  * True startup skeleton loader matching the exact KIP Map screen containers:
@@ -52,9 +53,14 @@ export function KipAppSkeleton() {
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Animated.View
-              style={[styles.avatarBone, { backgroundColor: bone, opacity: pulse }]}
-            />
+            <Animated.View style={{ opacity: pulse }}>
+              <KipBrandMark
+                size={30}
+                backgroundColor={colors.primary}
+                color={colors.onPrimary}
+                rounded
+              />
+            </Animated.View>
             <Animated.View
               style={[styles.searchTextBone, { backgroundColor: bone, opacity: pulse }]}
             />
