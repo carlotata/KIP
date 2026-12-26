@@ -987,30 +987,38 @@ export default function MapScreen() {
     [],
   );
 
-  const handleApplyPinpointLink = useCallback(async () => {
-    const raw = pinpointLinkInput.trim();
-    if (!raw) return;
-    setPinpointLinkBusy(true);
-    try {
-      const resolved = await resolveMapsLinkOrCoords(raw);
-      if (!resolved) {
-        if (!isShortGoogleMapsUrl(raw)) {
-          setNotice('Paste a valid Google Maps link or lat, lng coordinates.');
+  const handleApplyPinpointLink = useCallback(
+    async (overrideRaw?: string) => {
+      const raw = (overrideRaw ?? pinpointLinkInput).trim();
+      if (!raw) return;
+      setPinpointLinkBusy(true);
+      try {
+        const resolved = await resolveMapsLinkOrCoords(raw);
+        if (!resolved) {
+          if (!isShortGoogleMapsUrl(raw)) {
+            setNotice('Paste a valid Google Maps link or lat, lng coordinates.');
+          }
+          return;
         }
-        return;
+        setPinpointCoords(resolved.coords);
+        setRecenterNonce((n) => n + 1);
+        if (resolved.name && !pinpointPresetName) {
+          setPinpointPresetName(resolved.name);
+        }
+        setPinpointLinkInput('');
+        Keyboard.dismiss();
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        setNotice(
+          resolved.name
+            ? `Located "${resolved.name}".`
+            : 'Located pinpoint from link.',
+        );
+      } finally {
+        setPinpointLinkBusy(false);
       }
-      setPinpointCoords(resolved.coords);
-      if (resolved.name && !pinpointPresetName) {
-        setPinpointPresetName(resolved.name);
-      }
-      setPinpointLinkInput('');
-      Keyboard.dismiss();
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      setNotice('Pinpoint updated from link.');
-    } finally {
-      setPinpointLinkBusy(false);
-    }
-  }, [pinpointLinkInput, pinpointPresetName, resolveMapsLinkOrCoords]);
+    },
+    [pinpointLinkInput, pinpointPresetName, resolveMapsLinkOrCoords],
+  );
 
   const searchLinkPreview = useMemo(() => {
     const raw = destinationQuery.trim();
@@ -1049,12 +1057,23 @@ export default function MapScreen() {
       const resolved = await resolveMapsLinkOrCoords(raw);
       if (!resolved) return;
       setInputFocused(false);
+      setDestinationQuery('');
       Keyboard.dismiss();
-      openSavePlaceModal(resolved.name ?? '', resolved.coords);
+      setPinpointCoords(resolved.coords);
+      setPinpointPresetName(resolved.name ?? '');
+      setPinpointLinkInput('');
+      setPinpointMode(true);
+      setRecenterNonce((n) => n + 1);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setNotice(
+        resolved.name
+          ? `Located "${resolved.name}". Tap Save to keep it.`
+          : 'Located pinpoint. Tap Save to keep it.',
+      );
     } finally {
       setRoutingBusy(false);
     }
-  }, [destinationQuery, openSavePlaceModal, resolveMapsLinkOrCoords]);
+  }, [destinationQuery, resolveMapsLinkOrCoords]);
 
   const handleMapTap = (coords: Coordinates) => {
     // Tapping the map while search is open dismisses search cleanly
@@ -1308,7 +1327,13 @@ export default function MapScreen() {
         savedPlaces={savedPlaces}
         activeRoute={activeRoute}
         previewBbox={previewBbox}
-        cameraCenter={downloadMode ? activeDragTarget : effectiveOrigin}
+        cameraCenter={
+          downloadMode
+            ? activeDragTarget
+            : pinpointMode && pinpointCoords
+              ? pinpointCoords
+              : effectiveOrigin
+        }
         zoomLevel={
           downloadMode
             ? Math.max(
@@ -1546,7 +1571,16 @@ export default function MapScreen() {
               <PinIcon size={15} color={colors.primary} />
               <TextInput
                 value={pinpointLinkInput}
-                onChangeText={setPinpointLinkInput}
+                onChangeText={(text) => {
+                  setPinpointLinkInput(text);
+                  const trimmed = text.trim();
+                  if (
+                    !pinpointLinkBusy &&
+                    (isShortGoogleMapsUrl(trimmed) || Boolean(parseGoogleMapsUrl(trimmed)))
+                  ) {
+                    void handleApplyPinpointLink(trimmed);
+                  }
+                }}
                 onSubmitEditing={() => void handleApplyPinpointLink()}
                 returnKeyType="go"
                 placeholder="Paste Google Maps link or lat, lng"
@@ -1773,6 +1807,7 @@ export default function MapScreen() {
                               setPinpointPresetName(place.name);
                               setPinpointLinkInput('');
                               setPinpointMode(true);
+                              setRecenterNonce((n) => n + 1);
                             },
                           },
                           {
