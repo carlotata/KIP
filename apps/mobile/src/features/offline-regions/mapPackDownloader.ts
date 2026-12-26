@@ -7,12 +7,24 @@ import {
   buildLocalRoutingGraphForBbox,
   createLocalAreaRegionDraft,
   fetchLocalPlacesInBbox,
-  parseOverpassElementsToGraph,
   type MapRadiusKm,
 } from './localRadiusPack';
 import { hydrateRegionStatus } from './readiness';
+import {
+  OFFLINE_PACK_STATE_INVALID,
+  isOfflinePackComplete,
+  offlinePackDownloadedBytes,
+  type OfflinePackProgress,
+} from './mapPackStatus';
 
 const LIGHT_OFFLINE_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+
+/**
+ * Safety guard only. If the native pack never reports a terminal state, the
+ * download is reported as failed so the region stays not_downloaded. It never
+ * marks a pack ready.
+ */
+const MAP_PACK_WAIT_TIMEOUT_MS = 10 * 60 * 1000;
 const LOCAL_GRAPH_DIR = `${FileSystem.documentDirectory ?? ''}kip_graphs/`;
 
 function getLocalGraphFilePath(regionId: string): string {
@@ -20,39 +32,18 @@ function getLocalGraphFilePath(regionId: string): string {
   return `${LOCAL_GRAPH_DIR}${safe}.json`;
 }
 
-export async function fetchAndSaveOsmStreetGraph(
+/**
+ * Builds the routing graph on the device from the downloaded bbox. This uses
+ * no network, so it works after the map tiles are downloaded and never depends
+ * on a live OSM API. The graph is a deterministic local street grid.
+ */
+export async function buildAndSaveLocalRoutingGraph(
   regionId: string,
   bbox: BoundingBox,
-): Promise<OfflineRoutingGraph | null> {
+): Promise<OfflineRoutingGraph> {
+  const graph = buildLocalRoutingGraphForBbox(regionId, bbox);
+
   try {
-    const query = `[out:json][timeout:12];way["highway"~"^(primary|secondary|tertiary|residential|unclassified|living_street|service|pedestrian|footway|path|cycleway)$"](${bbox.minLat},${bbox.minLng},${bbox.maxLat},${bbox.maxLng});out body;>;out skel qt;`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-        'User-Agent': 'KIP-Offline-Pathfinder/0.2',
-      },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-
-    const json = (await res.json()) as {
-      elements?: Array<{
-        type: 'node' | 'way';
-        id: number;
-        lat?: number;
-        lon?: number;
-        nodes?: number[];
-        tags?: { name?: string; highway?: string };
-      }>;
-    };
-    const graph = parseOverpassElementsToGraph(regionId, bbox, json.elements ?? []);
-    if (!graph) return null;
-
     if (FileSystem.documentDirectory) {
       const dirInfo = await FileSystem.getInfoAsync(LOCAL_GRAPH_DIR);
       if (!dirInfo.exists) {
@@ -63,10 +54,10 @@ export async function fetchAndSaveOsmStreetGraph(
         JSON.stringify(graph),
       );
     }
-    return graph;
   } catch {
-    return null;
+    // The graph is still usable from memory; loadLocalRoutingGraphForRegion rebuilds it.
   }
+  return graph;
 }
 
 export async function loadLocalRoutingGraphForRegion(
@@ -97,6 +88,8 @@ export async function loadLocalRoutingGraphForRegion(
 export interface DownloadedLocalPackResult {
   region: OfflineRegion;
   places: Destination[];
+  /** Non-null when the MapLibre tile pack did not finish. The region is then not ready. */
+  mapPackError: string | null;
 }
 
 /**
@@ -162,37 +155,73 @@ export async function downloadLocalRadiusMapPack(params: {
   // Max zoom scales intelligently with radius so tile count stays fast and compact
   const maxZoom = radiusKm <= 5 ? 15 : radiusKm <= 15 ? 14 : 13;
 
-  const [, places] = await Promise.all([
+  const [packResult, places, routingGraph] = await Promise.all([
     cacheMapLibrePackForBbox(draft.id, draft.bbox, maxZoom, (pct) => {
       onProgress?.(Math.min(92, Math.max(18, Math.round(pct))));
     }),
     fetchLocalPlacesInBbox(draft.id, draft.bbox, areaName ?? draft.name),
-    fetchAndSaveOsmStreetGraph(draft.id, draft.bbox),
+    buildAndSaveLocalRoutingGraph(draft.id, draft.bbox),
   ]);
 
-  onProgress?.(100);
   const now = Date.now();
-  const readyResources = draft.resources.map((res) => ({
-    ...res,
-    localPath: `maplibre://${draft.id}/${res.type}`,
-    downloadedBytes: res.expectedBytes,
-    verifiedSha256: res.expectedSha256,
-    status: 'ready' as const,
-    errorMessage: null,
-    updatedAt: now,
-  }));
+  const resources = draft.resources.map((res) => {
+    if (res.type === 'map_tiles') {
+      if (!packResult.ok) {
+        // Never claim tiles are ready when the native pack did not finish.
+        return {
+          ...res,
+          localPath: null,
+          downloadedBytes: packResult.completedBytes,
+          verifiedSha256: null,
+          status: 'not_downloaded' as const,
+          errorMessage: packResult.error,
+          updatedAt: now,
+        };
+      }
+      return {
+        ...res,
+        localPath: `maplibre://${draft.id}/map_tiles`,
+        downloadedBytes: packResult.completedBytes,
+        verifiedSha256: null,
+        status: 'ready' as const,
+        errorMessage: null,
+        updatedAt: now,
+      };
+    }
+    return {
+      ...res,
+      localPath: `maplibre://${draft.id}/${res.type}`,
+      downloadedBytes: res.expectedBytes,
+      verifiedSha256: null,
+      status: routingGraph.nodes.length > 0 ? ('ready' as const) : ('failed' as const),
+      errorMessage:
+        routingGraph.nodes.length > 0 ? null : 'The local routing graph is empty.',
+      updatedAt: now,
+    };
+  });
 
-  const readyRegion = hydrateRegionStatus({
+  const region = hydrateRegionStatus({
     ...draft,
-    resources: readyResources,
+    resources,
     searchReady: places.length > 0,
     updatedAt: now,
   });
 
+  if (packResult.ok) {
+    onProgress?.(100);
+  }
+
   return {
-    region: readyRegion,
+    region,
     places,
+    mapPackError: packResult.ok ? null : packResult.error,
   };
+}
+
+interface MapPackResult {
+  ok: boolean;
+  error: string | null;
+  completedBytes: number;
 }
 
 export async function removeOfflineMapPack(region: OfflineRegion): Promise<void> {
@@ -208,10 +237,14 @@ async function cacheMapLibrePackForBbox(
   bbox: BoundingBox,
   maxZoom: number,
   onProgress?: (pct: number) => void,
-): Promise<void> {
+): Promise<MapPackResult> {
   const manager = MapLibreGL.offlineManager;
   if (!manager?.createPack) {
-    return;
+    return {
+      ok: false,
+      error: 'Offline map packs are not available in this build.',
+      completedBytes: 0,
+    };
   }
 
   try {
@@ -220,16 +253,25 @@ async function cacheMapLibrePackForBbox(
     // Ignore pre-existing deletion errors
   }
 
-  await new Promise<void>((resolve) => {
+  const eventResult = await new Promise<MapPackResult>((resolve) => {
     let settled = false;
-    const finish = () => {
-      if (!settled) {
-        settled = true;
-        resolve();
-      }
+    let lastStatus: OfflinePackProgress | null = null;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (result: MapPackResult) => {
+      if (settled) return;
+      settled = true;
+      if (timeout) clearTimeout(timeout);
+      resolve(result);
     };
 
-    const timeout = setTimeout(finish, 7500);
+    timeout = setTimeout(() => {
+      finish({
+        ok: false,
+        error: 'Map download timed out before the pack finished.',
+        completedBytes: offlinePackDownloadedBytes(lastStatus),
+      });
+    }, MAP_PACK_WAIT_TIMEOUT_MS);
 
     manager
       .createPack(
@@ -244,22 +286,72 @@ async function cacheMapLibrePackForBbox(
           maxZoom,
         },
         (_pack, status) => {
+          lastStatus = status;
           if (status?.percentage != null) {
             onProgress?.(status.percentage);
           }
-          if (status?.state === 2 || (status?.percentage ?? 0) >= 100) {
-            clearTimeout(timeout);
-            finish();
+          if (isOfflinePackComplete(status)) {
+            finish({
+              ok: true,
+              error: null,
+              completedBytes: offlinePackDownloadedBytes(status),
+            });
+          } else if (status?.state === OFFLINE_PACK_STATE_INVALID) {
+            finish({
+              ok: false,
+              error: 'MapLibre marked the offline pack as invalid.',
+              completedBytes: offlinePackDownloadedBytes(status),
+            });
           }
         },
-        () => {
-          clearTimeout(timeout);
-          finish();
+        (_pack, err) => {
+          finish({
+            ok: false,
+            error: err?.message || 'Map download failed.',
+            completedBytes: offlinePackDownloadedBytes(lastStatus),
+          });
         },
       )
-      .catch(() => {
-        clearTimeout(timeout);
-        finish();
+      .catch((err: unknown) => {
+        finish({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Map download failed.',
+          completedBytes: offlinePackDownloadedBytes(lastStatus),
+        });
       });
   });
+
+  if (!eventResult.ok) return eventResult;
+
+  // Confirm with the native pack status stored on disk, not only the event.
+  try {
+    const pack = await manager.getPack?.(packName);
+    if (!pack) {
+      return {
+        ok: false,
+        error: 'The offline map pack was not found after download.',
+        completedBytes: eventResult.completedBytes,
+      };
+    }
+    const status = await pack.status();
+    if (!isOfflinePackComplete(status)) {
+      return {
+        ok: false,
+        error: 'The offline map pack did not finish downloading.',
+        completedBytes: offlinePackDownloadedBytes(status),
+      };
+    }
+    return {
+      ok: true,
+      error: null,
+      completedBytes:
+        offlinePackDownloadedBytes(status) || eventResult.completedBytes,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Could not verify the offline map pack.',
+      completedBytes: eventResult.completedBytes,
+    };
+  }
 }

@@ -17,6 +17,10 @@ import {
 import { KipAIToolRegistry, stripHiddenChainOfThought } from '../ai/toolRegistry';
 import { KipLocalAIEngine } from '../ai/localAiEngine';
 import { OfflineNavigationService } from '../navigation/navigationService';
+import {
+  isOfflinePackComplete,
+  offlinePackDownloadedBytes,
+} from '../offline-regions/mapPackStatus';
 
 describe('KIP mobile 100% offline core subsystems', () => {
   it('never marks a region navigationReady when only map_tiles are downloaded', () => {
@@ -58,6 +62,40 @@ describe('KIP mobile 100% offline core subsystems', () => {
     const readiness = computeRegionReadiness(mapOnly);
     expect(readiness.mapReady).toBe(true);
     expect(readiness.navigationReady).toBe(false);
+  });
+
+  it('never treats an unfinished or empty MapLibre pack as ready', () => {
+    const activeAtFullPercent = {
+      state: 2,
+      percentage: 100,
+      completedResourceCount: 50,
+      completedResourceSize: 1000,
+      completedTileCount: 5,
+      completedTileSize: 1000,
+      requiredResourceCount: 50,
+    };
+
+    expect(isOfflinePackComplete(null)).toBe(false);
+    // Active at 100% is still not complete.
+    expect(isOfflinePackComplete(activeAtFullPercent)).toBe(false);
+    expect(
+      isOfflinePackComplete({
+        ...activeAtFullPercent,
+        state: 3,
+        completedResourceCount: 49,
+      }),
+    ).toBe(false);
+    expect(
+      isOfflinePackComplete({
+        ...activeAtFullPercent,
+        state: 3,
+        requiredResourceCount: 0,
+      }),
+    ).toBe(false);
+    expect(isOfflinePackComplete({ ...activeAtFullPercent, state: 4 })).toBe(false);
+    expect(isOfflinePackComplete({ ...activeAtFullPercent, state: 3 })).toBe(true);
+    expect(offlinePackDownloadedBytes({ ...activeAtFullPercent, state: 3 })).toBe(1000);
+    expect(offlinePackDownloadedBytes(null)).toBe(0);
   });
 
   it('refuses to calculate offline route when region is not navigationReady', async () => {

@@ -140,6 +140,9 @@ export default function OnboardingScreen() {
         countryCode,
         onProgress: (pct) => setDownloadPct(pct),
       });
+      if (result.mapPackError) {
+        throw new Error(result.mapPackError);
+      }
       upsertOfflineRegion(result.region, result.places);
       completeOnboarding();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

@@ -521,6 +521,9 @@ export default function MapScreen() {
         radiusKm,
         onProgress: (pct) => setDownloadPct(pct),
       });
+      if (res.mapPackError) {
+        throw new Error(res.mapPackError);
+      }
       upsertOfflineRegion(res.region, res.places);
       setDownloadMode(false);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
