@@ -64,17 +64,25 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
       style={[
         styles.dockOuter,
         {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.separator,
+          backgroundColor: colors.background,
           paddingBottom: Math.max(insets.bottom, 8),
         },
       ]}
     >
-      <View style={styles.modePillsRow}>
+      <View
+        style={[
+          styles.navShell,
+          {
+            backgroundColor: colors.shell,
+            borderColor: colors.border,
+            borderBottomColor: colors.shellShadow,
+          },
+        ]}
+      >
         {visibleRoutes.map((route) => {
           const name = route.name as PrimaryTabName;
           const focused = activeRouteName === route.name;
-          const fg = focused ? colors.primary : colors.textSecondary;
+          const fg = focused ? colors.onPrimary : colors.textSecondary;
 
           return (
             <Pressable
@@ -95,21 +103,21 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
               accessibilityLabel={`${TAB_LABELS[name]} tab`}
               style={({ pressed }) => [
                 styles.modeBtn,
-                { opacity: pressed ? 0.65 : 1 },
+                focused && {
+                  backgroundColor: colors.primary,
+                  borderBottomWidth: 3,
+                  borderBottomColor: colors.primaryShadow,
+                },
+                { opacity: pressed ? 0.8 : 1 },
               ]}
             >
-              <View
-                style={[
-                  styles.iconWrap,
-                  focused && { backgroundColor: colors.tintMuted },
-                ]}
-              >
+              <View style={styles.iconWrap}>
                 {renderIcon(name, fg)}
                 {name === 'record' && isRecording ? (
                   <View
                     style={[
                       styles.liveDot,
-                      { backgroundColor: colors.accent },
+                      { backgroundColor: focused ? colors.onPrimary : colors.accent },
                     ]}
                   />
                 ) : null}
@@ -155,40 +163,43 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   dockOuter: {
     width: '100%',
-    borderTopWidth: KIP_HAIRLINE,
-    paddingTop: KIP_SPACING.sm,
-    paddingHorizontal: KIP_SPACING.sm,
+    paddingTop: KIP_SPACING.xs,
+    paddingHorizontal: 10,
   },
-  modePillsRow: {
+  navShell: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 4,
+    padding: 5,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
   },
   modeBtn: {
     flex: 1,
     minHeight: KIP_TOUCH_TARGET,
+    borderRadius: 12,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-    paddingVertical: 2,
+    gap: 6,
+    paddingHorizontal: 6,
   },
   iconWrap: {
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 44,
-    height: 28,
-    borderRadius: KIP_RADII.pill,
   },
   liveDot: {
     position: 'absolute',
-    top: 3,
-    right: 8,
+    top: -3,
+    right: -4,
     width: 6,
     height: 6,
     borderRadius: 3,
   },
   modeLabel: {
-    fontSize: 11,
-    letterSpacing: 0.1,
+    fontSize: 12,
+    letterSpacing: -0.1,
   },
 });
