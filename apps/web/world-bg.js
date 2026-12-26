@@ -77,13 +77,9 @@
     const pad = 140;
     const totalH = Math.max(document.documentElement.scrollHeight || 0, height);
 
-    // Road 0: Always fully visible in the clean band below .nav and above the hero, scrolling 1:1 with the page
+    // Road 0: Always fully visible in the clean band below .nav-bar and above the hero, scrolling 1:1 with the page
     let topRoadY = height * 0.1 - scrollY;
-    if (width <= 600) {
-      if (heroTitleEl) {
-        topRoadY = heroTitleEl.getBoundingClientRect().top - 34;
-      }
-    } else if (navEl) {
+    if (navEl) {
       const navRect = navEl.getBoundingClientRect();
       topRoadY = navRect.bottom + 34 - scrollY;
     }
