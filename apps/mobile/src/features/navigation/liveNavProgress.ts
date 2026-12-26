@@ -20,6 +20,7 @@ export interface LiveNavProgress {
   remainingDurationSeconds: number;
   activeInstruction: string;
   distanceToNextTurnMeters: number | null;
+  offRouteDistanceMeters: number;
   arrived: boolean;
 }
 
@@ -42,6 +43,7 @@ export function computeLiveNavProgress(
       remainingDurationSeconds: route.durationSeconds,
       activeInstruction: fallbackInstruction,
       distanceToNextTurnMeters: route.maneuvers[0]?.distanceMeters ?? null,
+      offRouteDistanceMeters: 0,
       arrived: false,
     };
   }
@@ -55,6 +57,7 @@ export function computeLiveNavProgress(
       remainingDurationSeconds: 0,
       activeInstruction: `Arrived at ${destinationName ?? 'Destination'}`,
       distanceToNextTurnMeters: 0,
+      offRouteDistanceMeters: 0,
       arrived: true,
     };
   }
@@ -113,6 +116,7 @@ export function computeLiveNavProgress(
     remainingDurationSeconds,
     activeInstruction,
     distanceToNextTurnMeters,
+    offRouteDistanceMeters: Math.round(closestDist),
     arrived: false,
   };
 }

@@ -11,27 +11,37 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import type { ChatMessage } from '@kip/shared-types';
+import type { ChatMessage, Coordinates } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
   KIP_BORDER_WIDTH,
   KIP_RADII,
   KIP_SPACING,
+  KIP_TABULAR_NUMS,
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
 import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
-import { useKipStore } from '../../src/store/useKipStore';
+import { formatDistance, useKipStore } from '../../src/store/useKipStore';
 import { KipMascot } from '../../src/components/KipMascot';
 import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
-import { ArrowUpIcon, MapIcon, StopIcon } from '../../src/components/KipIcons';
+import { haversineMeters } from '../../src/features/navigation/liveNavProgress';
+import { ArrowUpIcon, MapIcon, PinIcon, StopIcon } from '../../src/components/KipIcons';
 import { TactilePressable } from '../../src/components/KipUI';
 import { Kicker } from '../../src/components/KipPanels';
 
+interface SuggestedPlaceCard {
+  id: string;
+  name: string;
+  subtitle: string;
+  coords: Coordinates;
+  distanceMeters: number | null;
+}
+
 const QUICK_QUESTIONS = [
+  'Nearest places around me',
+  'Nearest mall or coffee shop',
   'How far did I travel this week?',
-  'Which local map areas are downloaded?',
-  'Summarize my saved trips',
 ];
 
 export default function KipAiScreen() {
@@ -62,6 +72,90 @@ export default function KipAiScreen() {
   const loadedAiModelId = useKipStore((s) => s.loadedAiModelId);
   const activities = useKipStore((s) => s.activities);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
+  const offlineDestinations = useKipStore((s) => s.offlineDestinations);
+  const savedPlaces = useKipStore((s) => s.savedPlaces);
+  const currentLocation = useKipStore((s) => s.currentLocation);
+  const units = useKipStore((s) => s.settings.units);
+  const setPendingDestination = useKipStore((s) => s.setPendingDestination);
+  const [placeCardsByMsgId, setPlaceCardsByMsgId] = useState<
+    Record<string, SuggestedPlaceCard[]>
+  >({});
+
+  const findMatchingLocalPlaces = useCallback(
+    (prompt: string): SuggestedPlaceCard[] => {
+      const lower = prompt.toLowerCase();
+      const wantsPlace =
+        /\b(nearest|near|closest|mall|coffee|cafe|hospital|pharmacy|gas|fuel|food|restaurant|park|hotel|bank|atm|store|shop|route|go to|take me|directions|places|home|work)\b/.test(
+          lower,
+        );
+      if (!wantsPlace) return [];
+
+      const keywords = lower
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(
+          (w) =>
+            w.length >= 3 &&
+            ![
+              'the',
+              'and',
+              'for',
+              'nearest',
+              'near',
+              'closest',
+              'around',
+              'route',
+              'take',
+              'directions',
+              'find',
+              'show',
+              'places',
+              'where',
+            ].includes(w),
+        );
+
+      const pool: SuggestedPlaceCard[] = [];
+      for (const p of savedPlaces) {
+        if (p.deletedAt) continue;
+        const coords = { latitude: p.latitude, longitude: p.longitude };
+        pool.push({
+          id: `saved_${p.id}`,
+          name: p.name,
+          subtitle: p.label === 'custom' ? 'Saved place' : p.label,
+          coords,
+          distanceMeters: currentLocation
+            ? Math.round(haversineMeters(currentLocation, coords))
+            : null,
+        });
+      }
+      for (const d of offlineDestinations) {
+        const coords = { latitude: d.latitude, longitude: d.longitude };
+        pool.push({
+          id: `dest_${d.id}`,
+          name: d.name,
+          subtitle: d.category || 'Local POI',
+          coords,
+          distanceMeters: currentLocation
+            ? Math.round(haversineMeters(currentLocation, coords))
+            : null,
+        });
+      }
+
+      const filtered =
+        keywords.length > 0
+          ? pool.filter((item) => {
+              const hay = `${item.name} ${item.subtitle}`.toLowerCase();
+              return keywords.some((k) => hay.includes(k));
+            })
+          : pool;
+
+      const list = filtered.length > 0 ? filtered : pool;
+      return list
+        .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity))
+        .slice(0, 3);
+    },
+    [currentLocation, offlineDestinations, savedPlaces],
+  );
 
   const canSend = input.trim().length > 0 && !thinking;
 
@@ -97,13 +191,22 @@ export default function KipAiScreen() {
           authorizedContextSummary: contextSummary,
         });
 
+        const matchedPlaces = findMatchingLocalPlaces(text);
+        const msgId = `m_a_${Date.now()}`;
+        if (matchedPlaces.length > 0) {
+          setPlaceCardsByMsgId((prev) => ({ ...prev, [msgId]: matchedPlaces }));
+        }
+
         appendMessage({
-          id: `m_a_${Date.now()}`,
+          id: msgId,
           conversationId: 'default',
           role: 'assistant',
-          content: response.recoveryAction
-            ? `${response.content}\n\n${response.recoveryAction}`
-            : response.content,
+          content:
+            matchedPlaces.length > 0
+              ? `Found ${matchedPlaces.length} local ${matchedPlaces.length === 1 ? 'place' : 'places'} in your offline map. Tap Route to navigate:`
+              : response.recoveryAction
+                ? `${response.content}\n\n${response.recoveryAction}`
+                : response.content,
           toolCallsUsed: [],
           modelId: response.modelId,
           createdAt: Date.now(),
@@ -112,7 +215,16 @@ export default function KipAiScreen() {
         setThinking(false);
       }
     },
-    [activities.length, appendMessage, input, loadedAiModelId, messages, offlineRegions, thinking],
+    [
+      activities.length,
+      appendMessage,
+      findMatchingLocalPlaces,
+      input,
+      loadedAiModelId,
+      messages,
+      offlineRegions,
+      thinking,
+    ],
   );
 
   const renderMessageItem = useCallback(
@@ -144,7 +256,65 @@ export default function KipAiScreen() {
           >
             {item.content}
           </Text>
-          {!isUser ? (
+          {!isUser && (placeCardsByMsgId[item.id]?.length ?? 0) > 0 ? (
+            <View style={styles.placeCardsCol}>
+              {placeCardsByMsgId[item.id]!.map((place) => (
+                <View
+                  key={place.id}
+                  style={[
+                    styles.placeCard,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <PinIcon size={15} color={colors.primary} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text
+                      style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}
+                      numberOfLines={1}
+                    >
+                      {place.name}
+                    </Text>
+                    <Text
+                      style={[
+                        KIP_TYPOGRAPHY.footnote,
+                        KIP_TABULAR_NUMS,
+                        { color: colors.textSecondary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {place.distanceMeters != null
+                        ? `${formatDistance(place.distanceMeters, units)} · ${place.subtitle}`
+                        : place.subtitle}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      setPendingDestination({
+                        name: place.name,
+                        coords: place.coords,
+                      });
+                      router.push('/(tabs)');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Route to ${place.name}`}
+                    style={[
+                      styles.placeRouteBtn,
+                      { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Text
+                      style={[KIP_TYPOGRAPHY.caption, { color: colors.onPrimary }]}
+                    >
+                      ROUTE
+                    </Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : !isUser ? (
             <Pressable
               onPress={() => router.push('/(tabs)')}
               accessibilityRole="button"
@@ -170,6 +340,7 @@ export default function KipAiScreen() {
       );
     },
     [
+      colors.background,
       colors.border,
       colors.onPrimary,
       colors.primary,
@@ -177,7 +348,11 @@ export default function KipAiScreen() {
       colors.surface,
       colors.surfaceContainerHigh,
       colors.text,
+      colors.textSecondary,
+      placeCardsByMsgId,
       router,
+      setPendingDestination,
+      units,
     ],
   );
 
@@ -387,6 +562,23 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: KIP_SPACING.sm,
     paddingVertical: 6,
+    borderRadius: KIP_RADII.sm,
+  },
+  placeCardsCol: {
+    marginTop: KIP_SPACING.sm,
+    gap: KIP_SPACING.sm,
+  },
+  placeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: KIP_SPACING.sm,
+    padding: KIP_SPACING.sm,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: KIP_BORDER_WIDTH,
+  },
+  placeRouteBtn: {
+    paddingHorizontal: KIP_SPACING.md,
+    paddingVertical: 8,
     borderRadius: KIP_RADII.sm,
   },
   headerTitleCol: {

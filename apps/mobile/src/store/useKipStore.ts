@@ -83,6 +83,8 @@ export interface KipAppState {
     destinationCoords?: Coordinates | null,
   ) => void;
   setIsNavigating: (isNavigating: boolean) => void;
+  pendingDestination: { name: string; coords: Coordinates } | null;
+  setPendingDestination: (dest: { name: string; coords: Coordinates } | null) => void;
   appendMessage: (msg: ChatMessage) => void;
   setAiModels: (models: AIModelSpec[]) => void;
   updateAiModel: (modelId: string, patch: Partial<AIModelSpec>) => void;
@@ -153,6 +155,8 @@ export const useKipStore = create<KipAppState>((set) => ({
   savedPlaces: [],
   privacyZones: [],
   activities: [],
+  pendingDestination: null,
+  setPendingDestination: (pendingDestination) => set({ pendingDestination }),
   activeActivity: null,
   activeRoute: null,
   activeDestinationName: null,

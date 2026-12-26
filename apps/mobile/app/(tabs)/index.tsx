@@ -3,6 +3,7 @@ import {
   BackHandler,
   Image,
   Keyboard,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -116,8 +117,11 @@ export default function MapScreen() {
   const upsertOfflineRegion = useKipStore((s) => s.upsertOfflineRegion);
   const offlineDestinations = useKipStore((s) => s.offlineDestinations);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
+  const addSavedPlace = useKipStore((s) => s.addSavedPlace);
   const focusedPlaceId = useKipStore((s) => s.focusedPlaceId);
   const setFocusedPlaceId = useKipStore((s) => s.setFocusedPlaceId);
+  const pendingDestination = useKipStore((s) => s.pendingDestination);
+  const setPendingDestination = useKipStore((s) => s.setPendingDestination);
   const activeRoute = useKipStore((s) => s.activeRoute);
   const activeDestinationName = useKipStore((s) => s.activeDestinationName);
   const activeDestinationCoords = useKipStore((s) => s.activeDestinationCoords);
@@ -152,6 +156,14 @@ export default function MapScreen() {
   const [routingBusy, setRoutingBusy] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const lastSpokenRef = useRef<string | null>(null);
+  const lastRerouteAtRef = useRef(0);
+  const [tripSummary, setTripSummary] = useState<{
+    destinationName: string;
+    destinationCoords: Coordinates | null;
+    distanceMeters: number;
+    durationMs: number;
+    saved: boolean;
+  } | null>(null);
 
   // The download job lives outside the screen, so it continues in the background.
   const jobStatus = useDownloadJob((s) => s.status);
@@ -653,6 +665,72 @@ export default function MapScreen() {
       );
     }
   }, [focusedPlaceId, routeToDestination, savedPlaces, setFocusedPlaceId]);
+
+  // Consume destination handoff from Guide chat cards
+  useEffect(() => {
+    if (!pendingDestination) return;
+    const target = pendingDestination;
+    setPendingDestination(null);
+    void routeToDestination(target.coords, target.name);
+  }, [pendingDestination, routeToDestination, setPendingDestination]);
+
+  // Offline auto-rerouting when >60m off-route during active navigation
+  useEffect(() => {
+    if (
+      !isNavigating ||
+      !activeRoute ||
+      !activeDestinationCoords ||
+      !liveNav ||
+      liveNav.arrived ||
+      liveNav.offRouteDistanceMeters <= 60
+    ) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastRerouteAtRef.current < 15_000) return;
+    lastRerouteAtRef.current = now;
+    setNotice('Off route — recalculating...');
+    void routeToDestination(
+      activeDestinationCoords,
+      activeDestinationName ?? 'Destination',
+    );
+  }, [
+    activeDestinationCoords,
+    activeDestinationName,
+    activeRoute,
+    isNavigating,
+    liveNav,
+    routeToDestination,
+  ]);
+
+  const handleSaveDestinationPlace = useCallback(
+    (name: string, coords: Coordinates) => {
+      const exists = savedPlaces.some(
+        (p) => !p.deletedAt && p.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (exists) {
+        setNotice(`${name} is already saved.`);
+        return;
+      }
+      const now = Date.now();
+      addSavedPlace({
+        id: `place_${now}`,
+        userId,
+        name,
+        label: 'custom',
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        address: null,
+        notes: 'Saved from Map',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setNotice(`Saved "${name}" to Places.`);
+    },
+    [addSavedPlace, savedPlaces, userId],
+  );
 
   const handleSubmitDestinationText = () => {
     if (!hasDownloadedMap) {
@@ -1190,6 +1268,48 @@ export default function MapScreen() {
               ) : null}
             </View>
 
+            {/* Quick Saved Places Chips (Google Maps Home / Work / Saved) */}
+            {!activeRoute && !inputFocused && savedPlaces.filter((p) => !p.deletedAt).length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.savedChipsRow}
+              >
+                {savedPlaces
+                  .filter((p) => !p.deletedAt)
+                  .slice(0, 6)
+                  .map((place) => (
+                    <Pressable
+                      key={place.id}
+                      onPress={() =>
+                        void routeToDestination(
+                          { latitude: place.latitude, longitude: place.longitude },
+                          place.name,
+                        )
+                      }
+                      style={({ pressed }) => [
+                        styles.savedChip,
+                        {
+                          backgroundColor: pressed
+                            ? colors.surfacePressed
+                            : colors.surface,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <PinIcon size={13} color={colors.primary} />
+                      <Text
+                        style={[KIP_TYPOGRAPHY.footnote, { color: colors.text }]}
+                        numberOfLines={1}
+                      >
+                        {place.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+              </ScrollView>
+            ) : null}
+
             {/* Clean Elevated Suggestions Dropdown (Hairline Dividers, Zero Nested Boxes) */}
             {inputFocused && candidates.length > 0 && !activeRoute ? (
               <View
@@ -1372,7 +1492,25 @@ export default function MapScreen() {
                 variant="destructive"
                 size="md"
                 icon={<StopIcon size={13} color="#FFFFFF" />}
-                onPress={handleClearRoute}
+                onPress={() => {
+                  const destName = activeDestinationName ?? 'Destination';
+                  const destCoords = activeDestinationCoords;
+                  const totalDist = activeRoute.distanceMeters;
+                  const elapsed = Math.max(liveTimerMs, 1000);
+                  const alreadySaved = savedPlaces.some(
+                    (p) =>
+                      !p.deletedAt &&
+                      p.name.toLowerCase() === destName.toLowerCase(),
+                  );
+                  handleClearRoute();
+                  setTripSummary({
+                    destinationName: destName,
+                    destinationCoords: destCoords,
+                    distanceMeters: totalDist,
+                    durationMs: elapsed,
+                    saved: alreadySaved,
+                  });
+                }}
               />
             </View>
           ) : (
@@ -1406,19 +1544,113 @@ export default function MapScreen() {
                 </TactilePressable>
               </View>
 
-              <TactileButton
-                label={routingBusy ? 'Calculating route...' : 'Start Navigation'}
-                variant="primary"
-                size="lg"
-                fullWidth
-                loading={routingBusy}
-                icon={<PlayIcon size={16} color={colors.onPrimary} />}
-                onPress={() => void handleStartNavigation()}
-              />
+              <View style={styles.previewActionsRow}>
+                <TactileButton
+                  label={routingBusy ? 'Calculating...' : 'Start Navigation'}
+                  variant="primary"
+                  size="lg"
+                  loading={routingBusy}
+                  icon={<PlayIcon size={16} color={colors.onPrimary} />}
+                  onPress={() => void handleStartNavigation()}
+                  style={{ flex: 1 }}
+                />
+                {activeDestinationCoords ? (
+                  <TactileButton
+                    label="Save"
+                    variant="secondary"
+                    size="lg"
+                    icon={<PinIcon size={16} color={colors.primary} />}
+                    onPress={() =>
+                      handleSaveDestinationPlace(
+                        activeDestinationName ?? 'Saved Pin',
+                        activeDestinationCoords,
+                      )
+                    }
+                  />
+                ) : null}
+              </View>
             </View>
           )}
         </View>
       ) : null}
+      {/* Strava-Style Trip Wrap-Up Modal */}
+      <Modal
+        visible={Boolean(tripSummary)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTripSummary(null)}
+      >
+        <View style={styles.wrapBackdrop}>
+          <View
+            style={[
+              styles.wrapCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
+              TRIP COMPLETE
+            </Text>
+            <Text
+              style={[KIP_TYPOGRAPHY.title1, { color: colors.text, marginTop: 4 }]}
+              numberOfLines={2}
+            >
+              {tripSummary?.destinationName}
+            </Text>
+
+            <View
+              style={[
+                styles.wrapStatsRow,
+                { borderTopColor: colors.separator, borderBottomColor: colors.separator },
+              ]}
+            >
+              <View style={styles.wrapStatCol}>
+                <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+                  DISTANCE
+                </Text>
+                <Text style={[KIP_TYPOGRAPHY.title2, KIP_TABULAR_NUMS, { color: colors.text }]}>
+                  {formatDistance(tripSummary?.distanceMeters ?? 0, units)}
+                </Text>
+              </View>
+              <View style={styles.wrapStatCol}>
+                <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+                  TIME
+                </Text>
+                <Text style={[KIP_TYPOGRAPHY.title2, KIP_TABULAR_NUMS, { color: colors.text }]}>
+                  {formatDuration(tripSummary?.durationMs ?? 0)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.wrapActionsRow}>
+              {tripSummary && !tripSummary.saved && tripSummary.destinationCoords ? (
+                <TactileButton
+                  label="Save Place"
+                  variant="secondary"
+                  size="md"
+                  icon={<PinIcon size={15} color={colors.primary} />}
+                  onPress={() => {
+                    if (tripSummary.destinationCoords) {
+                      handleSaveDestinationPlace(
+                        tripSummary.destinationName,
+                        tripSummary.destinationCoords,
+                      );
+                      setTripSummary((prev) => (prev ? { ...prev, saved: true } : null));
+                    }
+                  }}
+                  style={{ flex: 1 }}
+                />
+              ) : null}
+              <TactileButton
+                label="Done"
+                variant="primary"
+                size="md"
+                onPress={() => setTripSummary(null)}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1634,5 +1866,57 @@ const styles = StyleSheet.create({
     paddingHorizontal: KIP_SPACING.md,
     paddingVertical: KIP_SPACING.sm,
     borderRadius: KIP_RADII.pill,
+  },
+  savedChipsRow: {
+    gap: KIP_SPACING.sm,
+    paddingTop: KIP_SPACING.sm,
+    paddingBottom: 2,
+  },
+  savedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: KIP_SPACING.md,
+    paddingVertical: 7,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: KIP_BORDER_WIDTH,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  previewActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: KIP_SPACING.sm,
+  },
+  wrapBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(12, 18, 16, 0.55)',
+    justifyContent: 'center',
+    paddingHorizontal: KIP_SPACING.xl,
+  },
+  wrapCard: {
+    borderRadius: KIP_RADII.xl,
+    borderWidth: KIP_BORDER_WIDTH,
+    padding: KIP_SPACING.xl,
+  },
+  wrapStatsRow: {
+    flexDirection: 'row',
+    marginTop: KIP_SPACING.lg,
+    marginBottom: KIP_SPACING.lg,
+    paddingVertical: KIP_SPACING.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: KIP_SPACING.lg,
+  },
+  wrapStatCol: {
+    flex: 1,
+    gap: 4,
+  },
+  wrapActionsRow: {
+    flexDirection: 'row',
+    gap: KIP_SPACING.sm,
   },
 });
