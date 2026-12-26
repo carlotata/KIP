@@ -2,24 +2,24 @@
 
 > **FIND YOUR WAY. KEEP YOUR JOURNEY.**
 
-KIP is a **100% offline** mobile navigation, GPS activity tracking, and on-device AI companion built for Android (with Material 3 Expressive UI/UX). Core functionality—offline vector maps, offline A* routing, background GPS activity recording, local history, and on-device GGUF AI inference—never requires an internet connection, cloud server, or account.
+KIP is a **100% offline** Android pathfinder with Daylight Trail-Map & tactile DMG cartridge UI/UX: worldwide draggable radius offline maps (`5 / 15 / 30 km`), direct `Current Location -> Destination` A* street routing, an auto-running GPS trip timer, and a private on-device GGUF AI guide. Zero accounts, zero cloud servers.
 
 ## Repository Structure
 
 ```text
 kip/
 ├── apps/
-│   ├── mobile/             # React Native + Expo (Material 3 Expressive), Expo Router, MapLibre, SQLite/Drizzle, llama.rn
-│   └── web/                # Static Material 3 Expressive landing page (deploy on Vercel with Root Directory: apps/web)
+│   ├── mobile/             # React Native + Expo, Expo Router, MapLibre, SQLite/Drizzle, llama.rn
+│   └── web/                # Static landing page & OTA host (https://kipways.vercel.app)
 ├── packages/
 │   ├── shared-types/       # Canonical domain types across mobile & core packages
 │   ├── validation/         # Zod schemas for inputs and strict AI tool arguments
 │   ├── activity-core/      # Geodesic math, GPS jump/jitter filtering, arrival state machine, privacy zones
 │   └── routing-core/       # On-device A* road-graph router, turn-by-turn maneuvers, off-route detection
 ├── scripts/
-│   └── generate-mascot-assets.mjs  # Generates KIP vector master, 1024x640 sprite atlas, icon, and splash PNGs
+│   └── publish-ota.mjs     # Exports self-hosted Android OTA bundle to apps/web/ota/
 ├── docs/                   # Architecture, Design System, Security, Privacy Draft, Licensing, Offline Acceptance Test
-└── .env.example            # Optional offline region/model manifest URLs (never commit secrets)
+└── .env.example            # Optional offline manifest / OTA URLs (never commit secrets)
 ```
 
 ## Prerequisites
@@ -30,44 +30,20 @@ kip/
 
 > **Important**: KIP uses native modules (`@maplibre/maplibre-react-native`, `llama.rn`, `expo-sqlite`, `expo-location`, `expo-task-manager`). **Expo Go is not supported**; use Expo native development builds (`expo run:android` / `expo run:ios`).
 
-## Installation & Commands
+## Commands
 
 ```bash
-# 1. Install all workspace dependencies
-pnpm install
-
-# 2. Build shared packages
-pnpm build
-
-# 3. Typecheck entire monorepo
-pnpm typecheck
-
-# 4. Run all unit tests
-pnpm test
-
-# 5. Regenerate KIP mascot vector & 1024x640 sprite sheet assets
-pnpm generate:mascot
+pnpm install        # Install all workspace dependencies
+pnpm build          # Build shared packages
+pnpm typecheck      # Typecheck entire monorepo
+pnpm test           # Run all unit tests
+pnpm mobile:android # Build & run native Android dev build
+pnpm ota:export     # Export self-hosted OTA update bundle to apps/web/ota/
 ```
 
-## Running the Mobile App
+## Landing Page & OTA Host (`apps/web`)
 
-```bash
-# Optional: copy env template for offline region/model manifests
-cp .env.example apps/mobile/.env
-
-# Start Metro bundler for dev client
-pnpm mobile:start
-
-# Build & run native Android development build
-pnpm mobile:android
-```
-
-## Landing Page (`apps/web`)
-
-Deploy `apps/web` as a static site on **Vercel**:
-1. Import this repository in Vercel.
-2. Set **Root Directory** to `apps/web` and **Framework Preset** to `Other`.
-3. Deploy — the page links directly to the latest Android arm64 APK in GitHub Releases.
+Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, Framework Preset: `Other`), linking directly to the latest Android arm64 APK in GitHub Releases.
 
 ## Documentation
 

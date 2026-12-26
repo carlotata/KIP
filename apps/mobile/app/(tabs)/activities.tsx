@@ -335,7 +335,8 @@ export default function ActivitiesScreen() {
           <View>
             <LargeTitleHeader
               title="History"
-              rightAccessory={<KipBadge label="On Device" tone="neutral" />}
+              rightActionLabel="Back"
+              onRightAction={() => router.replace('/(tabs)/record')}
             />
 
             {/* Expressive 7-Day Activity Summary Card */}

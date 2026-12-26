@@ -40,7 +40,6 @@ import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
 import {
-  buildLocalRoutingGraphForBbox,
   computeRadiusBoundingBox,
   estimateRadiusPackBytes,
   findCoveringDownloadedRegion,
@@ -49,11 +48,19 @@ import {
   RADIUS_PRESETS_KM,
   type MapRadiusKm,
 } from '../../src/features/offline-regions/localRadiusPack';
-import { downloadLocalRadiusMapPack } from '../../src/features/offline-regions/mapPackDownloader';
+import {
+  downloadLocalRadiusMapPack,
+  loadLocalRoutingGraphForRegion,
+} from '../../src/features/offline-regions/mapPackDownloader';
 import {
   getActiveTrackProcessor,
   startBackgroundTrackingSession,
+  stopBackgroundTrackingSession,
 } from '../../src/features/tracking/backgroundTracker';
+import {
+  notifyArrivalConfirmed,
+  notifyOffRoute,
+} from '../../src/services/notifications';
 import { persistActivityPoint } from '../../src/database/repository';
 
 const KIP_FAVICON = require('../../assets/kip/favicon.png');
@@ -103,6 +110,7 @@ export default function MapScreen() {
   const setActiveRoute = useKipStore((s) => s.setActiveRoute);
   const activeActivity = useKipStore((s) => s.activeActivity);
   const setActiveActivity = useKipStore((s) => s.setActiveActivity);
+  const saveCompletedActivity = useKipStore((s) => s.saveCompletedActivity);
   const units = useKipStore((s) => s.settings.units);
   const routingProfile = useKipStore((s) => s.settings.defaultRoutingProfile);
   const defaultVisibility = useKipStore((s) => s.settings.defaultActivityVisibility);
@@ -116,6 +124,7 @@ export default function MapScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [liveTimerMs, setLiveTimerMs] = useState(0);
+  const lastOffRouteAlertAtRef = useRef(0);
 
   // Inline draggable radius download mode (for adding a new local area anytime)
   const [downloadMode, setDownloadMode] = useState(false);
@@ -278,7 +287,7 @@ export default function MapScreen() {
       }
 
       try {
-        const graph = buildLocalRoutingGraphForBbox(covering.id, covering.bbox);
+        const graph = await loadLocalRoutingGraphForRegion(covering);
         navServiceRef.current.registerLocalGraph(graph);
         const routes = await navServiceRef.current.calculateOfflineRoutes({
           region: covering,
@@ -294,6 +303,7 @@ export default function MapScreen() {
         setDestinationQuery(destName);
         setInputFocused(false);
         Keyboard.dismiss();
+        navServiceRef.current.startNavigation(best, destCoords, destName);
         setActiveRoute(best, destName, destCoords);
         await ensureAutoTimerRunning(destName);
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -389,7 +399,97 @@ export default function MapScreen() {
     void routeToDestination(coords, label);
   };
 
+  // Watch live GPS while navigating to detect off-route and confirmed arrival
+  useEffect(() => {
+    if (!activeRoute || !activeDestinationCoords) return;
+    let cancelled = false;
+    let sub: Location.LocationSubscription | null = null;
+
+    void Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.BestForNavigation,
+        timeInterval: 3000,
+        distanceInterval: 5,
+      },
+      (pos) => {
+        if (cancelled) return;
+        const coords: Coordinates = {
+          latitude: Number(pos.coords.latitude.toFixed(5)),
+          longitude: Number(pos.coords.longitude.toFixed(5)),
+        };
+        setCurrentLocation(coords, pos.coords.accuracy ?? 15);
+
+        const update = navServiceRef.current.updatePosition({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          altitude: pos.coords.altitude ?? null,
+          altitudeAccuracy: pos.coords.altitudeAccuracy ?? null,
+          accuracy: pos.coords.accuracy ?? 20,
+          speed: pos.coords.speed ?? null,
+          heading: pos.coords.heading ?? null,
+          timestamp: pos.timestamp,
+        });
+
+        if (update.justArrived) {
+          const destLabel = activeDestinationName ?? 'Destination';
+          setNotice(`Arrived at ${destLabel}`);
+          void notifyArrivalConfirmed(destLabel);
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          navServiceRef.current.stopNavigation();
+          setActiveRoute(null);
+
+          const currentAct = useKipStore.getState().activeActivity;
+          if (currentAct) {
+            const now = Date.now();
+            const proc = getActiveTrackProcessor();
+            const m = proc?.getMetrics(now);
+            void stopBackgroundTrackingSession().catch(() => {});
+            saveCompletedActivity({
+              ...currentAct,
+              status: 'completed',
+              endedAt: now,
+              arrivedAtDestination: true,
+              distanceMeters: m?.distanceMeters ?? currentAct.distanceMeters,
+              elapsedDurationMs: m?.elapsedDurationMs ?? now - currentAct.startedAt,
+              movingDurationMs: m?.movingDurationMs ?? now - currentAct.startedAt,
+              averageSpeedMps: m?.averageSpeedMps ?? currentAct.averageSpeedMps,
+              updatedAt: now,
+            });
+          }
+        } else if (
+          update.session?.isOffRoute &&
+          Date.now() - lastOffRouteAlertAtRef.current > 30_000
+        ) {
+          lastOffRouteAlertAtRef.current = Date.now();
+          setNotice('Off-route detected — stay inside your downloaded map radius.');
+          void notifyOffRoute(update.session.remainingDistanceMeters);
+        }
+      },
+    )
+      .then((subscription) => {
+        if (cancelled) {
+          subscription.remove();
+        } else {
+          sub = subscription;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
+  }, [
+    activeDestinationCoords,
+    activeDestinationName,
+    activeRoute,
+    saveCompletedActivity,
+    setActiveRoute,
+    setCurrentLocation,
+  ]);
+
   const handleClearRoute = () => {
+    navServiceRef.current.stopNavigation();
     setActiveRoute(null);
     setDestinationQuery('');
     setNotice(null);

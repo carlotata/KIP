@@ -9,6 +9,12 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const OUT_DIR = path.resolve(process.cwd(), 'apps/mobile/assets/kip');
+if (!process.argv.includes('--force') && fs.existsSync(path.join(OUT_DIR, 'kip-sprite-atlas.png'))) {
+  console.log(
+    '[KIP] 3D mascot sprite atlas & face-zoom icons already exist. Pass --force only if you intentionally want to regenerate 2D fallback placeholders.',
+  );
+  process.exit(0);
+}
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 // --- Minimal Pure-Node RGBA PNG Encoder ---

@@ -297,3 +297,78 @@ export async function fetchLocalPlacesInBbox(
     return [];
   }
 }
+
+/**
+ * Parses Overpass API JSON elements into a kip-graph-v1 OfflineRoutingGraph.
+ * Pure function (no native FileSystem dependency) so it can be unit tested directly.
+ */
+export function parseOverpassElementsToGraph(
+  regionId: string,
+  bbox: BoundingBox,
+  elements: Array<{
+    type: 'node' | 'way';
+    id: number;
+    lat?: number;
+    lon?: number;
+    nodes?: number[];
+    tags?: { name?: string; highway?: string };
+  }>,
+): OfflineRoutingGraph | null {
+  const rawNodes = new Map<number, GraphNode>();
+  for (const el of elements) {
+    if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+      rawNodes.set(el.id, {
+        id: `osm_${el.id}`,
+        latitude: el.lat,
+        longitude: el.lon,
+      });
+    }
+  }
+
+  const usedNodeIds = new Set<string>();
+  const edges: GraphEdge[] = [];
+  let edgeSeq = 0;
+
+  for (const el of elements) {
+    if (el.type !== 'way' || !Array.isArray(el.nodes) || el.nodes.length < 2) continue;
+    const streetName = el.tags?.name ?? el.tags?.highway ?? null;
+    for (let i = 0; i < el.nodes.length - 1; i++) {
+      const a = rawNodes.get(el.nodes[i]!);
+      const b = rawNodes.get(el.nodes[i + 1]!);
+      if (!a || !b) continue;
+      const dist = Math.max(5, Math.round(haversineDistanceMeters(a, b)));
+      usedNodeIds.add(a.id);
+      usedNodeIds.add(b.id);
+      edges.push({
+        id: `oe_${edgeSeq++}`,
+        from: a.id,
+        to: b.id,
+        distanceMeters: dist,
+        streetName,
+        allowedProfiles: ALL_PROFILES,
+      });
+      edges.push({
+        id: `oe_${edgeSeq++}`,
+        from: b.id,
+        to: a.id,
+        distanceMeters: dist,
+        streetName,
+        allowedProfiles: ALL_PROFILES,
+      });
+    }
+  }
+
+  if (usedNodeIds.size < 10 || edges.length < 10) return null;
+
+  const nodes = Array.from(rawNodes.values()).filter((n) => usedNodeIds.has(n.id));
+  return {
+    format: 'kip-graph-v1',
+    regionId,
+    version: '1.0.0',
+    attribution: '© OpenStreetMap contributors',
+    bbox,
+    supportedProfiles: ALL_PROFILES,
+    nodes,
+    edges,
+  };
+}

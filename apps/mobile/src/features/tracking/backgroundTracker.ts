@@ -134,7 +134,7 @@ export async function startBackgroundTrackingSession(params: {
         foregroundService: {
           notificationTitle: 'KIP is recording your journey',
           notificationBody: 'GPS tracking active offline. Tap to return to KIP.',
-          notificationColor: '#142B32',
+          notificationColor: '#0B6E4F',
         },
       });
     }

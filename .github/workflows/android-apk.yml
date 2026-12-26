@@ -56,8 +56,9 @@ jobs:
           AI_MANIFEST_URL: ${{ vars.EXPO_PUBLIC_AI_MODEL_MANIFEST_URL }}
         run: |
           cat << EOF > apps/mobile/.env
-          EXPO_PUBLIC_OFFLINE_MANIFEST_URL=${OFFLINE_MANIFEST_URL:-https://tiles.example.com/kip/regions/manifest.json}
-          EXPO_PUBLIC_AI_MODEL_MANIFEST_URL=${AI_MANIFEST_URL:-https://models.example.com/kip/models/manifest.json}
+          EXPO_PUBLIC_OFFLINE_MANIFEST_URL=${OFFLINE_MANIFEST_URL:-https://kipways.vercel.app/regions/manifest.json}
+          EXPO_PUBLIC_AI_MODEL_MANIFEST_URL=${AI_MANIFEST_URL:-https://kipways.vercel.app/models/manifest.json}
+          EXPO_PUBLIC_OTA_URL=https://kipways.vercel.app/ota/manifest.json
           EOF
 
       - name: Expo prebuild (Android)
@@ -80,7 +81,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk KIP-Pathfinder.apk
-          TAG="v0.2.4-build.${{ github.run_number }}"
+          TAG="v0.2.5-build.${{ github.run_number }}"
           gh release create "$TAG" KIP-Pathfinder.apk \
             --title "KIP $TAG (Android)" \
             --notes "KIP Pathfinder for Android — 100% offline maps, GPS tracking, and private on-device AI." \

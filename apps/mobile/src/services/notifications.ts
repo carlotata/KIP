@@ -156,7 +156,7 @@ export async function notifyAppUpdateAvailable(version: string): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     content: {
       title: `KIP v${version} Available`,
-      body: 'Open Profile → App Updates to download and install in-place.',
+      body: 'Open Maps & Setup → App Update to download and install in-place.',
       sound: true,
     },
     trigger:

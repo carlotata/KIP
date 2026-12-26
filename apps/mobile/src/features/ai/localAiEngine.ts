@@ -57,7 +57,7 @@ export class KipLocalAIEngine {
     if (!model.localPath) {
       this.status = 'no_model_installed';
       throw new Error(
-        `Model "${model.name}" is not installed locally. Download it in Profile → AI Models before loading.`,
+        `Model "${model.name}" is not installed locally. Download it in Maps & Setup → Offline AI Models before loading.`,
       );
     }
 
@@ -105,7 +105,7 @@ export class KipLocalAIEngine {
           'No local AI model is currently loaded on this device. KIP will not send your prompt to the cloud.',
         modelId: null,
         status: this.status,
-        recoveryAction: 'Open Profile → AI Models to download and load a compatible GGUF model.',
+        recoveryAction: 'Open Maps & Setup → Offline AI Models to download and load a compatible GGUF model.',
       };
     }
 

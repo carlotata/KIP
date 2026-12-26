@@ -17,6 +17,7 @@ import {
   CpuIcon,
   DownloadIcon,
   FrameAreaIcon,
+  PinIcon,
   PlusIcon,
   SettingsIcon,
   ShieldIcon,
@@ -212,6 +213,14 @@ export default function ProfileScreen() {
             iconBg={KIP_ICON_BADGE_COLORS.maps}
             tintTitle
             onPress={() => router.push('/onboarding')}
+            showChevron
+          />
+          <InsetRow
+            title="Saved Offline Places"
+            subtitle="Manage pinned trailheads, home, and work spots"
+            icon={<PinIcon size={18} color="#FFFFFF" />}
+            iconBg={KIP_ICON_BADGE_COLORS.explore}
+            onPress={() => router.push('/(tabs)/explore')}
             showChevron
           />
           {offlineRegions.map((region) => (

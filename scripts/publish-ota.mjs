@@ -7,10 +7,10 @@ const ROOT = process.cwd();
 const MOBILE_DIR = path.join(ROOT, 'apps', 'mobile');
 const OTA_DIR = path.join(ROOT, 'apps', 'web', 'ota');
 const BUNDLE_DIR = path.join(OTA_DIR, 'bundle');
-const BASE_URL = (process.env.KIP_OTA_BASE_URL || 'https://kip-pathfinder.vercel.app').replace(/\/$/, '');
+const BASE_URL = (process.env.KIP_OTA_BASE_URL || 'https://kipways.vercel.app').replace(/\/$/, '');
 
 const pkg = JSON.parse(fs.readFileSync(path.join(MOBILE_DIR, 'package.json'), 'utf8'));
-const runtimeVersion = pkg.version || '0.2.4';
+const runtimeVersion = pkg.version || '0.2.5';
 
 fs.rmSync(BUNDLE_DIR, { recursive: true, force: true });
 fs.mkdirSync(BUNDLE_DIR, { recursive: true });
