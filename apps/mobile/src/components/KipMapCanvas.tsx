@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MapLibreGL from '@maplibre/maplibre-react-native';
 import type { BoundingBox, Coordinates, RouteResult, SavedPlace } from '@kip/shared-types';
 import { useKipTheme } from '../theme/ThemeProvider';
@@ -33,6 +33,8 @@ export interface KipMapCanvasProps {
   onCenterChange?: (center: Coordinates) => void;
   /** Fires when user taps a point on the map (e.g. to pick a destination directly). */
   onMapTap?: (coords: Coordinates) => void;
+  onSavedPlacePress?: (place: SavedPlace) => void;
+  onWaypointPress?: (index: number) => void;
 }
 
 /**
@@ -56,6 +58,8 @@ export function KipMapCanvas({
   navigationMode = false,
   onCenterChange,
   onMapTap,
+  onSavedPlacePress,
+  onWaypointPress,
 }: KipMapCanvasProps) {
   const { colors, isDark } = useKipTheme();
   const cameraRef = useRef<MapLibreGL.CameraRef>(null);
@@ -63,6 +67,29 @@ export function KipMapCanvas({
     offlineStyleUrl ||
     (isDark ? 'https://tiles.openfreemap.org/styles/dark' : MAP_STYLE_URL);
   const resolvedStyle = offlineStyle ?? styleURL;
+
+  // Auto-fit camera bounds to frame the full route in Route Preview
+  useEffect(() => {
+    if (!activeRoute || navigationMode || activeRoute.geometry.length < 2) return;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    for (const pt of activeRoute.geometry) {
+      if (pt.latitude < minLat) minLat = pt.latitude;
+      if (pt.latitude > maxLat) maxLat = pt.latitude;
+      if (pt.longitude < minLng) minLng = pt.longitude;
+      if (pt.longitude > maxLng) maxLng = pt.longitude;
+    }
+    if (Number.isFinite(minLat) && Number.isFinite(maxLat) && (maxLat - minLat > 0.0005 || maxLng - minLng > 0.0005)) {
+      cameraRef.current?.fitBounds(
+        [maxLng, maxLat],
+        [minLng, minLat],
+        [110, 48, 220, 48],
+        600,
+      );
+    }
+  }, [activeRoute, navigationMode]);
 
   const resolvedCenter = useMemo<[number, number]>(() => {
     const target = cameraCenter ?? currentLocation;
@@ -305,6 +332,7 @@ export function KipMapCanvas({
                 lineWidth: 5.5,
                 lineCap: 'round',
                 lineJoin: 'round',
+                ...(activeRoute?.calculatedOffline ? { lineDasharray: [2, 2] } : {}),
               }}
             />
           </MapLibreGL.ShapeSource>
@@ -320,7 +348,8 @@ export function KipMapCanvas({
               coordinate={[place.longitude, place.latitude]}
               allowOverlap
             >
-              <View
+              <Pressable
+                onPress={() => onSavedPlacePress?.(place)}
                 style={[
                   styles.savedMarker,
                   {
@@ -338,7 +367,7 @@ export function KipMapCanvas({
                 ) : (
                   <PinIcon size={13} color="#FFFFFF" />
                 )}
-              </View>
+              </Pressable>
             </MapLibreGL.MarkerView>
           ))}
 
@@ -349,14 +378,15 @@ export function KipMapCanvas({
             coordinate={[pt.longitude, pt.latitude]}
             allowOverlap
           >
-            <View
+            <Pressable
+              onPress={() => onWaypointPress?.(idx)}
               style={[
                 styles.waypointMarker,
                 { backgroundColor: colors.primary },
               ]}
             >
               <Text style={styles.waypointText}>{idx + 1}</Text>
-            </View>
+            </Pressable>
           </MapLibreGL.MarkerView>
         ))}
 

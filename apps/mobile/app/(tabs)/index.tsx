@@ -1175,6 +1175,49 @@ export default function MapScreen() {
           if (downloadMode) setDragCenter(c);
         }}
         onMapTap={handleMapTap}
+        onSavedPlacePress={(place) =>
+          void routeToDestination(
+            { latitude: place.latitude, longitude: place.longitude },
+            place.name,
+            { stopsOverride: includeStops ? waypoints : [] },
+          )
+        }
+        onWaypointPress={(idx) => {
+          const stop = waypoints[idx];
+          if (!stop) return;
+          Alert.alert(stop.name, 'Choose an action for this stop.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Route Directly Here',
+              onPress: () =>
+                void routeToDestination(stop.coords, stop.name, {
+                  stopsOverride: [],
+                }),
+            },
+            {
+              text: 'Rename',
+              onPress: () => {
+                setRenameStopText(stop.name);
+                setRenameStopTarget({ id: stop.id, name: stop.name });
+              },
+            },
+            {
+              text: 'Remove',
+              style: 'destructive',
+              onPress: () => {
+                const nextStops = waypoints.filter((w) => w.id !== stop.id);
+                setWaypoints(nextStops);
+                if (activeDestinationCoords && includeStops) {
+                  void routeToDestination(
+                    activeDestinationCoords,
+                    activeDestinationName ?? 'Destination',
+                    { stopsOverride: nextStops },
+                  );
+                }
+              },
+            },
+          ]);
+        }}
       />
 
       {downloadMode ? (
@@ -1738,8 +1781,8 @@ export default function MapScreen() {
                 ? isNavigating
                   ? 144
                   : routeAlternatives.length > 1
-                    ? 282
-                    : 244
+                    ? 236
+                    : 196
                 : KIP_SPACING.lg,
             },
           ]}
@@ -1999,7 +2042,6 @@ export default function MapScreen() {
                       { color: colors.textSecondary, marginTop: 2 },
                     ]}
                   >
-                    {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min ·{' '}
                     {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
                     {activeRoute.calculatedOffline ? 'Offline estimate' : 'Road route'}
                   </Text>
@@ -2151,70 +2193,14 @@ export default function MapScreen() {
                           ]}
                           numberOfLines={1}
                         >
-                          {idx === 0 ? 'Shortest' : `Alt ${idx + 1}`} · {mins}m
+                          {idx === 0 ? 'Shortest' : `Alt ${idx + 1}`} ·{' '}
+                          {formatDistance(alt.distanceMeters, units)}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
               ) : null}
-
-              {/* Travel mode switcher (Walk / Bike / Drive) */}
-              <View style={styles.modeSwitchRow}>
-                {(
-                  [
-                    { id: 'walking', label: 'Walk' },
-                    { id: 'cycling', label: 'Bike' },
-                    { id: 'driving', label: 'Drive' },
-                  ] as const
-                ).map((mode) => {
-                  const active = routingProfile === mode.id;
-                  const iconColor = active ? colors.onPrimary : colors.textSecondary;
-                  return (
-                    <Pressable
-                      key={mode.id}
-                      onPress={() => {
-                        if (active) return;
-                        updateSettings({ defaultRoutingProfile: mode.id });
-                        if (activeDestinationCoords) {
-                          void routeToDestination(
-                            activeDestinationCoords,
-                            activeDestinationName ?? 'Destination',
-                            { profileOverride: mode.id },
-                          );
-                        }
-                      }}
-                      style={[
-                        styles.modeSwitchPill,
-                        {
-                          backgroundColor: active
-                            ? colors.primary
-                            : colors.background,
-                          borderColor: active ? colors.primary : colors.border,
-                        },
-                      ]}
-                    >
-                      {mode.id === 'walking' ? (
-                        <WalkIcon size={14} color={iconColor} />
-                      ) : mode.id === 'cycling' ? (
-                        <BikeIcon size={14} color={iconColor} />
-                      ) : (
-                        <CarIcon size={14} color={iconColor} />
-                      )}
-                      <Text
-                        style={[
-                          KIP_TYPOGRAPHY.caption,
-                          {
-                            color: iconColor,
-                          },
-                        ]}
-                      >
-                        {mode.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
 
               <View style={styles.previewActionsRow}>
                 <TactileButton
