@@ -245,17 +245,31 @@ export const KIP_SPACING = {
 } as const;
 
 /**
- * Concentric Tactile Cartridge Shape Scale (matches apps/web/styles.css radii: 12 / 14 / 18 / 22 / 28).
+ * Restrained Shape Scale — logical hierarchy instead of excessive nested radii.
  */
 export const KIP_RADII = {
-  xs: 8,
-  iconBadge: 12,
-  sm: 12,
-  md: 14,
-  lg: 18,
-  xl: 22,
-  sheet: 28,
+  xs: 6,
+  iconBadge: 10,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  sheet: 24,
   pill: 999,
+} as const;
+
+/**
+ * Landing-page-matched font families (Space Grotesk, Plus Jakarta Sans, JetBrains Mono).
+ */
+export const KIP_FONTS = {
+  display: 'SpaceGrotesk_700Bold',
+  displaySemi: 'SpaceGrotesk_600SemiBold',
+  body: 'PlusJakartaSans_500Medium',
+  bodyRegular: 'PlusJakartaSans_400Regular',
+  bodySemi: 'PlusJakartaSans_600SemiBold',
+  bodyBold: 'PlusJakartaSans_700Bold',
+  mono: 'JetBrainsMono_500Medium',
+  monoBold: 'JetBrainsMono_700Bold',
 } as const;
 
 /**
@@ -267,8 +281,8 @@ export const KIP_SPRING = {
 } as const;
 
 export const KIP_HAIRLINE = StyleSheet.hairlineWidth;
-/** Crisp physical cartridge border width matching landing page 1.5px borders. */
-export const KIP_BORDER_WIDTH = 1.5;
+/** Clean 1px structural border. */
+export const KIP_BORDER_WIDTH = 1;
 /** Android Material 3 minimum touch target (48dp). */
 export const KIP_TOUCH_TARGET = 48;
 
@@ -277,94 +291,109 @@ export const KIP_TABULAR_NUMS: Pick<TextStyle, 'fontVariant'> = {
 };
 
 /**
- * KIP Instrument Type Scale (minimum 11px UI floor matching landing page).
+ * KIP Type Scale — matched to apps/web/styles.css
+ * (Space Grotesk display, Plus Jakarta Sans body, JetBrains Mono labels/metrics).
  */
 export const KIP_TYPOGRAPHY = {
   largeTitle: {
-    fontSize: 30,
-    fontWeight: '800' as const,
-    lineHeight: 36,
-    letterSpacing: -0.8,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 28,
+    fontWeight: '700' as const,
+    lineHeight: 34,
+    letterSpacing: -0.6,
   },
   title1: {
-    fontSize: 24,
-    fontWeight: '800' as const,
-    lineHeight: 30,
-    letterSpacing: -0.5,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 22,
+    fontWeight: '700' as const,
+    lineHeight: 28,
+    letterSpacing: -0.4,
   },
   title2: {
-    fontSize: 19,
-    fontWeight: '800' as const,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 18,
+    fontWeight: '700' as const,
     lineHeight: 24,
-    letterSpacing: -0.3,
+    letterSpacing: -0.25,
   },
   headline: {
+    fontFamily: KIP_FONTS.bodyBold,
     fontSize: 15,
     fontWeight: '700' as const,
     lineHeight: 21,
     letterSpacing: -0.1,
   },
   body: {
+    fontFamily: KIP_FONTS.body,
     fontSize: 15,
     fontWeight: '500' as const,
     lineHeight: 22,
     letterSpacing: 0,
   },
   subhead: {
+    fontFamily: KIP_FONTS.bodySemi,
     fontSize: 13,
     fontWeight: '600' as const,
     lineHeight: 18,
-    letterSpacing: 0.05,
+    letterSpacing: 0,
   },
   footnote: {
+    fontFamily: KIP_FONTS.body,
     fontSize: 12,
-    fontWeight: '600' as const,
-    lineHeight: 16,
-    letterSpacing: 0.15,
+    fontWeight: '500' as const,
+    lineHeight: 17,
+    letterSpacing: 0.05,
   },
   caption: {
+    fontFamily: KIP_FONTS.monoBold,
     fontSize: 11,
     fontWeight: '700' as const,
     lineHeight: 14,
-    letterSpacing: 0.35,
+    letterSpacing: 0.4,
   },
   metricHero: {
-    fontSize: 58,
-    fontWeight: '800' as const,
-    lineHeight: 64,
-    letterSpacing: -1.8,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 54,
+    fontWeight: '700' as const,
+    lineHeight: 60,
+    letterSpacing: -1.6,
     fontVariant: ['tabular-nums'] as const,
   },
   metricValue: {
-    fontSize: 24,
-    fontWeight: '800' as const,
-    lineHeight: 30,
-    letterSpacing: -0.5,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 22,
+    fontWeight: '700' as const,
+    lineHeight: 28,
+    letterSpacing: -0.4,
     fontVariant: ['tabular-nums'] as const,
   },
   h1: {
-    fontSize: 24,
-    fontWeight: '800' as const,
-    lineHeight: 30,
-    letterSpacing: -0.5,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 22,
+    fontWeight: '700' as const,
+    lineHeight: 28,
+    letterSpacing: -0.4,
   },
   h2: {
-    fontSize: 19,
-    fontWeight: '800' as const,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 18,
+    fontWeight: '700' as const,
     lineHeight: 24,
-    letterSpacing: -0.3,
+    letterSpacing: -0.25,
   },
   h3: {
+    fontFamily: KIP_FONTS.bodyBold,
     fontSize: 15,
     fontWeight: '700' as const,
     lineHeight: 21,
     letterSpacing: -0.1,
   },
   metric: {
-    fontSize: 24,
-    fontWeight: '800' as const,
-    lineHeight: 30,
-    letterSpacing: -0.5,
+    fontFamily: KIP_FONTS.display,
+    fontSize: 22,
+    fontWeight: '700' as const,
+    lineHeight: 28,
+    letterSpacing: -0.4,
     fontVariant: ['tabular-nums'] as const,
   },
 } as const;

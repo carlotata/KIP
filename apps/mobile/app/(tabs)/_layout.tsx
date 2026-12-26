@@ -5,7 +5,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
-import { KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
+import { KIP_FONTS, KIP_HAIRLINE, KIP_RADII, KIP_SPACING, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import {
   MapIcon,
@@ -22,10 +22,10 @@ type PrimaryTabName = (typeof PRIMARY_TABS)[number];
  * with zero floating overlap so mobile screens never clip behind the bottom bar.
  */
 const TAB_LABELS: Record<PrimaryTabName, string> = {
-  index: 'MAP',
-  record: 'TIMER',
-  ai: 'GUIDE',
-  profile: 'PACKS',
+  index: 'Map',
+  record: 'Record',
+  ai: 'Guide',
+  profile: 'Packs',
 };
 
 function triggerTabHaptic() {
@@ -64,9 +64,9 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
       style={[
         styles.dockOuter,
         {
-          backgroundColor: colors.shell,
-          borderTopColor: colors.border,
-          paddingBottom: Math.max(insets.bottom, 10),
+          backgroundColor: colors.surface,
+          borderTopColor: colors.separator,
+          paddingBottom: Math.max(insets.bottom, 8),
         },
       ]}
     >
@@ -74,7 +74,7 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
         {visibleRoutes.map((route) => {
           const name = route.name as PrimaryTabName;
           const focused = activeRouteName === route.name;
-          const fg = focused ? colors.onPrimary : colors.textSecondary;
+          const fg = focused ? colors.primary : colors.textSecondary;
 
           return (
             <Pressable
@@ -95,23 +95,21 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
               accessibilityLabel={`${TAB_LABELS[name]} tab`}
               style={({ pressed }) => [
                 styles.modeBtn,
-                {
-                  backgroundColor: focused ? colors.primary : colors.surface,
-                  borderColor: focused ? colors.primaryShadow : colors.border,
-                  borderBottomColor: focused ? colors.primaryShadow : colors.shellShadow,
-                  transform: [{ translateY: pressed ? 1.5 : 0 }],
-                },
+                { opacity: pressed ? 0.65 : 1 },
               ]}
             >
-              <View style={styles.iconWrap}>
+              <View
+                style={[
+                  styles.iconWrap,
+                  focused && { backgroundColor: colors.tintMuted },
+                ]}
+              >
                 {renderIcon(name, fg)}
                 {name === 'record' && isRecording ? (
                   <View
                     style={[
                       styles.liveDot,
-                      {
-                        backgroundColor: focused ? colors.onPrimary : colors.accent,
-                      },
+                      { backgroundColor: colors.accent },
                     ]}
                   />
                 ) : null}
@@ -119,7 +117,10 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
               <Text
                 style={[
                   styles.modeLabel,
-                  { color: fg },
+                  {
+                    color: fg,
+                    fontFamily: focused ? KIP_FONTS.bodyBold : KIP_FONTS.bodySemi,
+                  },
                 ]}
                 numberOfLines={1}
               >
@@ -154,43 +155,40 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   dockOuter: {
     width: '100%',
-    borderTopWidth: 1.5,
-    paddingTop: 10,
-    paddingHorizontal: 12,
+    borderTopWidth: KIP_HAIRLINE,
+    paddingTop: KIP_SPACING.sm,
+    paddingHorizontal: KIP_SPACING.sm,
   },
   modePillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
   },
   modeBtn: {
     flex: 1,
     minHeight: KIP_TOUCH_TARGET,
-    borderRadius: KIP_RADII.md,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 6,
+    gap: 3,
+    paddingVertical: 2,
   },
   iconWrap: {
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
+    width: 44,
+    height: 28,
+    borderRadius: KIP_RADII.pill,
   },
   liveDot: {
     position: 'absolute',
-    top: -3,
-    right: -4,
+    top: 3,
+    right: 8,
     width: 6,
     height: 6,
     borderRadius: 3,
   },
   modeLabel: {
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.4,
+    letterSpacing: 0.1,
   },
 });

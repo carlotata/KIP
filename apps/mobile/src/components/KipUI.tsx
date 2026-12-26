@@ -343,11 +343,9 @@ export function InsetGroupedSection({
         style={[
           styles.insetSectionCard,
           {
-            backgroundColor: colors.surfaceContainerLow,
+            backgroundColor: colors.surface,
             borderColor: colors.border,
             borderWidth: KIP_BORDER_WIDTH,
-            borderBottomWidth: 3,
-            borderBottomColor: colors.shellShadow,
           },
           contentStyle,
         ]}
@@ -581,8 +579,6 @@ export function FloatingCapsule({
           backgroundColor: colors.surface,
           borderColor: colors.border,
           borderWidth: KIP_BORDER_WIDTH,
-          borderBottomWidth: 3,
-          borderBottomColor: colors.shellShadow,
         },
         floatingShadow,
         style,
@@ -774,8 +770,7 @@ export function TactileButton({
           backgroundColor: palette.bg,
           borderColor: palette.border,
           borderWidth: palette.borderWidth,
-          borderBottomWidth: palette.bottomWidth,
-          borderRadius: pill ? KIP_RADII.md : KIP_RADII.sm,
+          borderRadius: pill ? KIP_RADII.pill : KIP_RADII.md,
         },
       ]}
     >
@@ -901,11 +896,9 @@ export function KipCard({
         {
           backgroundColor: elevated
             ? colors.surfaceContainerHigh
-            : colors.surfaceContainerLow,
+            : colors.surface,
           borderColor: colors.border,
           borderWidth: KIP_BORDER_WIDTH,
-          borderBottomWidth: 3,
-          borderBottomColor: colors.shellShadow,
         },
         style,
       ]}

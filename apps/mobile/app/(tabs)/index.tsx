@@ -823,27 +823,57 @@ export default function MapScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Top Direct Cartridge Deck: Current Location -> Destination (or Drag Download Bar) */}
+      {/* 100% Full-Bleed Edge-to-Edge Map Canvas (Google Maps / Waze Style) */}
+      <KipMapCanvas
+        currentLocation={currentLocation}
+        destinationCoords={activeDestinationCoords}
+        savedPlaces={savedPlaces}
+        activeRoute={activeRoute}
+        previewBbox={previewBbox}
+        cameraCenter={downloadMode ? activeDragTarget : effectiveOrigin}
+        zoomLevel={
+          downloadMode
+            ? radiusKm <= 5
+              ? 12.2
+              : radiusKm <= 15
+                ? 10.7
+                : 9.7
+            : undefined
+        }
+        recenterNonce={recenterNonce}
+        offlineStyle={offlineStyle}
+        navigationMode={isNavigating}
+        onCenterChange={downloadMode ? setDragCenter : undefined}
+        onMapTap={handleMapTap}
+      />
+
+      {downloadMode ? (
+        <View pointerEvents="none" style={styles.reticleCenter}>
+          <FrameAreaIcon size={28} color={colors.primary} strokeWidth={2.2} />
+        </View>
+      ) : null}
+
+      {/* Top Floating Chrome: Active Turn Banner OR Search Pill OR Area Download Card */}
       <View
+        pointerEvents="box-none"
         style={[
-          styles.topDeckWrap,
-          { paddingTop: Math.max(insets.top + 8, 14) },
+          styles.topOverlay,
+          { paddingTop: Math.max(insets.top + KIP_SPACING.sm, KIP_SPACING.lg) },
         ]}
       >
         {downloadMode ? (
           <View
             style={[
-              styles.routeDeck,
+              styles.floatingCard,
               {
-                backgroundColor: colors.shell,
+                backgroundColor: colors.surface,
                 borderColor: colors.border,
-                borderBottomColor: colors.shellShadow,
               },
             ]}
           >
             <View style={styles.dragHeaderRow}>
               <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
-                Drag or Search Area
+                Download Offline Area
               </Text>
               <TactilePressable
                 onPress={() => {
@@ -859,9 +889,9 @@ export default function MapScreen() {
             </View>
             <View
               style={[
-                styles.destInputRow,
+                styles.inlineSearchRow,
                 {
-                  backgroundColor: colors.surface,
+                  backgroundColor: colors.background,
                   borderColor: colors.border,
                 },
               ]}
@@ -870,7 +900,7 @@ export default function MapScreen() {
               <TextInput
                 value={areaSearchQuery}
                 onChangeText={setAreaSearchQuery}
-                placeholder="Search city or place to jump..."
+                placeholder="Jump to city or place..."
                 placeholderTextColor={colors.textTertiary}
                 returnKeyType="search"
                 accessibilityLabel="Search place to frame map radius"
@@ -894,7 +924,7 @@ export default function MapScreen() {
                 keyboardShouldPersistTaps="handled"
                 style={styles.suggestionsList}
               >
-                {areaSearchResults.map((item) => (
+                {areaSearchResults.map((item, idx) => (
                   <Pressable
                     key={item.id}
                     onPress={() => {
@@ -908,29 +938,22 @@ export default function MapScreen() {
                     style={({ pressed }) => [
                       styles.suggestionRow,
                       {
-                        backgroundColor: pressed
-                          ? colors.surfacePressed
-                          : colors.surface,
-                        borderColor: colors.border,
+                        backgroundColor: pressed ? colors.surfacePressed : 'transparent',
+                        borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                        borderTopColor: colors.separator,
                       },
                     ]}
                   >
-                    <PinIcon size={14} color={colors.primary} />
+                    <PinIcon size={15} color={colors.primary} />
                     <View style={{ flex: 1 }}>
                       <Text
-                        style={[
-                          KIP_TYPOGRAPHY.subhead,
-                          { color: colors.text, fontWeight: '700' },
-                        ]}
+                        style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}
                         numberOfLines={1}
                       >
                         {item.name}
                       </Text>
                       <Text
-                        style={[
-                          KIP_TYPOGRAPHY.caption,
-                          { color: colors.textSecondary },
-                        ]}
+                        style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}
                         numberOfLines={1}
                       >
                         {item.subtitle}
@@ -976,83 +999,49 @@ export default function MapScreen() {
               />
             </View>
           </View>
-        ) : (
+        ) : isNavigating && activeRoute ? (
+          /* Google Maps / Waze Active Turn-by-Turn Banner */
           <View
             style={[
-              styles.routeDeck,
-              {
-                backgroundColor: colors.shell,
-                borderColor: colors.border,
-                borderBottomColor: colors.shellShadow,
-              },
+              styles.turnBanner,
+              { backgroundColor: colors.primary },
             ]}
           >
-            {/* Row 1: KIP Favicon Brand + Automatic Current Location */}
-            <View style={styles.originRow}>
-              <Image source={KIP_FAVICON} style={styles.navFavicon} />
-              <View
-                style={[styles.originDot, { backgroundColor: colors.primary }]}
-              />
+            <View style={styles.turnIconBadge}>
+              <ArrowRightIcon size={22} color={colors.onPrimary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[KIP_TYPOGRAPHY.title2, { color: colors.onPrimary }]}
+                numberOfLines={2}
+              >
+                {activeRoute.maneuvers[0]?.instruction ??
+                  `Head toward ${activeDestinationName ?? 'Destination'}`}
+              </Text>
               <Text
                 style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.text, fontWeight: '700', flex: 1 },
+                  KIP_TYPOGRAPHY.footnote,
+                  { color: colors.primaryContainer, marginTop: 2 },
                 ]}
                 numberOfLines={1}
               >
-                {locating
-                  ? 'Current Location (Locating...)'
-                  : currentLocation
-                    ? `Current Location (${currentLocation.latitude.toFixed(4)}, ${currentLocation.longitude.toFixed(4)})`
-                    : 'Current Location (Map Center)'}
+                To {activeDestinationName ?? 'Destination'}
               </Text>
-              <TactilePressable
-                onPress={() => void acquireCurrentLocation()}
-                haptic="light"
-                accessibilityLabel="Refresh current GPS location"
-                contentStyle={styles.miniActionBtn}
-              >
-                <GpsIcon size={16} color={colors.primary} />
-              </TactilePressable>
-              <TactilePressable
-                onPress={() => {
-                  setDragCenter(effectiveOrigin);
-                  setDownloadMode(true);
-                }}
-                haptic="light"
-                accessibilityLabel="Drag and download another local map area"
-                contentStyle={[
-                  styles.miniPillBtn,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <DownloadIcon size={14} color={colors.primary} />
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.caption,
-                    { color: colors.text, fontWeight: '800' },
-                  ]}
-                >
-                  AREA
-                </Text>
-              </TactilePressable>
             </View>
-
-            {/* Row 2: -> Destination (Simple & Direct) */}
+          </View>
+        ) : (
+          /* Single Clean Floating Search Pill (Google Maps Style) */
+          <View>
             <View
               style={[
-                styles.destInputRow,
+                styles.searchPill,
                 {
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
                 },
               ]}
             >
-              <ArrowRightIcon size={16} color={colors.accent} />
+              <Image source={KIP_FAVICON} style={styles.navFavicon} />
               <TextInput
                 value={destinationQuery}
                 onChangeText={(txt) => {
@@ -1062,7 +1051,7 @@ export default function MapScreen() {
                 onFocus={() => setInputFocused(true)}
                 onSubmitEditing={handleSubmitDestinationText}
                 returnKeyType="go"
-                placeholder="Destination (or tap map)"
+                placeholder="Search destination or tap map"
                 placeholderTextColor={colors.textTertiary}
                 accessibilityLabel="Destination"
                 style={[
@@ -1077,232 +1066,237 @@ export default function MapScreen() {
                   accessibilityLabel="Clear destination"
                   contentStyle={styles.iconHit}
                 >
-                  <CloseIcon size={16} color={colors.textSecondary} />
+                  <CloseIcon size={17} color={colors.textSecondary} />
                 </TactilePressable>
               ) : null}
             </View>
 
-            {/* Clean Inline Suggestions from Downloaded Local Radius */}
+            {/* Clean Elevated Suggestions Dropdown (Hairline Dividers, Zero Nested Boxes) */}
             {inputFocused && candidates.length > 0 && !activeRoute ? (
-              <ScrollView
-                keyboardShouldPersistTaps="handled"
-                style={styles.suggestionsList}
+              <View
+                style={[
+                  styles.suggestionsCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
               >
-                {candidates.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => void routeToDestination(item.coords, item.name)}
-                    style={({ pressed }) => [
-                      styles.suggestionRow,
-                      {
-                        backgroundColor: pressed
-                          ? colors.surfacePressed
-                          : colors.surface,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <PinIcon size={15} color={colors.primary} />
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          KIP_TYPOGRAPHY.subhead,
-                          { color: colors.text, fontWeight: '700' },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.name}
-                      </Text>
-                      <Text
-                        style={[
-                          KIP_TYPOGRAPHY.caption,
-                          { color: colors.textSecondary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.subtitle}
-                      </Text>
-                    </View>
-                  </Pressable>
-                ))}
-              </ScrollView>
+                <ScrollView
+                  keyboardShouldPersistTaps="handled"
+                  style={styles.suggestionsList}
+                >
+                  {candidates.map((item, idx) => (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => void routeToDestination(item.coords, item.name)}
+                      style={({ pressed }) => [
+                        styles.suggestionRow,
+                        {
+                          backgroundColor: pressed ? colors.surfacePressed : 'transparent',
+                          borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                          borderTopColor: colors.separator,
+                        },
+                      ]}
+                    >
+                      <PinIcon size={16} color={colors.primary} />
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}
+                          numberOfLines={1}
+                        >
+                          {item.name}
+                        </Text>
+                        <Text
+                          style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}
+                          numberOfLines={1}
+                        >
+                          {item.subtitle}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
             ) : null}
 
             {(jobError ?? notice) ? (
-              <Text
+              <View
                 style={[
-                  KIP_TYPOGRAPHY.footnote,
-                  { color: colors.accent, marginTop: 2 },
+                  styles.noticeToast,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
-                {jobError ?? notice}
-              </Text>
+                <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.accent }]}>
+                  {jobError ?? notice}
+                </Text>
+              </View>
             ) : null}
           </View>
         )}
       </View>
 
-      {/* Full Interactive Map Stage */}
-      <View style={styles.mapStage}>
-        <KipMapCanvas
-          currentLocation={currentLocation}
-          destinationCoords={activeDestinationCoords}
-          savedPlaces={savedPlaces}
-          activeRoute={activeRoute}
-          previewBbox={previewBbox}
-          cameraCenter={downloadMode ? activeDragTarget : effectiveOrigin}
-          zoomLevel={
-            downloadMode
-              ? radiusKm <= 5
-                ? 12.2
-                : radiusKm <= 15
-                  ? 10.7
-                  : 9.7
-              : undefined
-          }
-          recenterNonce={recenterNonce}
-          offlineStyle={offlineStyle}
-          onCenterChange={downloadMode ? setDragCenter : undefined}
-          onMapTap={handleMapTap}
-        />
-
-        {downloadMode ? (
-          <View pointerEvents="none" style={styles.reticleCenter}>
-            <FrameAreaIcon size={28} color={colors.primary} strokeWidth={2.2} />
-          </View>
-        ) : null}
-
-        {downloading ? (
-          <DownloadProgressTile
-            progressPct={downloadPct}
-            label={jobLabel ?? `${radiusKm} km area`}
-            note={
-              jobNotice ??
-              'You can switch apps. The download keeps running in the background.'
-            }
-            cancelling={cancelling}
-            onCancel={() => void cancelDownload()}
-          />
-        ) : null}
-
-        {/* Route Preview (with Start button) or Active Navigation Strip */}
-        {activeRoute && !downloadMode ? (
-          <View
-            style={[
-              styles.activeRouteStrip,
-              {
-                backgroundColor: colors.shell,
-                borderColor: colors.border,
-                borderBottomColor: colors.shellShadow,
-              },
+      {/* Right-Side Floating Map Controls (Recenter GPS + Offline Area) */}
+      {!downloadMode ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.fabColumn,
+            { bottom: activeRoute ? 186 : KIP_SPACING.lg },
+          ]}
+        >
+          {!isNavigating ? (
+            <TactilePressable
+              onPress={() => {
+                setDragCenter(effectiveOrigin);
+                setDownloadMode(true);
+              }}
+              haptic="light"
+              accessibilityLabel="Download offline map area"
+              contentStyle={[
+                styles.mapFab,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <DownloadIcon size={20} color={colors.text} />
+            </TactilePressable>
+          ) : null}
+          <TactilePressable
+            onPress={() => void acquireCurrentLocation()}
+            haptic="light"
+            accessibilityLabel="Recenter on current GPS location"
+            contentStyle={[
+              styles.mapFab,
+              { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <View style={{ flex: 1 }}>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  { color: colors.primary, letterSpacing: 0.5 },
-                ]}
-                numberOfLines={1}
-              >
-                {isNavigating ? 'NAVIGATING → ' : 'ROUTE PREVIEW → '}
-                {(activeDestinationName ?? 'DESTINATION').toUpperCase()}
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.title2,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.text, marginTop: 2 },
-                ]}
-              >
-                {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
-                {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  {
-                    color: activeRoute.calculatedOffline ? colors.accent : colors.primary,
-                    marginTop: 2,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {activeRoute.calculatedOffline
-                  ? 'OFFLINE ESTIMATE · GRID ROUTE'
-                  : 'ROAD ROUTE · TURN-BY-TURN'}
-              </Text>
-              {activeRoute.maneuvers[0] ? (
+            <GpsIcon size={20} color={locating ? colors.accent : colors.primary} />
+          </TactilePressable>
+        </View>
+      ) : null}
+
+      {downloading ? (
+        <DownloadProgressTile
+          progressPct={downloadPct}
+          label={jobLabel ?? `${radiusKm} km area`}
+          note={
+            jobNotice ??
+            'You can switch apps. The download keeps running in the background.'
+          }
+          cancelling={cancelling}
+          onCancel={() => void cancelDownload()}
+        />
+      ) : null}
+
+      {/* Docked Google Maps-Style Bottom Sheet for Route Preview & Active Navigation */}
+      {activeRoute && !downloadMode ? (
+        <View
+          style={[
+            styles.bottomSheet,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          <View style={[styles.sheetGrabber, { backgroundColor: colors.grabber }]} />
+
+          {isNavigating ? (
+            <View style={styles.navSheetRow}>
+              <View style={{ flex: 1 }}>
                 <Text
                   style={[
-                    KIP_TYPOGRAPHY.footnote,
+                    KIP_TYPOGRAPHY.title1,
+                    KIP_TABULAR_NUMS,
+                    { color: colors.primary },
+                  ]}
+                >
+                  {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min
+                </Text>
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.subhead,
+                    KIP_TABULAR_NUMS,
                     { color: colors.textSecondary, marginTop: 2 },
                   ]}
-                  numberOfLines={1}
                 >
-                  {activeRoute.maneuvers[0].instruction}
+                  {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
+                  {activeRoute.calculatedOffline ? 'Offline route' : 'Road route'}
                 </Text>
-              ) : null}
-            </View>
+              </View>
 
-            {isNavigating ? (
-              <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                <Pressable
-                  onPress={() => router.push('/(tabs)/record')}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Trip timer running ${formatDuration(liveTimerMs)}. Open Timer`}
+              <Pressable
+                onPress={() => router.push('/(tabs)/record')}
+                accessibilityRole="button"
+                accessibilityLabel={`Trip timer running ${formatDuration(liveTimerMs)}. Open Record`}
+                style={[
+                  styles.liveTimerPill,
+                  { backgroundColor: colors.primaryContainer },
+                ]}
+              >
+                <Text
                   style={[
-                    styles.liveTimerBadge,
-                    { backgroundColor: colors.primary },
+                    KIP_TYPOGRAPHY.subhead,
+                    KIP_TABULAR_NUMS,
+                    { color: colors.onPrimaryContainer },
                   ]}
                 >
+                  {formatDuration(liveTimerMs)}
+                </Text>
+              </Pressable>
+
+              <TactileButton
+                label="End"
+                variant="destructive"
+                size="md"
+                icon={<StopIcon size={13} color="#FFFFFF" />}
+                onPress={handleClearRoute}
+              />
+            </View>
+          ) : (
+            <View style={styles.previewSheet}>
+              <View style={styles.previewHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {activeDestinationName ?? 'Destination'}
+                  </Text>
                   <Text
                     style={[
                       KIP_TYPOGRAPHY.subhead,
                       KIP_TABULAR_NUMS,
-                      { color: colors.onPrimary, fontWeight: '800' },
+                      { color: colors.textSecondary, marginTop: 2 },
                     ]}
                   >
-                    {formatDuration(liveTimerMs)}
+                    {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min ·{' '}
+                    {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
+                    {activeRoute.calculatedOffline ? 'Offline estimate' : 'Road route'}
                   </Text>
-                  <Text
-                    style={[
-                      KIP_TYPOGRAPHY.caption,
-                      { color: colors.primaryContainer, fontSize: 10 },
-                    ]}
-                  >
-                    TIMER
-                  </Text>
-                </Pressable>
-                <TactileButton
-                  label="End"
-                  variant="secondary"
-                  size="sm"
-                  icon={<StopIcon size={12} color={colors.text} />}
+                </View>
+                <TactilePressable
                   onPress={handleClearRoute}
-                />
+                  accessibilityLabel="Close route preview"
+                  contentStyle={styles.iconHit}
+                >
+                  <CloseIcon size={20} color={colors.textSecondary} />
+                </TactilePressable>
               </View>
-            ) : (
-              <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                <TactileButton
-                  label={routingBusy ? 'Loading...' : 'Start'}
-                  variant="primary"
-                  size="md"
-                  loading={routingBusy}
-                  icon={<PlayIcon size={15} color={colors.onPrimary} />}
-                  onPress={() => void handleStartNavigation()}
-                />
-                <TactileButton
-                  label="Cancel"
-                  variant="secondary"
-                  size="sm"
-                  onPress={handleClearRoute}
-                />
-              </View>
-            )}
-          </View>
-        ) : null}
-      </View>
+
+              <TactileButton
+                label={routingBusy ? 'Calculating route...' : 'Start Navigation'}
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={routingBusy}
+                icon={<PlayIcon size={16} color={colors.onPrimary} />}
+                onPress={() => void handleStartNavigation()}
+              />
+            </View>
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1310,80 +1304,56 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    position: 'relative',
   },
   gateContainer: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: KIP_SPACING.lg,
+    paddingHorizontal: KIP_SPACING.xl,
   },
   gateCard: {
-    borderRadius: KIP_RADII.xl,
+    borderRadius: KIP_RADII.lg,
     borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 4,
     padding: KIP_SPACING.xl,
   },
   gateBar: {
-    height: 10,
-    borderRadius: 6,
+    height: 8,
+    borderRadius: 4,
     overflow: 'hidden',
   },
   gateBarFill: {
-    height: 10,
+    height: 8,
   },
-  topDeckWrap: {
-    paddingHorizontal: KIP_SPACING.md,
-    paddingBottom: KIP_SPACING.sm,
-    zIndex: 10,
+  topOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: KIP_SPACING.lg,
+    zIndex: 20,
   },
-  routeDeck: {
-    borderRadius: KIP_RADII.lg,
+  searchPill: {
+    minHeight: 52,
+    borderRadius: KIP_RADII.pill,
     borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3.5,
-    padding: 12,
-    gap: 8,
-  },
-  originRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    paddingHorizontal: KIP_SPACING.md,
+    gap: KIP_SPACING.sm,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 5,
   },
   navFavicon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-  },
-  originDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  miniActionBtn: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniPillBtn: {
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: KIP_RADII.sm,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  destInputRow: {
-    minHeight: KIP_TOUCH_TARGET,
-    borderRadius: KIP_RADII.md,
-    borderWidth: KIP_BORDER_WIDTH,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    gap: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
   },
   destInput: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: KIP_SPACING.sm,
   },
   iconHit: {
     width: 36,
@@ -1391,18 +1361,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  suggestionsCard: {
+    marginTop: KIP_SPACING.sm,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 6,
+  },
   suggestionsList: {
-    maxHeight: 168,
+    maxHeight: 220,
   },
   suggestionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    gap: KIP_SPACING.md,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingVertical: KIP_SPACING.md,
+  },
+  noticeToast: {
+    marginTop: KIP_SPACING.sm,
     borderRadius: KIP_RADII.sm,
-    borderWidth: 1,
-    marginTop: 4,
+    borderWidth: KIP_BORDER_WIDTH,
+    paddingHorizontal: KIP_SPACING.md,
+    paddingVertical: KIP_SPACING.sm,
+  },
+  floatingCard: {
+    borderRadius: KIP_RADII.lg,
+    borderWidth: KIP_BORDER_WIDTH,
+    padding: KIP_SPACING.lg,
+    gap: KIP_SPACING.md,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  inlineSearchRow: {
+    minHeight: 44,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: KIP_BORDER_WIDTH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: KIP_SPACING.md,
+    gap: KIP_SPACING.sm,
   },
   dragHeaderRow: {
     flexDirection: 'row',
@@ -1412,49 +1417,94 @@ const styles = StyleSheet.create({
   radiusInlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: KIP_SPACING.md,
   },
-  smallRadiusBtn: {
-    flex: 0.75,
-    minHeight: 40,
+  turnBanner: {
+    borderRadius: KIP_RADII.md,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingVertical: KIP_SPACING.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: KIP_SPACING.md,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  turnIconBadge: {
+    width: 40,
+    height: 40,
     borderRadius: KIP_RADII.sm,
-    borderWidth: 1.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  mapStage: {
-    flex: 1,
-    marginHorizontal: KIP_SPACING.md,
-    marginBottom: KIP_SPACING.sm,
-    borderRadius: KIP_RADII.lg,
-    overflow: 'hidden',
-    borderWidth: KIP_BORDER_WIDTH,
-    borderColor: 'rgba(19, 28, 24, 0.16)',
-    position: 'relative',
   },
   reticleCenter: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  activeRouteStrip: {
+  fabColumn: {
     position: 'absolute',
-    left: 10,
-    right: 10,
-    bottom: 10,
-    borderRadius: KIP_RADII.lg,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3.5,
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    right: KIP_SPACING.lg,
+    gap: KIP_SPACING.md,
+    zIndex: 15,
   },
-  liveTimerBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: KIP_RADII.md,
+  mapFab: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: KIP_BORDER_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  bottomSheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: KIP_RADII.xl,
+    borderTopRightRadius: KIP_RADII.xl,
+    borderTopWidth: KIP_BORDER_WIDTH,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingTop: KIP_SPACING.sm,
+    paddingBottom: KIP_SPACING.lg,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 10,
+    zIndex: 25,
+  },
+  sheetGrabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: KIP_SPACING.md,
+  },
+  previewSheet: {
+    gap: KIP_SPACING.md,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: KIP_SPACING.md,
+  },
+  navSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: KIP_SPACING.md,
+  },
+  liveTimerPill: {
+    paddingHorizontal: KIP_SPACING.md,
+    paddingVertical: KIP_SPACING.sm,
+    borderRadius: KIP_RADII.pill,
   },
 });

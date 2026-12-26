@@ -22,6 +22,8 @@ export interface KipMapCanvasProps {
   offlineStyleUrl?: string | null;
   /** Style JSON loaded from the device for a downloaded region. */
   offlineStyle?: Record<string, unknown> | null;
+  /** Active turn-by-turn navigation mode (tilts camera 3D & zooms in like Google Maps). */
+  navigationMode?: boolean;
   /** Fires when user finishes panning/dragging the map with the new center coordinates. */
   onCenterChange?: (center: Coordinates) => void;
   /** Fires when user taps a point on the map (e.g. to pick a destination directly). */
@@ -44,6 +46,7 @@ export function KipMapCanvas({
   recenterNonce = 0,
   offlineStyleUrl,
   offlineStyle = null,
+  navigationMode = false,
   onCenterChange,
   onMapTap,
 }: KipMapCanvasProps) {
@@ -76,11 +79,12 @@ export function KipMapCanvas({
     }
     cameraRef.current?.setCamera({
       centerCoordinate: latestCenterRef.current,
-      zoomLevel: resolvedZoom,
+      zoomLevel: navigationMode ? 16.5 : resolvedZoom,
+      pitch: navigationMode ? 50 : 0,
       animationMode: 'flyTo',
       animationDuration: 600,
     });
-  }, [recenterNonce]);
+  }, [recenterNonce, navigationMode]);
 
   const prevZoomRef = useRef<number | undefined>(zoomLevel);
   useEffect(() => {
@@ -202,8 +206,8 @@ export function KipMapCanvas({
         logoEnabled={false}
         attributionEnabled
         compassEnabled={false}
-        pitchEnabled={false}
-        rotateEnabled={false}
+        pitchEnabled={navigationMode}
+        rotateEnabled={navigationMode}
         onRegionDidChange={extractCenter}
         onPress={handlePress}
       >
@@ -240,10 +244,20 @@ export function KipMapCanvas({
         {routeGeoJson ? (
           <MapLibreGL.ShapeSource id="kip-active-route" shape={routeGeoJson}>
             <MapLibreGL.LineLayer
+              id="kip-active-route-casing"
+              style={{
+                lineColor: '#FFFFFF',
+                lineWidth: 9,
+                lineCap: 'round',
+                lineJoin: 'round',
+                lineOpacity: 0.92,
+              }}
+            />
+            <MapLibreGL.LineLayer
               id="kip-active-route-line"
               style={{
                 lineColor: colors.primary,
-                lineWidth: 5,
+                lineWidth: 5.5,
                 lineCap: 'round',
                 lineJoin: 'round',
               }}

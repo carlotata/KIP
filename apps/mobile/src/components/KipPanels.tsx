@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useKipTheme } from '../theme/ThemeProvider';
 import {
   KIP_BORDER_WIDTH,
+  KIP_FONTS,
+  KIP_HAIRLINE,
   KIP_RADII,
   KIP_SPACING,
   KIP_TYPOGRAPHY,
@@ -58,7 +60,7 @@ export function KipChip({
 export function KipLensHeader({
   title,
   subtitle,
-  statusLabel = 'GPS LOCK',
+  statusLabel,
   chips = [],
   mascot,
   rightAccessory,
@@ -78,32 +80,25 @@ export function KipLensHeader({
   return (
     <View
       style={[
-        styles.bezel,
+        styles.headerWrap,
         {
-          backgroundColor: colors.bezel,
-          marginTop: includeTopInset ? Math.max(topInset + 12, 18) : 0,
+          marginTop: includeTopInset ? Math.max(topInset + KIP_SPACING.sm, KIP_SPACING.lg) : 0,
+          borderBottomColor: colors.separator,
         },
       ]}
     >
-      <View style={styles.lensHeader}>
-        <View style={styles.gpsLock}>
-          <View style={styles.gpsLed} />
-          <Text style={styles.lensMono}>{statusLabel}</Text>
-        </View>
-        <Text style={styles.lensMono} numberOfLines={1}>
-          KIP POCKET
-        </Text>
-      </View>
-
-      <View
-        style={[
-          styles.lensScreen,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-      >
+      <View style={styles.headerRow}>
         {mascot}
         <View style={styles.lensTextCol}>
-          <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]} numberOfLines={1}>
+          {statusLabel ? (
+            <View style={styles.gpsLock}>
+              <View style={[styles.gpsLed, { backgroundColor: colors.primary }]} />
+              <Text style={[styles.lensMono, { color: colors.textSecondary }]}>
+                {statusLabel}
+              </Text>
+            </View>
+          ) : null}
+          <Text style={[KIP_TYPOGRAPHY.title1, { color: colors.text }]} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
@@ -177,9 +172,8 @@ export function SetupPanel({
         style={[
           styles.panelCard,
           {
-            backgroundColor: colors.surfaceContainerLow,
+            backgroundColor: colors.surface,
             borderColor: colors.border,
-            borderBottomColor: colors.shellShadow,
           },
         ]}
       >
@@ -290,90 +284,80 @@ export function PanelBlock({
 
 const styles = StyleSheet.create({
   kicker: {
+    fontFamily: KIP_FONTS.monoBold,
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.7,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   chip: {
-    borderRadius: 8,
-    paddingHorizontal: 8,
+    borderRadius: KIP_RADII.xs,
+    paddingHorizontal: KIP_SPACING.sm,
     paddingVertical: 3,
   },
   chipText: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.7,
+    fontFamily: KIP_FONTS.monoBold,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
-  bezel: {
-    borderRadius: 22,
-    padding: 12,
-    gap: 8,
+  headerWrap: {
+    paddingBottom: KIP_SPACING.md,
+    borderBottomWidth: KIP_HAIRLINE,
   },
-  lensHeader: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 2,
+    gap: KIP_SPACING.md,
   },
   gpsLock: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    marginBottom: 2,
   },
   gpsLed: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#7EE2BA',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   lensMono: {
-    color: 'rgba(235, 243, 239, 0.85)',
+    fontFamily: KIP_FONTS.monoBold,
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  lensScreen: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 14,
-    borderWidth: KIP_BORDER_WIDTH,
-    padding: 12,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   lensTextCol: { flex: 1, minWidth: 0 },
   chipRow: {
     flexDirection: 'row',
-    gap: 6,
-    marginTop: 6,
+    gap: KIP_SPACING.sm,
+    marginTop: KIP_SPACING.sm,
     flexWrap: 'wrap',
   },
-  panel: { gap: 6 },
+  panel: { gap: KIP_SPACING.xs },
   panelHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: KIP_SPACING.sm,
   },
   panelCard: {
-    marginTop: 4,
-    borderRadius: KIP_RADII.lg,
+    marginTop: KIP_SPACING.xs,
+    borderRadius: KIP_RADII.md,
     borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3.5,
     overflow: 'hidden',
   },
   rowInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    gap: KIP_SPACING.md,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingVertical: KIP_SPACING.md,
     minHeight: 56,
   },
   rowIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+    width: 32,
+    height: 32,
+    borderRadius: KIP_RADII.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -381,10 +365,10 @@ const styles = StyleSheet.create({
   rowAccessory: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: KIP_SPACING.sm,
   },
   blockInner: {
-    paddingHorizontal: KIP_SPACING.md,
-    paddingVertical: KIP_SPACING.md,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingVertical: KIP_SPACING.lg,
   },
 });
