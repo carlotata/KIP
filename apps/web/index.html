@@ -92,7 +92,7 @@
               </a>
             </div>
             <div class="spec-chips">
-              <span class="chip chip-live">100% OFFLINE</span>
+              <span id="offlinePctChip" class="chip chip-live">100% OFFLINE</span>
               <span id="downloadCountChip" class="chip" hidden></span>
             </div>
           </div>
@@ -870,8 +870,22 @@
       (async () => {
         const CACHE_KEY = 'kip_releases_cache_v1';
         const chip = document.getElementById('downloadCountChip');
+        const offlineChip = document.getElementById('offlinePctChip');
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         let displayedTotal = null;
+
+        if (offlineChip && !reducedMotion) {
+          const pctStart = performance.now();
+          const pctDur = 680;
+          const tickPct = (now) => {
+            const p = Math.min(1, (now - pctStart) / pctDur);
+            const eased = 1 - Math.pow(1 - p, 3);
+            offlineChip.textContent = `${Math.round(eased * 100)}% OFFLINE`;
+            if (p < 1) requestAnimationFrame(tickPct);
+          };
+          offlineChip.textContent = '0% OFFLINE';
+          requestAnimationFrame(tickPct);
+        }
 
         const renderCount = (n) => {
           if (!chip) return;
