@@ -163,7 +163,7 @@ export default function KipAiScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
     >
       <KipTopoBackdrop />
@@ -334,7 +334,7 @@ export default function KipAiScreen() {
           styles.composerWrap,
           {
             backgroundColor: colors.background,
-            paddingBottom: Math.max(insets.bottom, 12),
+            paddingBottom: 12,
           },
         ]}
       >

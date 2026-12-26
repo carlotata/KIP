@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -164,13 +164,28 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleDeleteRegion = async (regionId: string) => {
+  const handleDeleteRegion = (regionId: string) => {
     const target = offlineRegions.find((r) => r.id === regionId);
-    if (target) {
-      await removeOfflineMapPack(target);
-    }
-    removeOfflineRegion(regionId);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert(
+      'Delete Offline Map?',
+      `Remove "${target?.name ?? 'this area'}" from your device? You will need internet to download it again.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              if (target) {
+                await removeOfflineMapPack(target);
+              }
+              removeOfflineRegion(regionId);
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            })();
+          },
+        },
+      ],
+    );
   };
 
   const handleAddPrivacyZone = () => {

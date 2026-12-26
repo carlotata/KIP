@@ -43,6 +43,7 @@ export default function RecordScreen() {
   const autoStartedRef = useRef(false);
 
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [movingMs, setMovingMs] = useState(0);
   const [liveDistanceM, setLiveDistanceM] = useState(0);
   const [liveAvgSpeedMps, setLiveAvgSpeedMps] = useState(0);
@@ -189,36 +190,41 @@ export default function RecordScreen() {
   };
 
   const handleSaveAndReset = async () => {
-    if (!activeActivity) return;
-    const now = Date.now();
-    const processor = getActiveTrackProcessor();
-    const metrics = processor?.getMetrics(now);
-    await stopBackgroundTrackingSession().catch(() => {});
+    if (!activeActivity || saving) return;
+    setSaving(true);
+    try {
+      const now = Date.now();
+      const processor = getActiveTrackProcessor();
+      const metrics = processor?.getMetrics(now);
+      await stopBackgroundTrackingSession().catch(() => {});
 
-    const completed: ActivityRecord = {
-      ...activeActivity,
-      status: 'completed',
-      endedAt: now,
-      distanceMeters: metrics?.distanceMeters ?? liveDistanceM,
-      elapsedDurationMs: metrics?.elapsedDurationMs ?? elapsedMs,
-      movingDurationMs: metrics?.movingDurationMs ?? movingMs,
-      averageSpeedMps: metrics?.averageSpeedMps ?? liveAvgSpeedMps,
-      maxSpeedMps: metrics?.maxSpeedMps ?? liveAvgSpeedMps,
-      elevationGainMeters: metrics?.elevationGainMeters ?? liveElevationGain,
-      elevationLossMeters: metrics?.elevationLossMeters ?? null,
-      updatedAt: now,
-    };
+      const completed: ActivityRecord = {
+        ...activeActivity,
+        status: 'completed',
+        endedAt: now,
+        distanceMeters: metrics?.distanceMeters ?? liveDistanceM,
+        elapsedDurationMs: metrics?.elapsedDurationMs ?? elapsedMs,
+        movingDurationMs: metrics?.movingDurationMs ?? movingMs,
+        averageSpeedMps: metrics?.averageSpeedMps ?? liveAvgSpeedMps,
+        maxSpeedMps: metrics?.maxSpeedMps ?? liveAvgSpeedMps,
+        elevationGainMeters: metrics?.elevationGainMeters ?? liveElevationGain,
+        elevationLossMeters: metrics?.elevationLossMeters ?? null,
+        updatedAt: now,
+      };
 
-    saveCompletedActivity(completed);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    void notifyActivitySaved(
-      completed.title,
-      formatDistance(completed.distanceMeters, units),
-    );
+      saveCompletedActivity(completed);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void notifyActivitySaved(
+        completed.title,
+        formatDistance(completed.distanceMeters, units),
+      );
 
-    // Immediately auto-start a fresh timer ready for the next leg
-    autoStartedRef.current = true;
-    await startAutoSession();
+      // Immediately auto-start a fresh timer ready for the next leg
+      autoStartedRef.current = true;
+      await startAutoSession();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const isRecording = activeActivity?.status === 'recording';

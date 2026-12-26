@@ -107,6 +107,8 @@ export default function MapScreen() {
   const upsertOfflineRegion = useKipStore((s) => s.upsertOfflineRegion);
   const offlineDestinations = useKipStore((s) => s.offlineDestinations);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
+  const focusedPlaceId = useKipStore((s) => s.focusedPlaceId);
+  const setFocusedPlaceId = useKipStore((s) => s.setFocusedPlaceId);
   const activeRoute = useKipStore((s) => s.activeRoute);
   const activeDestinationName = useKipStore((s) => s.activeDestinationName);
   const activeDestinationCoords = useKipStore((s) => s.activeDestinationCoords);
@@ -412,6 +414,18 @@ export default function MapScreen() {
       )
       .slice(0, 5);
   }, [destinationQuery, hasDownloadedMap, offlineDestinations, offlineRegions, savedPlaces]);
+
+  useEffect(() => {
+    if (!focusedPlaceId) return;
+    const place = savedPlaces.find((p) => p.id === focusedPlaceId && !p.deletedAt);
+    setFocusedPlaceId(null);
+    if (place) {
+      void routeToDestination(
+        { latitude: place.latitude, longitude: place.longitude },
+        place.name,
+      );
+    }
+  }, [focusedPlaceId, routeToDestination, savedPlaces, setFocusedPlaceId]);
 
   const handleSubmitDestinationText = () => {
     if (!hasDownloadedMap) {

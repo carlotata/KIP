@@ -17,12 +17,15 @@ import type {
 import { DEFAULT_ARRIVAL_CONFIG } from '@kip/activity-core';
 import { CURATED_GGUF_MODELS } from '../features/ai/deviceCapability';
 import {
+  deletePrivacyZone,
   persistActivity,
   persistKeyValue,
   persistMessage,
   persistPrivacyZone,
   persistSavedPlace,
   persistSettings,
+  softDeleteActivity,
+  softDeleteSavedPlace,
   type HydratedKipData,
 } from '../database/repository';
 
@@ -236,10 +239,13 @@ export const useKipStore = create<KipAppState>((set) => ({
       }),
     })),
   removeSavedPlace: (placeId) =>
-    set((s) => ({
-      savedPlaces: s.savedPlaces.filter((p) => p.id !== placeId),
-      focusedPlaceId: s.focusedPlaceId === placeId ? null : s.focusedPlaceId,
-    })),
+    set((s) => {
+      void softDeleteSavedPlace(placeId).catch(() => {});
+      return {
+        savedPlaces: s.savedPlaces.filter((p) => p.id !== placeId),
+        focusedPlaceId: s.focusedPlaceId === placeId ? null : s.focusedPlaceId,
+      };
+    }),
   setFocusedPlaceId: (focusedPlaceId) => set({ focusedPlaceId }),
   addPrivacyZone: (zone) =>
     set((s) => {
@@ -247,9 +253,12 @@ export const useKipStore = create<KipAppState>((set) => ({
       return { privacyZones: [zone, ...s.privacyZones] };
     }),
   removePrivacyZone: (zoneId) =>
-    set((s) => ({
-      privacyZones: s.privacyZones.filter((z) => z.id !== zoneId),
-    })),
+    set((s) => {
+      void deletePrivacyZone(zoneId).catch(() => {});
+      return {
+        privacyZones: s.privacyZones.filter((z) => z.id !== zoneId),
+      };
+    }),
   setActiveActivity: (activeActivity) => {
     if (activeActivity) {
       void persistActivity(activeActivity).catch(() => {});
@@ -265,9 +274,12 @@ export const useKipStore = create<KipAppState>((set) => ({
       };
     }),
   removeActivity: (activityId) =>
-    set((s) => ({
-      activities: s.activities.filter((a) => a.id !== activityId),
-    })),
+    set((s) => {
+      void softDeleteActivity(activityId).catch(() => {});
+      return {
+        activities: s.activities.filter((a) => a.id !== activityId),
+      };
+    }),
   setActiveRoute: (activeRoute, destinationName = null, destinationCoords = null) =>
     set({
       activeRoute,

@@ -36,7 +36,7 @@ export const MAX_PLAUSIBLE_SPEED_MPS: Record<ActivityType, number> = {
 
 export type SampleDecision =
   | { accepted: true; segmentDistanceMeters: number; instantaneousSpeedMps: number; resumedAfterSignalLoss: boolean }
-  | { accepted: false; reason: 'invalid_coordinates' | 'poor_accuracy' | 'duplicate_timestamp' | 'below_jitter_threshold' | 'implausible_jump' };
+  | { accepted: false; reason: 'paused' | 'invalid_coordinates' | 'poor_accuracy' | 'duplicate_timestamp' | 'below_jitter_threshold' | 'implausible_jump' };
 
 export interface SerializedTrackState {
   activityType: ActivityType;
@@ -106,6 +106,10 @@ export class GpsTrackProcessor {
   }
 
   public ingest(sample: GpsSample): SampleDecision {
+    if (this.state.pausedAt !== null) {
+      return { accepted: false, reason: 'paused' };
+    }
+
     if (
       !Number.isFinite(sample.latitude) ||
       !Number.isFinite(sample.longitude) ||

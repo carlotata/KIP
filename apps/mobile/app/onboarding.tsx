@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
@@ -96,6 +96,13 @@ export default function OnboardingScreen() {
   );
 
   const hasMapReady = hasAnyDownloadedOfflineMap(offlineRegions);
+
+  // Block hardware back only during first-run onboarding when no map is installed yet
+  useEffect(() => {
+    if (hasMapReady) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [hasMapReady]);
 
   const refreshLabel = useCallback(async (coords: Coordinates) => {
     const resolved = await resolveAreaLabelForCoords(coords);
@@ -247,6 +254,18 @@ export default function OnboardingScreen() {
               Drag to frame your area &amp; pick a radius before going offline.
             </Text>
           </View>
+          {hasMapReady ? (
+            <Pressable
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Close add map area"
+              style={[styles.closeHeaderBtn, { borderColor: colors.border }]}
+            >
+              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.text, fontWeight: '800' }]}>
+                Close
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -488,6 +507,13 @@ const styles = StyleSheet.create({
   headerTextCol: {
     flex: 1,
     minWidth: 0,
+  },
+  closeHeaderBtn: {
+    minHeight: KIP_TOUCH_TARGET,
+    paddingHorizontal: 12,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: KIP_BORDER_WIDTH,
+    justifyContent: 'center',
   },
   lensStage: {
     flex: 1,

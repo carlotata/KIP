@@ -370,6 +370,7 @@ async function cacheMapLibrePackForBbox(
     }
 
     const onAbort = () => {
+      void manager.deletePack?.(packName).catch(() => {});
       finish({
         ok: false,
         error: 'Map download cancelled.',
@@ -381,6 +382,7 @@ async function cacheMapLibrePackForBbox(
     const armStallTimeout = () => {
       if (stallTimeout) clearTimeout(stallTimeout);
       stallTimeout = setTimeout(() => {
+        void manager.deletePack?.(packName).catch(() => {});
         finish({
           ok: false,
           error: 'Map download stopped making progress. Check your connection and try again.',
@@ -391,6 +393,7 @@ async function cacheMapLibrePackForBbox(
 
     armStallTimeout();
     hardTimeout = setTimeout(() => {
+      void manager.deletePack?.(packName).catch(() => {});
       finish({
         ok: false,
         error: 'Map download took too long and was stopped. Try a smaller radius.',

@@ -63,7 +63,7 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
       .where(eq(messages.conversationId, 'default'))
       .orderBy(asc(messages.createdAt))
       .limit(100),
-    db.select().from(appSettings).limit(20),
+    db.select().from(appSettings),
   ]);
 
   const mappedActivities: ActivityRecord[] = actRows.map((r) => ({
@@ -127,15 +127,24 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
     updatedAt: z.updatedAt,
   }));
 
-  const mappedMessages: ChatMessage[] = msgRows.map((m) => ({
-    id: m.id,
-    conversationId: m.conversationId,
-    role: m.role as ChatMessage['role'],
-    content: m.content,
-    toolCallsUsed: JSON.parse(m.toolCallsJson || '[]'),
-    modelId: m.modelId,
-    createdAt: m.createdAt,
-  }));
+  const mappedMessages: ChatMessage[] = msgRows.map((m) => {
+    let toolCallsUsed: ChatMessage['toolCallsUsed'] = [];
+    try {
+      const parsed = JSON.parse(m.toolCallsJson || '[]');
+      if (Array.isArray(parsed)) toolCallsUsed = parsed as ChatMessage['toolCallsUsed'];
+    } catch {
+      toolCallsUsed = [];
+    }
+    return {
+      id: m.id,
+      conversationId: m.conversationId,
+      role: m.role as ChatMessage['role'],
+      content: m.content,
+      toolCallsUsed,
+      modelId: m.modelId,
+      createdAt: m.createdAt,
+    };
+  });
 
   let settingsPatch: Partial<AppSettings> | null = null;
   const appSettingsRow = settingRows.find((r) => r.key === 'app_settings');
@@ -405,4 +414,30 @@ export async function persistKeyValue(key: string, valueJson: string): Promise<v
         updatedAt: now,
       },
     });
+}
+
+export async function softDeleteSavedPlace(placeId: string): Promise<void> {
+  const db = safeDb();
+  if (!db) return;
+  const now = Date.now();
+  await db
+    .update(savedPlaces)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(eq(savedPlaces.id, placeId));
+}
+
+export async function deletePrivacyZone(zoneId: string): Promise<void> {
+  const db = safeDb();
+  if (!db) return;
+  await db.delete(privacyZones).where(eq(privacyZones.id, zoneId));
+}
+
+export async function softDeleteActivity(activityId: string): Promise<void> {
+  const db = safeDb();
+  if (!db) return;
+  const now = Date.now();
+  await db
+    .update(activities)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(eq(activities.id, activityId));
 }
