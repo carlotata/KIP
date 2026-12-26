@@ -102,7 +102,7 @@
             <div class="handheld" aria-label="Interactive KIP handheld preview">
               <div class="handheld-lens">
                 <div class="lens-header">
-                  <span>GPS LOCK</span>
+                  <span class="gps-lock"><span class="gps-led" aria-hidden="true"></span>GPS LOCK</span>
                   <span>KIP POCKET · v0.2.10</span>
                 </div>
 
@@ -802,7 +802,7 @@
       const panels = document.querySelectorAll('.screen-panel');
       const modeLabelEl = document.getElementById('modeLabel');
 
-      function setMode(target) {
+      function setMode(target, dir = 1) {
         currentIdx = Math.max(0, order.indexOf(target));
         if (modeLabelEl) {
           modeLabelEl.textContent = modeLabels[target] || 'MAP';
@@ -813,19 +813,26 @@
           d.setAttribute('aria-selected', String(active));
         });
         panels.forEach((p) => {
-          p.classList.toggle('active', p.getAttribute('data-panel') === target);
+          const active = p.getAttribute('data-panel') === target;
+          p.classList.remove('active', 'slide-next', 'slide-prev');
+          if (active) {
+            void p.offsetWidth;
+            p.classList.add('active', dir < 0 ? 'slide-prev' : 'slide-next');
+          }
         });
       }
 
       function stepMode(delta) {
         kipSfx.button();
-        setMode(order[(currentIdx + delta + order.length) % order.length]);
+        setMode(order[(currentIdx + delta + order.length) % order.length], delta);
       }
 
       dots.forEach((d) =>
         d.addEventListener('click', () => {
           kipSfx.button();
-          setMode(d.getAttribute('data-tab'));
+          const nextTarget = d.getAttribute('data-tab');
+          const nextIdx = order.indexOf(nextTarget);
+          setMode(nextTarget, nextIdx >= currentIdx ? 1 : -1);
         }),
       );
       document.getElementById('btnModePrev').addEventListener('click', () => stepMode(-1));
@@ -863,15 +870,43 @@
       (async () => {
         const CACHE_KEY = 'kip_releases_cache_v1';
         const chip = document.getElementById('downloadCountChip');
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let displayedTotal = null;
+
+        const renderCount = (n) => {
+          if (!chip) return;
+          chip.textContent = `${n.toLocaleString()} DOWNLOAD${n === 1 ? '' : 'S'}`;
+          chip.hidden = false;
+        };
+
+        const animateCount = (target) => {
+          if (!chip || !Number.isFinite(target)) return;
+          if (reducedMotion || displayedTotal === target) {
+            displayedTotal = target;
+            renderCount(target);
+            return;
+          }
+          const startVal = displayedTotal === null ? 0 : displayedTotal;
+          displayedTotal = target;
+          const startTime = performance.now();
+          const dur = 560;
+          const tick = (now) => {
+            const p = Math.min(1, (now - startTime) / dur);
+            const eased = 1 - Math.pow(1 - p, 3);
+            renderCount(Math.round(startVal + (target - startVal) * eased));
+            if (p < 1) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        };
+
         const applyData = (total, apkUrl) => {
           if (apkUrl) {
             document.querySelectorAll('a[href$=".apk"]').forEach((link) => {
               link.setAttribute('href', apkUrl);
             });
           }
-          if (chip && Number.isFinite(total)) {
-            chip.textContent = `${total.toLocaleString()} DOWNLOAD${total === 1 ? '' : 'S'}`;
-            chip.hidden = false;
+          if (Number.isFinite(total)) {
+            animateCount(total);
           }
         };
 

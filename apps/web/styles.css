@@ -361,6 +361,33 @@ button:focus-visible {
   color: rgba(235, 243, 239, 0.72);
 }
 
+.gps-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gps-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+@keyframes gpsLedWake {
+  0% {
+    background: #38443e;
+  }
+  100% {
+    background: #4ade80;
+  }
+}
+
+.js-anim .gps-led {
+  animation: gpsLedWake 0.28s ease-out 260ms both;
+}
+
 .handheld-screen {
   background: var(--bg);
   border-radius: 10px;
@@ -370,14 +397,36 @@ button:focus-visible {
   border: 2px solid rgba(0, 0, 0, 0.35);
 }
 
-@keyframes panelEnter {
+@keyframes panelSlideNext {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateX(14px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateX(0);
+  }
+}
+
+@keyframes panelSlidePrev {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes bubblePop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -390,7 +439,27 @@ button:focus-visible {
 
 .screen-panel.active {
   display: flex;
-  animation: panelEnter 0.28s var(--ease-drawer) both;
+  animation: panelSlideNext 0.26s var(--ease-drawer) both;
+}
+
+.screen-panel.active.slide-prev {
+  animation-name: panelSlidePrev;
+}
+
+.screen-panel.active .bubble {
+  animation: bubblePop 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.screen-panel.active .bubble:nth-of-type(1) {
+  animation-delay: 40ms;
+}
+
+.screen-panel.active .bubble:nth-of-type(2) {
+  animation-delay: 160ms;
+}
+
+.screen-panel.active .bubble:nth-of-type(3) {
+  animation-delay: 280ms;
 }
 
 /* Animated KIP Trail Canvas */
@@ -774,6 +843,7 @@ button:focus-visible {
 }
 
 .spec-panel {
+  position: relative;
   padding: 24px 28px;
   display: grid;
   grid-template-columns: 140px 1fr;
@@ -781,6 +851,52 @@ button:focus-visible {
   gap: 4px 28px;
   border-bottom: 1px solid var(--border);
   transition: background-color 0.18s ease;
+}
+
+.js-anim .spec-panel {
+  border-bottom-color: transparent;
+}
+
+.js-anim .spec-panel::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--stagger, 0) * 70ms + 120ms);
+}
+
+.js-anim .spec-panel.is-visible::after {
+  transform: scaleX(1);
+}
+
+.js-anim .spec-panel:last-child::after {
+  display: none;
+}
+
+@keyframes kickerLock {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  65% {
+    opacity: 1;
+    color: var(--accent);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    color: var(--primary);
+  }
+}
+
+.js-anim .spec-panel.is-visible .spec-kicker {
+  animation: kickerLock 0.48s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--stagger, 0) * 70ms + 80ms) both;
 }
 
 .spec-kicker {
@@ -888,23 +1004,58 @@ footer {
 }
 
 @keyframes handheldEnter {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(16px) scale(0.985);
+    transform: translateY(22px) scale(0.95) rotate(-1.6deg);
   }
-  to {
+  70% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(-2px) scale(1.008) rotate(0.3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
   }
 }
 
 @keyframes screenWake {
-  from {
+  0% {
     opacity: 0;
+    transform: scaleY(0.06);
+    filter: brightness(1.6);
   }
-  to {
+  55% {
     opacity: 1;
+    transform: scaleY(1.015);
+    filter: brightness(1.15);
   }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes kipHop {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.86) rotate(-7deg);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-7px) scale(1.06) rotate(4deg);
+  }
+  80% {
+    transform: translateY(2px) scale(0.98) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+.js-anim .cta-banner.is-visible .cta-mascot {
+  animation: kipHop 0.68s cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
 }
 
 .js-anim .hero-title {
@@ -952,8 +1103,16 @@ footer {
   .js-anim .spec-chips,
   .js-anim .handheld,
   .js-anim .handheld-screen,
-  .screen-panel.active {
+  .js-anim .spec-panel.is-visible .spec-kicker,
+  .js-anim .cta-banner.is-visible .cta-mascot,
+  .gps-led,
+  .screen-panel.active,
+  .screen-panel.active .bubble {
     animation: none !important;
+  }
+  .js-anim .spec-panel::after {
+    transform: scaleX(1);
+    transition: none !important;
   }
   .js-anim [data-reveal] {
     opacity: 1;
