@@ -35,16 +35,14 @@ import {
 } from '../../src/store/useKipStore';
 import {
   ArrowRightIcon,
-  BikeIcon,
-  CarIcon,
   CloseIcon,
   DownloadIcon,
   FrameAreaIcon,
   GpsIcon,
   PinIcon,
   PlayIcon,
+  PlusIcon,
   StopIcon,
-  WalkIcon,
 } from '../../src/components/KipIcons';
 import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
@@ -155,16 +153,6 @@ export default function MapScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [resetHeadingNonce, setResetHeadingNonce] = useState(0);
-  const [pinMode, setPinMode] = useState(false);
-  const [includeStops, setIncludeStops] = useState(true);
-  const [waypoints, setWaypoints] = useState<
-    Array<{ id: string; name: string; coords: Coordinates }>
-  >([]);
-  const [renameStopTarget, setRenameStopTarget] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
-  const [renameStopText, setRenameStopText] = useState('');
 
   // Auto-dismiss transient notices after 3.5s so they never linger on screen
   useEffect(() => {
@@ -365,16 +353,12 @@ export default function MapScreen() {
     }
   }, [isNavigating, liveNav, units, voiceEnabled]);
 
-  // Intercept Android hardware back to dismiss one overlay at a time (never undo everything at once)
+  // Intercept Android hardware back to dismiss one overlay at a time
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (inputFocused) {
         setInputFocused(false);
         Keyboard.dismiss();
-        return true;
-      }
-      if (pinMode) {
-        setPinMode(false);
         return true;
       }
       if (downloadMode) {
@@ -384,7 +368,7 @@ export default function MapScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [downloadMode, inputFocused, pinMode]);
+  }, [downloadMode, inputFocused]);
 
   // Live auto-running trip timer badge while navigating/recording
   useEffect(() => {
@@ -477,7 +461,6 @@ export default function MapScreen() {
       options?: {
         preserveNavigation?: boolean;
         profileOverride?: 'walking' | 'cycling' | 'driving';
-        stopsOverride?: Array<{ id: string; name: string; coords: Coordinates }>;
       },
     ) => {
       setNotice(null);
@@ -510,22 +493,12 @@ export default function MapScreen() {
       }
 
       const activeProfile = options?.profileOverride ?? routingProfile;
-      const effectiveStops =
-        options?.stopsOverride !== undefined
-          ? options.stopsOverride
-          : includeStops
-            ? waypoints
-            : [];
       setRoutingBusy(true);
       try {
-        // 1. Try real road routing (OSRM) with alternatives, sorted shortest-first
+        // 1. Direct Point A -> Point B road routing (OSRM) with alternatives, sorted shortest-first
         let routes = await fetchRoadRoutes({
           origin: effectiveOrigin,
           destination: destCoords,
-          waypoints:
-            effectiveStops.length > 0
-              ? effectiveStops.map((s) => s.coords)
-              : undefined,
           profile: activeProfile,
           regionId: covering.id,
         });
@@ -584,11 +557,9 @@ export default function MapScreen() {
       acquireCurrentLocation,
       effectiveOrigin,
       hasDownloadedMap,
-      includeStops,
       offlineRegions,
       routingProfile,
       setActiveRoute,
-      waypoints,
     ],
   );
 
@@ -881,36 +852,53 @@ export default function MapScreen() {
     }
     // Lock destination while navigating or in download mode
     if (downloadMode || isNavigating) return;
-    // In Pin Mode, tapping the map adds a named stop pin directly
-    if (pinMode) {
-      const stopNum = waypoints.length + 1;
-      setWaypoints((prev) => [
-        ...prev,
-        { id: `stop_${Date.now()}`, name: `Stop ${stopNum}`, coords },
-      ]);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      return;
-    }
     if (activeRoute) return;
     if (!hasDownloadedMap) {
       setNotice('Download your local map area first.');
       return;
     }
-    // Snap to nearest offline landmark within 200 m so taps show real names instead of raw coordinates
+    // Snap to nearest offline landmark within 250 m first (instant, 100% offline)
     let nearestLandmark: { name: string; dist: number } | null = null;
     for (const poi of offlineDestinations) {
       const d = haversineMeters(coords, {
         latitude: poi.latitude,
         longitude: poi.longitude,
       });
-      if (d <= 200 && (!nearestLandmark || d < nearestLandmark.dist)) {
+      if (d <= 250 && (!nearestLandmark || d < nearestLandmark.dist)) {
         nearestLandmark = { name: poi.name, dist: d };
       }
     }
-    const label =
+    const fallbackLabel =
       nearestLandmark?.name ??
       `Pin (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`;
-    void routeToDestination(coords, label);
+    void routeToDestination(coords, fallbackLabel);
+
+    // Auto-name via native reverse-geocode when online if no offline landmark matched
+    if (!nearestLandmark) {
+      void Location.reverseGeocodeAsync(coords)
+        .then((rows) => {
+          const hit = rows[0];
+          const areaName =
+            hit?.name || hit?.street || hit?.district || hit?.city || null;
+          if (areaName) {
+            const current = useKipStore.getState();
+            if (
+              current.activeRoute &&
+              current.activeDestinationCoords?.latitude === coords.latitude &&
+              current.activeDestinationCoords?.longitude === coords.longitude
+            ) {
+              setDestinationQuery(areaName);
+              setActiveRoute(
+                current.activeRoute,
+                areaName,
+                coords,
+                current.isNavigating,
+              );
+            }
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   // Watch live GPS while actively navigating (only after user taps Start)
@@ -1008,8 +996,6 @@ export default function MapScreen() {
     setIsNavigating(false);
     setActiveRoute(null);
     setRouteAlternatives([]);
-    setWaypoints([]);
-    setPinMode(false);
     setDestinationQuery('');
     setInputFocused(false);
     Keyboard.dismiss();
@@ -1150,7 +1136,6 @@ export default function MapScreen() {
       <KipMapCanvas
         currentLocation={currentLocation}
         destinationCoords={activeDestinationCoords}
-        waypoints={waypoints.map((w) => w.coords)}
         savedPlaces={savedPlaces}
         activeRoute={activeRoute}
         previewBbox={previewBbox}
@@ -1179,45 +1164,8 @@ export default function MapScreen() {
           void routeToDestination(
             { latitude: place.latitude, longitude: place.longitude },
             place.name,
-            { stopsOverride: includeStops ? waypoints : [] },
           )
         }
-        onWaypointPress={(idx) => {
-          const stop = waypoints[idx];
-          if (!stop) return;
-          Alert.alert(stop.name, 'Choose an action for this stop.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Route Directly Here',
-              onPress: () =>
-                void routeToDestination(stop.coords, stop.name, {
-                  stopsOverride: [],
-                }),
-            },
-            {
-              text: 'Rename',
-              onPress: () => {
-                setRenameStopText(stop.name);
-                setRenameStopTarget({ id: stop.id, name: stop.name });
-              },
-            },
-            {
-              text: 'Remove',
-              style: 'destructive',
-              onPress: () => {
-                const nextStops = waypoints.filter((w) => w.id !== stop.id);
-                setWaypoints(nextStops);
-                if (activeDestinationCoords && includeStops) {
-                  void routeToDestination(
-                    activeDestinationCoords,
-                    activeDestinationName ?? 'Destination',
-                    { stopsOverride: nextStops },
-                  );
-                }
-              },
-            },
-          ]);
-        }}
       />
 
       {downloadMode ? (
@@ -1501,25 +1449,6 @@ export default function MapScreen() {
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.savedChipsRow}
               >
-                {waypoints.length > 0 ? (
-                  <Pressable
-                    onPress={() => {
-                      setWaypoints([]);
-                      setNotice('Cleared pinned stops.');
-                    }}
-                    style={[
-                      styles.savedChip,
-                      {
-                        backgroundColor: colors.dangerMuted,
-                        borderColor: colors.danger,
-                      },
-                    ]}
-                  >
-                    <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.danger }]}>
-                      Clear Pins ({waypoints.length})
-                    </Text>
-                  </Pressable>
-                ) : null}
                 {[...savedPlaces]
                   .filter((p) => !p.deletedAt)
                   .sort((a, b) => {
@@ -1535,7 +1464,6 @@ export default function MapScreen() {
                         void routeToDestination(
                           { latitude: place.latitude, longitude: place.longitude },
                           place.name,
-                          { stopsOverride: includeStops ? waypoints : [] },
                         )
                       }
                       onLongPress={() => {
@@ -1715,8 +1643,8 @@ export default function MapScreen() {
               </View>
             ) : null}
 
-            {/* Clean Status Pill: only shown when routing, in Pin Mode, or Offline */}
-            {!inputFocused && hasDownloadedMap && (routingBusy || pinMode || isOffline) ? (
+            {/* Clean Status Pill: only shown when routing or Offline */}
+            {!inputFocused && hasDownloadedMap && (routingBusy || isOffline) ? (
               <View
                 style={[
                   styles.tapStatusPill,
@@ -1732,9 +1660,7 @@ export default function MapScreen() {
                     {
                       backgroundColor: routingBusy
                         ? colors.accent
-                        : pinMode
-                          ? colors.primary
-                          : colors.textTertiary,
+                        : colors.textTertiary,
                     },
                   ]}
                 />
@@ -1747,9 +1673,7 @@ export default function MapScreen() {
                 >
                   {routingBusy
                     ? 'Calculating route…'
-                    : pinMode
-                      ? 'Pin mode ON · Tap map to drop stops'
-                      : 'Offline · 100% local maps'}
+                    : 'Offline · 100% local maps'}
                 </Text>
               </View>
             ) : null}
@@ -1790,19 +1714,27 @@ export default function MapScreen() {
           {!isNavigating ? (
             <TactilePressable
               onPress={() => {
-                setPinMode((prev) => !prev);
+                const targetCoords = activeDestinationCoords ?? effectiveOrigin;
+                if (!targetCoords) {
+                  setNotice('Waiting for GPS lock before saving a place.');
+                  return;
+                }
+                openSavePlaceModal(
+                  activeDestinationName ?? 'Saved Place',
+                  targetCoords,
+                );
               }}
               haptic="light"
-              accessibilityLabel="Toggle map pin mode"
+              accessibilityLabel="Save place on map"
               contentStyle={[
                 styles.mapFab,
                 {
-                  backgroundColor: pinMode ? colors.primary : colors.surface,
-                  borderColor: pinMode ? colors.primary : colors.border,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
                 },
               ]}
             >
-              <PinIcon size={20} color={pinMode ? colors.onPrimary : colors.text} />
+              <PlusIcon size={20} color={colors.text} />
             </TactilePressable>
           ) : null}
           {!isNavigating ? (
@@ -2055,105 +1987,6 @@ export default function MapScreen() {
                 </TactilePressable>
               </View>
 
-              {/* Interactive Stops Bar (Route directly, Rename, Remove, or Toggle Include Stops) */}
-              {waypoints.length > 0 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.stopsChipsRow}
-                >
-                  <Pressable
-                    onPress={() => {
-                      const next = !includeStops;
-                      setIncludeStops(next);
-                      if (activeDestinationCoords) {
-                        void routeToDestination(
-                          activeDestinationCoords,
-                          activeDestinationName ?? 'Destination',
-                          { stopsOverride: next ? waypoints : [] },
-                        );
-                      }
-                    }}
-                    style={[
-                      styles.stopChip,
-                      {
-                        backgroundColor: includeStops
-                          ? colors.primaryContainer
-                          : colors.background,
-                        borderColor: includeStops ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        KIP_TYPOGRAPHY.footnote,
-                        {
-                          color: includeStops
-                            ? colors.onPrimaryContainer
-                            : colors.textSecondary,
-                          fontWeight: '700',
-                        },
-                      ]}
-                    >
-                      {includeStops ? 'Stops: ON' : 'Stops: OFF'}
-                    </Text>
-                  </Pressable>
-                  {waypoints.map((stop, idx) => (
-                    <Pressable
-                      key={stop.id}
-                      onPress={() => {
-                        Alert.alert(stop.name, 'Choose an action for this stop.', [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Route Directly Here',
-                            onPress: () =>
-                              void routeToDestination(stop.coords, stop.name, {
-                                stopsOverride: [],
-                              }),
-                          },
-                          {
-                            text: 'Rename',
-                            onPress: () => {
-                              setRenameStopText(stop.name);
-                              setRenameStopTarget({ id: stop.id, name: stop.name });
-                            },
-                          },
-                          {
-                            text: 'Remove',
-                            style: 'destructive',
-                            onPress: () => {
-                              const nextStops = waypoints.filter((w) => w.id !== stop.id);
-                              setWaypoints(nextStops);
-                              if (activeDestinationCoords && includeStops) {
-                                void routeToDestination(
-                                  activeDestinationCoords,
-                                  activeDestinationName ?? 'Destination',
-                                  { stopsOverride: nextStops },
-                                );
-                              }
-                            },
-                          },
-                        ]);
-                      }}
-                      style={[
-                        styles.stopChip,
-                        {
-                          backgroundColor: colors.background,
-                          borderColor: colors.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[KIP_TYPOGRAPHY.footnote, { color: colors.text }]}
-                        numberOfLines={1}
-                      >
-                        {idx + 1}. {stop.name}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              ) : null}
-
               {/* Route alternatives selector when multiple routes exist */}
               {routeAlternatives.length > 1 ? (
                 <View style={styles.modeSwitchRow}>
@@ -2214,26 +2047,6 @@ export default function MapScreen() {
                 />
                 {activeDestinationCoords ? (
                   <TactileButton
-                    label={waypoints.length > 0 ? `+Pin (${waypoints.length})` : '+Pin'}
-                    variant="secondary"
-                    size="md"
-                    onPress={() => {
-                      const stopNum = waypoints.length + 1;
-                      const nextStops = [
-                        ...waypoints,
-                        {
-                          id: `stop_${Date.now()}`,
-                          name: activeDestinationName || `Stop ${stopNum}`,
-                          coords: activeDestinationCoords,
-                        },
-                      ];
-                      setWaypoints(nextStops);
-                      setNotice(`Added "${activeDestinationName || `Stop ${stopNum}`}" to stops.`);
-                    }}
-                  />
-                ) : null}
-                {activeDestinationCoords ? (
-                  <TactileButton
                     label="Save"
                     variant="secondary"
                     size="md"
@@ -2251,70 +2064,6 @@ export default function MapScreen() {
           )}
         </View>
       ) : null}
-      {/* Rename Stop Modal */}
-      <Modal
-        visible={Boolean(renameStopTarget)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setRenameStopTarget(null)}
-      >
-        <View style={styles.wrapBackdrop}>
-          <View
-            style={[
-              styles.wrapCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
-              Rename Stop
-            </Text>
-            <TextInput
-              value={renameStopText}
-              onChangeText={setRenameStopText}
-              placeholder="e.g. Coffee Shop, Gas Station"
-              placeholderTextColor={colors.textTertiary}
-              autoFocus
-              style={[
-                KIP_TYPOGRAPHY.body,
-                styles.saveModalInput,
-                {
-                  color: colors.text,
-                  backgroundColor: colors.background,
-                  borderColor: colors.border,
-                },
-              ]}
-            />
-            <View style={styles.previewActionsRow}>
-              <TactileButton
-                label="Cancel"
-                variant="secondary"
-                size="md"
-                onPress={() => setRenameStopTarget(null)}
-                style={{ flex: 1 }}
-              />
-              <TactileButton
-                label="Save"
-                variant="primary"
-                size="md"
-                onPress={() => {
-                  if (renameStopTarget && renameStopText.trim()) {
-                    setWaypoints((prev) =>
-                      prev.map((w) =>
-                        w.id === renameStopTarget.id
-                          ? { ...w, name: renameStopText.trim() }
-                          : w,
-                      ),
-                    );
-                  }
-                  setRenameStopTarget(null);
-                }}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
-
       {/* Custom Pin Naming Modal */}
       <Modal
         visible={Boolean(saveModalTarget)}
