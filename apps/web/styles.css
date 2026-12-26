@@ -995,7 +995,7 @@ footer {
 @keyframes navSlideDown {
   from {
     opacity: 0;
-    transform: translateY(-100%);
+    transform: translateY(-18px);
   }
   to {
     opacity: 1;
@@ -1003,8 +1003,29 @@ footer {
   }
 }
 
-.js-anim .nav-wrap {
-  animation: navSlideDown 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+.js-anim .nav {
+  animation: navSlideDown 0.44s cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+}
+
+@keyframes typeCaret {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+.hero-type.is-typing::after {
+  content: "";
+  display: inline-block;
+  width: 0.08em;
+  height: 0.85em;
+  margin-left: 0.08em;
+  vertical-align: -0.06em;
+  background: var(--primary);
+  border-radius: 2px;
+  animation: typeCaret 0.7s steps(2, end) infinite;
 }
 
 @keyframes heroEnter {
@@ -1112,7 +1133,8 @@ footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .js-anim .nav-wrap,
+  .js-anim .nav,
+  .hero-type.is-typing::after,
   .js-anim .hero-title,
   .js-anim .hero-lead,
   .js-anim .hero-cta,

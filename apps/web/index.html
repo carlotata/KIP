@@ -71,7 +71,7 @@
         <div class="container hero-grid">
           <div class="hero-copy">
             <h1 class="hero-title">
-              Navigate anywhere.<br /><span>Zero signal.</span>
+              Navigate anywhere.<br /><span id="heroTypeTarget" class="hero-type">Zero signal.</span>
             </h1>
             <p class="hero-lead">
               Offline maps, GPS trip tracking, and a private trail AI for Android. No accounts. No
@@ -871,20 +871,42 @@
         const CACHE_KEY = 'kip_releases_cache_v1';
         const chip = document.getElementById('downloadCountChip');
         const offlineChip = document.getElementById('offlinePctChip');
+        const typeTarget = document.getElementById('heroTypeTarget');
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         let displayedTotal = null;
 
+        if (typeTarget && !reducedMotion) {
+          const fullText = typeTarget.textContent || 'Zero signal.';
+          typeTarget.textContent = '';
+          typeTarget.classList.add('is-typing');
+          let charIdx = 0;
+          setTimeout(() => {
+            const typeStep = () => {
+              charIdx += 1;
+              typeTarget.textContent = fullText.slice(0, charIdx);
+              if (charIdx < fullText.length) {
+                setTimeout(typeStep, 68);
+              } else {
+                setTimeout(() => typeTarget.classList.remove('is-typing'), 900);
+              }
+            };
+            typeStep();
+          }, 260);
+        }
+
         if (offlineChip && !reducedMotion) {
-          const pctStart = performance.now();
-          const pctDur = 680;
-          const tickPct = (now) => {
-            const p = Math.min(1, (now - pctStart) / pctDur);
-            const eased = 1 - Math.pow(1 - p, 3);
-            offlineChip.textContent = `${Math.round(eased * 100)}% OFFLINE`;
-            if (p < 1) requestAnimationFrame(tickPct);
-          };
+          const pctDur = 1400;
           offlineChip.textContent = '0% OFFLINE';
-          requestAnimationFrame(tickPct);
+          setTimeout(() => {
+            const pctStart = performance.now();
+            const tickPct = (now) => {
+              const p = Math.min(1, (now - pctStart) / pctDur);
+              const eased = 1 - Math.pow(1 - p, 3);
+              offlineChip.textContent = `${Math.round(eased * 100)}% OFFLINE`;
+              if (p < 1) requestAnimationFrame(tickPct);
+            };
+            requestAnimationFrame(tickPct);
+          }, 220);
         }
 
         const renderCount = (n) => {
@@ -903,7 +925,7 @@
           const startVal = displayedTotal === null ? 0 : displayedTotal;
           displayedTotal = target;
           const startTime = performance.now();
-          const dur = 560;
+          const dur = 1300;
           const tick = (now) => {
             const p = Math.min(1, (now - startTime) / dur);
             const eased = 1 - Math.pow(1 - p, 3);
