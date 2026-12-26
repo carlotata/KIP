@@ -103,12 +103,15 @@ button:focus-visible {
   justify-content: space-between;
   gap: 16px;
   padding: 10px 14px 10px 18px;
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  background: color-mix(in srgb, var(--shell) 95%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1.5px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: 18px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08), inset 0 1px 0 var(--shell-highlight);
+  box-shadow:
+    0 5px 0 var(--shell-shadow),
+    0 12px 26px rgba(0, 0, 0, 0.12),
+    inset 0 2px 0 var(--shell-highlight);
 }
 
 .brand {
@@ -308,6 +311,10 @@ button:focus-visible {
   font-family: "JetBrains Mono", monospace;
   font-size: 12px;
   font-weight: 700;
+}
+
+.chip[hidden] {
+  display: none;
 }
 
 .chip-live {
@@ -968,7 +975,7 @@ footer {
     font-size: 13px;
   }
   .hero {
-    padding: 24px 0 36px;
+    padding: 68px 0 36px;
   }
   .hero-grid {
     gap: 24px;

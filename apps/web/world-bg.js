@@ -66,36 +66,62 @@
     elCut: new Float32Array(SAMPLES + 1), // Smooth per-sample element break interpolation
   }));
 
-  // Layered road network: roads 0 & 1 are ground-level underpasses; road 2 is the vertical overpass
-  function getRoads() {
+  // Layered road network anchored to real DOM landmarks so layout holds on every width & height
+  const navEl = document.querySelector('.nav');
+  const heroTitleEl = document.querySelector('.hero-title');
+  const specChipsEl = document.querySelector('.spec-chips');
+  const handheldEl = document.querySelector('.handheld-stage');
+  const sectionTitleEl = document.querySelector('.section-title');
+
+  function getRoads(scrollY) {
     const pad = 140;
+    const totalH = Math.max(document.documentElement.scrollHeight || 0, height);
+
+    // Road 0: On desktop, rides cleanly behind the floating nav bar; on mobile, sits visibly in the 68px band above .hero-title and scrolls with it
+    let topRoadY = height * 0.1 - scrollY;
+    if (width <= 600) {
+      if (heroTitleEl) {
+        topRoadY = heroTitleEl.getBoundingClientRect().top - 34;
+      }
+    } else if (navEl) {
+      const navRect = navEl.getBoundingClientRect();
+      topRoadY = navRect.top + navRect.height * 0.5;
+    }
+
+    // Road 1: Always locked dead-center to "Built for zero signal." on all screen sizes & scroll positions
+    let sectionRoadY = height * 0.86 - scrollY;
+    if (sectionTitleEl) {
+      const secRect = sectionTitleEl.getBoundingClientRect();
+      sectionRoadY = secRect.top + secRect.height * 0.5;
+    }
+
     return [
       {
         kind: 'underpass',
         width: 44,
         deckDepth: 4,
-        p0: { x: -pad, y: height * 0.1 },
-        p1: { x: width * 0.34, y: height * 0.06 },
-        p2: { x: width * 0.66, y: height * 0.14 },
-        p3: { x: width + pad, y: height * 0.09 },
+        p0: { x: -pad, y: topRoadY },
+        p1: { x: width * 0.34, y: topRoadY - 10 },
+        p2: { x: width * 0.66, y: topRoadY + 10 },
+        p3: { x: width + pad, y: topRoadY },
       },
       {
         kind: 'underpass',
         width: 44,
         deckDepth: 4,
-        p0: { x: -pad, y: height * 0.86 },
-        p1: { x: width * 0.34, y: height * 0.83 },
-        p2: { x: width * 0.66, y: height * 0.89 },
-        p3: { x: width + pad, y: height * 0.85 },
+        p0: { x: -pad, y: sectionRoadY },
+        p1: { x: width * 0.34, y: sectionRoadY - 4 },
+        p2: { x: width * 0.66, y: sectionRoadY + 4 },
+        p3: { x: width + pad, y: sectionRoadY },
       },
       {
         kind: 'overpass',
         width: 46,
         deckDepth: 8,
-        p0: { x: width * 0.84, y: -pad },
-        p1: { x: width * 0.81, y: height * 0.35 },
-        p2: { x: width * 0.86, y: height * 0.65 },
-        p3: { x: width * 0.83, y: height + pad },
+        p0: { x: width * 0.84, y: -pad - scrollY },
+        p1: { x: width * 0.81, y: totalH * 0.35 - scrollY },
+        p2: { x: width * 0.86, y: totalH * 0.65 - scrollY },
+        p3: { x: width * 0.83, y: totalH + pad - scrollY },
       },
     ];
   }
@@ -384,12 +410,16 @@
   }
 
   let lastTs = performance.now();
+  let lastScrollY = window.scrollY || window.pageYOffset || 0;
   function frame(ts) {
     const dt = Math.min(40, ts - lastTs);
     lastTs = ts;
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const dScrollY = scrollY - lastScrollY;
+    lastScrollY = scrollY;
 
     ctx.clearRect(0, 0, width, height);
-    const roads = getRoads();
+    const roads = getRoads(scrollY);
     const sampled = roads.map(sampleRoad);
     const textRects = getTextObstacleRects();
 
@@ -499,7 +529,7 @@
 
         if (v.falling) {
           v.falling.vy += 0.0011 * dt;
-          v.falling.y += v.falling.vy * dt;
+          v.falling.y += v.falling.vy * dt - dScrollY;
           v.falling.angle += v.falling.spin * dt;
           v.falling.scale = Math.max(0.12, v.falling.scale - 0.0014 * dt);
           v.falling.alpha = Math.max(0, v.falling.alpha - 0.0018 * dt);
