@@ -77,7 +77,7 @@
     const pad = 140;
     const totalH = Math.max(document.documentElement.scrollHeight || 0, height);
 
-    // Road 0: On desktop, rides cleanly behind the floating nav bar; on mobile, sits visibly in the 68px band above .hero-title and scrolls with it
+    // Road 0: Always fully visible in the clean band below .nav and above the hero, scrolling 1:1 with the page
     let topRoadY = height * 0.1 - scrollY;
     if (width <= 600) {
       if (heroTitleEl) {
@@ -85,7 +85,7 @@
       }
     } else if (navEl) {
       const navRect = navEl.getBoundingClientRect();
-      topRoadY = navRect.top + navRect.height * 0.5 - scrollY;
+      topRoadY = navRect.bottom + 34 - scrollY;
     }
 
     // Road 1: Always locked dead-center to "Built for zero signal." on all screen sizes & scroll positions
