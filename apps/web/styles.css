@@ -90,7 +90,7 @@ button:focus-visible {
 /* Top Instrument Bar */
 .nav-wrap {
   position: sticky;
-  top: 14px;
+  top: max(14px, env(safe-area-inset-top));
   z-index: 500;
   padding: 0 16px;
 }
@@ -139,8 +139,10 @@ button:focus-visible {
   color: var(--ink-muted);
 }
 
-.nav-links a:hover {
-  color: var(--primary);
+@media (hover: hover) and (pointer: fine) {
+  .nav-links a:hover {
+    color: var(--primary);
+  }
 }
 
 .nav-actions {
@@ -160,6 +162,8 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 0.16s var(--ease-out-quint);
 }
 
@@ -180,11 +184,15 @@ button:focus-visible {
   font-size: 15px;
   border: 1.5px solid transparent;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 0.18s var(--ease-out-quint), box-shadow 0.18s var(--ease-out-quint);
 }
 
-.btn:hover {
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    transform: translateY(-2px);
+  }
 }
 
 .btn:active {
@@ -344,20 +352,6 @@ button:focus-visible {
   font-weight: 700;
   letter-spacing: 0.06em;
   color: rgba(235, 243, 239, 0.72);
-}
-
-.led-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.led-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #4ef0a3;
-  border: 1px solid rgba(255, 255, 255, 0.45);
 }
 
 .handheld-screen {
@@ -541,6 +535,8 @@ button:focus-visible {
   position: relative;
   width: 78px;
   height: 78px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .dpad-bar {
@@ -582,6 +578,9 @@ button:focus-visible {
   cursor: pointer;
   padding: 0;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   border-radius: 5px;
 }
 
@@ -633,6 +632,10 @@ button:focus-visible {
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   box-shadow: 0 3px 0 var(--shell-shadow);
   transition: transform 0.14s var(--ease-out-quint), background-color 0.18s ease;
 }
@@ -667,6 +670,10 @@ button:focus-visible {
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 60%, #000);
   transition: transform 0.12s ease;
 }
@@ -733,8 +740,10 @@ button:focus-visible {
   border-bottom: 0;
 }
 
-.spec-panel:hover {
-  background: color-mix(in srgb, var(--primary) 5%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .spec-panel:hover {
+    background: color-mix(in srgb, var(--primary) 5%, transparent);
+  }
 }
 
 .spec-panel h3 {
@@ -796,7 +805,7 @@ button:focus-visible {
 }
 
 footer {
-  padding: 28px 0 48px;
+  padding: 28px 0 max(48px, env(safe-area-inset-bottom));
   color: var(--ink-muted);
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -812,18 +821,102 @@ footer {
   padding-top: 20px;
 }
 
+/* Authored Entrance Choreography (progressive-enhancement gated) */
+@keyframes heroEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes handheldEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes screenWake {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.js-anim .hero-title {
+  animation: heroEnter 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+}
+
+.js-anim .hero-lead {
+  animation: heroEnter 0.52s cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+
+.js-anim .hero-cta {
+  animation: heroEnter 0.52s cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+
+.js-anim .spec-chips {
+  animation: heroEnter 0.52s cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+}
+
+.js-anim .handheld {
+  animation: handheldEnter 0.56s cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+.js-anim .handheld-screen {
+  animation: screenWake 0.38s ease-out 240ms both;
+}
+
+.js-anim [data-reveal] {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--stagger, 0) * 50ms);
+}
+
+.js-anim [data-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  .js-anim .hero-title,
+  .js-anim .hero-lead,
+  .js-anim .hero-cta,
+  .js-anim .spec-chips,
+  .js-anim .handheld,
+  .js-anim .handheld-screen,
+  .screen-panel.active {
+    animation: none !important;
+  }
+  .js-anim [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.12s ease !important;
+  }
+  .btn,
+  .mode-btn,
+  .ab-btn,
+  .icon-btn {
+    transition: background-color 0.12s ease, opacity 0.12s ease !important;
   }
 }
 
 @media (max-width: 900px) {
   .hero {
-    padding: 52px 0 48px;
+    padding: 40px 0 44px;
   }
   .hero-grid,
   .spec-grid {
@@ -843,13 +936,17 @@ footer {
     width: min(1160px, 100% - 24px);
   }
   .nav-wrap {
-    top: 10px;
-    padding: 0 12px;
+    top: 0;
+    padding: 0;
   }
   .nav {
-    padding: 8px 10px 8px 12px;
+    width: 100%;
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px 16px;
     gap: 10px;
-    border-radius: 16px;
+    border-top: 0;
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0 0 18px 18px;
   }
   .brand img {
     width: 32px;
@@ -862,13 +959,19 @@ footer {
     gap: 8px;
   }
   .icon-btn {
-    width: 38px;
-    height: 38px;
+    width: 42px;
+    height: 42px;
   }
   .btn-sm {
-    min-height: 38px;
-    padding: 0 12px;
-    font-size: 12.5px;
+    min-height: 42px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .hero {
+    padding: 24px 0 36px;
+  }
+  .hero-grid {
+    gap: 24px;
   }
   .hero-title {
     font-size: clamp(2rem, 9vw, 2.6rem);
@@ -885,66 +988,81 @@ footer {
     width: 100%;
   }
   .spec-chips {
-    margin-top: 20px;
+    margin-top: 18px;
   }
   .handheld {
-    width: 100%;
-    padding: 14px 14px 18px;
-    border-radius: 22px 22px 42px 22px;
+    width: min(368px, 100%);
+    padding: 14px 14px 20px;
+    border-radius: 24px 24px 44px 24px;
   }
   .handheld-lens {
     padding: 10px 10px 12px;
     border-radius: 14px 14px 24px 14px;
   }
   .handheld-screen {
-    height: 276px;
+    height: clamp(220px, 34dvh, 276px);
   }
   .map-hud-bar {
     gap: 6px;
     flex-wrap: wrap;
     font-size: 11px;
   }
+  /* Authentic 2-row DMG controls deck for comfortable 44px+ thumb targets */
   .controls-deck {
-    margin-top: 14px;
-    padding: 0;
-    gap: 8px;
+    margin-top: 16px;
+    padding: 0 6px;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: space-between;
+    row-gap: 16px;
   }
   .dpad {
-    width: 62px;
-    height: 62px;
+    grid-column: 1;
+    grid-row: 1;
+    width: 88px;
+    height: 88px;
     flex-shrink: 0;
   }
   .dpad-h {
-    top: 21px;
-    width: 62px;
-    height: 20px;
+    top: 29px;
+    width: 88px;
+    height: 30px;
   }
   .dpad-v {
-    left: 21px;
-    width: 20px;
-    height: 62px;
+    left: 29px;
+    width: 30px;
+    height: 88px;
   }
   .dpad-center {
-    top: 25px;
-    left: 25px;
-    width: 12px;
-    height: 12px;
-  }
-  .mode-pills {
-    gap: 4px;
-  }
-  .mode-btn {
-    padding: 6px 9px;
-    font-size: 11px;
+    top: 36px;
+    left: 36px;
+    width: 16px;
+    height: 16px;
   }
   .ab-cluster {
-    gap: 6px;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    gap: 12px;
+    transform: rotate(-14deg);
     flex-shrink: 0;
   }
   .ab-btn {
-    width: 30px;
-    height: 30px;
-    font-size: 11px;
+    width: 44px;
+    height: 44px;
+    font-size: 13px;
+  }
+  .mode-pills {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: center;
+    gap: 8px;
+  }
+  .mode-btn {
+    min-height: 40px;
+    padding: 0 16px;
+    font-size: 12px;
   }
   .spec-panel {
     padding: 18px 20px;
@@ -978,18 +1096,5 @@ footer {
     justify-content: space-between;
     gap: 12px;
     font-size: 11px;
-  }
-}
-
-@media (max-width: 370px) {
-  .controls-deck {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px 14px;
-  }
-  .mode-pills {
-    order: -1;
-    width: 100%;
-    justify-content: center;
   }
 }
