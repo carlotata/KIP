@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  BackHandler,
+  Image,
+  Keyboard,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
@@ -8,9 +19,11 @@ import type { Coordinates } from '@kip/shared-types';
 import { haversineDistanceMeters } from '@kip/activity-core';
 import {
   CheckCircleIcon,
+  CloseIcon,
   DownloadIcon,
   FrameAreaIcon,
   GpsIcon,
+  PinIcon,
 } from '../src/components/KipIcons';
 import { KipMapCanvas } from '../src/components/KipMapCanvas';
 import { KipTopoBackdrop } from '../src/components/KipTopoBackdrop';
@@ -25,6 +38,10 @@ import {
   RADIUS_MIN_KM,
 } from '../src/features/offline-regions/localRadiusPack';
 import { resolveAreaLabelForCoords } from '../src/features/offline-regions/mapPackDownloader';
+import {
+  searchPlacesOnline,
+  type PlaceSearchResult,
+} from '../src/features/offline-regions/placeSearch';
 import { useDownloadJob } from '../src/features/offline-regions/downloadJob';
 import { KipRadiusSlider } from '../src/components/KipRadiusSlider';
 import { DownloadProgressTile } from '../src/components/DownloadProgressTile';
@@ -68,6 +85,8 @@ export default function OnboardingScreen() {
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
   // The download starts only after the user accepts the terms.
   const [consent, setConsent] = useState(legalAccepted);
 
@@ -144,6 +163,29 @@ export default function OnboardingScreen() {
   useEffect(() => {
     void locateCurrentArea();
   }, [locateCurrentArea]);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void searchPlacesOnline({
+        query: q,
+        biasCenter: targetCenter,
+        limit: 5,
+        signal: controller.signal,
+      }).then((hits) => {
+        if (!controller.signal.aborted) setSearchResults(hits);
+      });
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, targetCenter]);
 
   const previewBbox = useMemo(
     () => computeRadiusBoundingBox(targetCenter, radiusKm),
@@ -267,6 +309,92 @@ export default function OnboardingScreen() {
             </Pressable>
           ) : null}
         </View>
+
+        <View
+          style={[
+            styles.searchBarRow,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <PinIcon size={15} color={colors.primary} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search city or place to jump..."
+            placeholderTextColor={colors.textTertiary}
+            returnKeyType="search"
+            accessibilityLabel="Search city or place to frame map"
+            style={[KIP_TYPOGRAPHY.body, styles.searchInput, { color: colors.text }]}
+          />
+          {searchQuery.length > 0 ? (
+            <Pressable
+              onPress={() => {
+                setSearchQuery('');
+                setSearchResults([]);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              style={styles.clearSearchBtn}
+            >
+              <CloseIcon size={15} color={colors.textSecondary} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {searchResults.length > 0 ? (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            style={[
+              styles.searchDropdown,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            {searchResults.map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => {
+                  setGpsLocked(false);
+                  setTargetCenter(item.coords);
+                  setAreaName(item.name);
+                  setRecenterNonce((n) => n + 1);
+                  setSearchQuery(item.name);
+                  setSearchResults([]);
+                  Keyboard.dismiss();
+                  void Haptics.selectionAsync();
+                }}
+                style={({ pressed }) => [
+                  styles.searchResultRow,
+                  {
+                    backgroundColor: pressed ? colors.surfacePressed : colors.surface,
+                    borderBottomColor: colors.border,
+                  },
+                ]}
+              >
+                <PinIcon size={14} color={colors.primary} />
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[KIP_TYPOGRAPHY.subhead, { color: colors.text, fontWeight: '700' }]}
+                    numberOfLines={1}
+                  >
+                    {item.name}
+                  </Text>
+                  <Text
+                    style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}
+                    numberOfLines={1}
+                  >
+                    {item.subtitle}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
       </View>
 
       {/* Draggable Handheld Lens Map Stage */}
@@ -608,5 +736,39 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '900',
     lineHeight: 16,
+  },
+  searchBarRow: {
+    marginTop: 8,
+    minHeight: KIP_TOUCH_TARGET,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 8,
+  },
+  clearSearchBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchDropdown: {
+    marginTop: 6,
+    maxHeight: 160,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
+  },
+  searchResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
 });

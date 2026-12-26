@@ -9,6 +9,7 @@ import { haversineDistanceMeters } from '@kip/activity-core';
 import type { GraphEdge, GraphNode, OfflineRoutingGraph } from '@kip/routing-core';
 import { hydrateRegionStatus } from './readiness';
 import { MAP_STYLE_URL, MAP_STYLE_VERSION } from '../../config/mapStyle';
+import { fetchOverpassPlacesInBbox, searchPlacesOnline } from './placeSearch';
 
 export const RADIUS_MIN_KM = 1;
 /**
@@ -291,8 +292,9 @@ export function buildLocalRoutingGraphForBbox(
 
 /**
  * Fetches named places inside the user's chosen radius during download (while online)
- * via OpenStreetMap Nominatim bounded search so the user can search local places offline
- * anywhere in the world (US, PH, EU, etc.). Never blocks download if offline or rate-limited.
+ * using a single Overpass API query (up to 120 real POIs) with Photon fallback so the
+ * user can search local places offline anywhere in the world without hitting
+ * Nominatim's 1 req/sec rate limit. Never blocks download if offline or unavailable.
  */
 export async function fetchLocalPlacesInBbox(
   regionId: string,
@@ -302,59 +304,47 @@ export async function fetchLocalPlacesInBbox(
 ): Promise<Destination[]> {
   try {
     if (signal?.aborted) return [];
-    const viewbox = `${bbox.minLng},${bbox.maxLat},${bbox.maxLng},${bbox.minLat}`;
-    const queries = ['park', 'station', 'market', 'hospital'];
+
+    // 1. Single fast Overpass query for named POIs inside the radius
+    const overpassPlaces = await fetchOverpassPlacesInBbox(
+      regionId,
+      bbox,
+      areaLabel,
+      signal,
+    );
+    if (overpassPlaces.length > 0) {
+      return overpassPlaces;
+    }
+
+    if (signal?.aborted) return [];
+
+    // 2. Fallback: Photon bounded search for common landmarks
     const collected: Destination[] = [];
     const seen = new Set<string>();
-
-    for (const q of queries) {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
-        q,
-      )}&viewbox=${viewbox}&bounded=1&limit=6`;
-      // A slow or stuck place search must never hold up the map download.
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7000);
-      signal?.addEventListener('abort', () => controller.abort(), { once: true });
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          headers: {
-            Accept: 'application/json',
-            'User-Agent': 'KIP-Offline-Pathfinder/0.2',
-          },
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-      if (!res.ok) continue;
-      const rows = (await res.json()) as Array<{
-        place_id?: number | string;
-        name?: string;
-        display_name?: string;
-        category?: string;
-        lat?: string;
-        lon?: string;
-      }>;
-      for (const row of rows) {
-        const lat = Number(row.lat);
-        const lng = Number(row.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        const primaryName =
-          row.name?.trim() || row.display_name?.split(',')[0]?.trim() || '';
-        if (!primaryName || seen.has(primaryName.toLowerCase())) continue;
-        seen.add(primaryName.toLowerCase());
+    const now = Date.now();
+    for (const q of ['park', 'hospital', 'market', 'station']) {
+      if (signal?.aborted) break;
+      const hits = await searchPlacesOnline({
+        query: q,
+        bbox,
+        limit: 8,
+        signal,
+      });
+      for (const hit of hits) {
+        const key = hit.name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
         collected.push({
-          id: `poi_${regionId}_${row.place_id ?? collected.length}`,
-          name: primaryName,
-          category: row.category ?? q,
-          address: row.display_name?.split(',').slice(1, 3).join(',').trim() || areaLabel,
-          latitude: lat,
-          longitude: lng,
+          id: `poi_${regionId}_${hit.id}`,
+          name: hit.name,
+          category: hit.category,
+          address: hit.subtitle || areaLabel,
+          latitude: hit.coords.latitude,
+          longitude: hit.coords.longitude,
           regionId,
           source: 'offline_index',
           availableOffline: true,
-          createdAt: Date.now(),
+          createdAt: now,
         });
       }
     }

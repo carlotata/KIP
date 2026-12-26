@@ -36,10 +36,17 @@ import {
   FrameAreaIcon,
   GpsIcon,
   PinIcon,
+  PlayIcon,
+  StopIcon,
 } from '../../src/components/KipIcons';
 import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
+import { fetchRoadRoute } from '../../src/features/navigation/roadRouter';
+import {
+  searchPlacesOnline,
+  type PlaceSearchResult,
+} from '../../src/features/offline-regions/placeSearch';
 import {
   computeRadiusBoundingBox,
   estimateRadiusPackBytes,
@@ -112,7 +119,9 @@ export default function MapScreen() {
   const activeRoute = useKipStore((s) => s.activeRoute);
   const activeDestinationName = useKipStore((s) => s.activeDestinationName);
   const activeDestinationCoords = useKipStore((s) => s.activeDestinationCoords);
+  const isNavigating = useKipStore((s) => s.isNavigating);
   const setActiveRoute = useKipStore((s) => s.setActiveRoute);
+  const setIsNavigating = useKipStore((s) => s.setIsNavigating);
   const activeActivity = useKipStore((s) => s.activeActivity);
   const setActiveActivity = useKipStore((s) => s.setActiveActivity);
   const saveCompletedActivity = useKipStore((s) => s.saveCompletedActivity);
@@ -135,6 +144,10 @@ export default function MapScreen() {
   const [downloadMode, setDownloadMode] = useState(false);
   const [dragCenter, setDragCenter] = useState<Coordinates | null>(null);
   const [radiusKm, setRadiusKm] = useState<number>(RADIUS_DEFAULT_KM);
+  const [areaSearchQuery, setAreaSearchQuery] = useState('');
+  const [areaSearchResults, setAreaSearchResults] = useState<PlaceSearchResult[]>([]);
+  const [onlineCandidates, setOnlineCandidates] = useState<CandidateDestination[]>([]);
+  const [routingBusy, setRoutingBusy] = useState(false);
 
   // The download job lives outside the screen, so it continues in the background.
   const jobStatus = useDownloadJob((s) => s.status);
@@ -332,45 +345,151 @@ export default function MapScreen() {
         return;
       }
 
+      setRoutingBusy(true);
       try {
-        const graph = await loadLocalRoutingGraphForRegion(covering);
-        navServiceRef.current.registerLocalGraph(graph);
-        const routes = await navServiceRef.current.calculateOfflineRoutes({
-          region: covering,
+        // 1. Try real road routing (OSRM) when online for true street-level turns
+        let best = await fetchRoadRoute({
           origin: effectiveOrigin,
           destination: destCoords,
           profile: routingProfile,
+          regionId: covering.id,
         });
-        const best = routes[0];
+
+        // 2. Seamlessly fall back to local offline routing graph when offline
         if (!best) {
-          setNotice('No offline path found between these points.');
+          const graph = await loadLocalRoutingGraphForRegion(covering);
+          navServiceRef.current.registerLocalGraph(graph);
+          const routes = await navServiceRef.current.calculateOfflineRoutes({
+            region: covering,
+            origin: effectiveOrigin,
+            destination: destCoords,
+            profile: routingProfile,
+          });
+          best = routes[0] ?? null;
+        }
+
+        if (!best) {
+          setNotice('No path found between these points.');
           return;
         }
+        // Enter Google Maps-style Route Preview (do NOT start navigation or timer until Start is pressed)
+        navServiceRef.current.stopNavigation();
         setDestinationQuery(destName);
         setInputFocused(false);
         Keyboard.dismiss();
-        navServiceRef.current.startNavigation(best, destCoords, destName);
         setActiveRoute(best, destName, destCoords);
-        await ensureAutoTimerRunning(destName);
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void Haptics.selectionAsync();
       } catch (err) {
         setNotice(
           err instanceof Error
             ? err.message
-            : 'Unable to calculate offline route.',
+            : 'Unable to calculate route.',
         );
+      } finally {
+        setRoutingBusy(false);
       }
     },
     [
       acquireCurrentLocation,
       effectiveOrigin,
-      ensureAutoTimerRunning,
       hasDownloadedMap,
       offlineRegions,
       routingProfile,
       setActiveRoute,
     ],
   );
+
+  // Start active turn-by-turn navigation & trip timer only when user taps "Start"
+  const handleStartNavigation = useCallback(async () => {
+    if (!activeRoute || !activeDestinationCoords) return;
+    const destLabel = activeDestinationName ?? 'Destination';
+    navServiceRef.current.startNavigation(
+      activeRoute,
+      activeDestinationCoords,
+      destLabel,
+    );
+    setIsNavigating(true);
+    setRecenterNonce((n) => n + 1);
+    await ensureAutoTimerRunning(destLabel);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }, [
+    activeDestinationCoords,
+    activeDestinationName,
+    activeRoute,
+    ensureAutoTimerRunning,
+    setIsNavigating,
+  ]);
+
+  // Debounced live place search inside downloaded regions when typing a destination
+  useEffect(() => {
+    const q = destinationQuery.trim();
+    if (!inputFocused || !hasDownloadedMap || q.length < 2) {
+      setOnlineCandidates([]);
+      return;
+    }
+    const readyRegions = offlineRegions.filter((r) => r.navigationReady);
+    if (readyRegions.length === 0) return;
+
+    const combinedBbox = readyRegions.reduce(
+      (acc, r) => ({
+        minLat: Math.min(acc.minLat, r.bbox.minLat),
+        minLng: Math.min(acc.minLng, r.bbox.minLng),
+        maxLat: Math.max(acc.maxLat, r.bbox.maxLat),
+        maxLng: Math.max(acc.maxLng, r.bbox.maxLng),
+      }),
+      { ...readyRegions[0]!.bbox },
+    );
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void searchPlacesOnline({
+        query: q,
+        bbox: combinedBbox,
+        limit: 6,
+        signal: controller.signal,
+      }).then((hits) => {
+        if (controller.signal.aborted) return;
+        const filtered = hits
+          .filter((h) => readyRegions.some((r) => isPointInsideBbox(h.coords, r.bbox)))
+          .map((h) => ({
+            id: h.id,
+            name: h.name,
+            subtitle: h.subtitle,
+            coords: h.coords,
+          }));
+        setOnlineCandidates(filtered);
+      });
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [destinationQuery, hasDownloadedMap, inputFocused, offlineRegions]);
+
+  // Debounced place search when framing a new radius in downloadMode
+  useEffect(() => {
+    const q = areaSearchQuery.trim();
+    if (!downloadMode || q.length < 2) {
+      setAreaSearchResults([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void searchPlacesOnline({
+        query: q,
+        biasCenter: dragCenter ?? effectiveOrigin ?? undefined,
+        limit: 5,
+        signal: controller.signal,
+      }).then((hits) => {
+        if (!controller.signal.aborted) setAreaSearchResults(hits);
+      });
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [areaSearchQuery, downloadMode, dragCenter, effectiveOrigin]);
 
   // Local searchable candidates strictly inside downloaded offline regions
   const candidates = useMemo<CandidateDestination[]>(() => {
@@ -405,15 +524,34 @@ export default function MapScreen() {
     }
 
     const q = destinationQuery.trim().toLowerCase();
-    if (!q) return list.slice(0, 5);
-    return list
-      .filter(
-        (item) =>
-          item.name.toLowerCase().includes(q) ||
-          item.subtitle.toLowerCase().includes(q),
-      )
-      .slice(0, 5);
-  }, [destinationQuery, hasDownloadedMap, offlineDestinations, offlineRegions, savedPlaces]);
+    const localMatches = !q
+      ? list.slice(0, 6)
+      : list
+          .filter(
+            (item) =>
+              item.name.toLowerCase().includes(q) ||
+              item.subtitle.toLowerCase().includes(q),
+          )
+          .slice(0, 6);
+
+    if (!q || onlineCandidates.length === 0) return localMatches;
+    const seen = new Set(localMatches.map((m) => m.name.toLowerCase()));
+    const merged = [...localMatches];
+    for (const hit of onlineCandidates) {
+      if (!seen.has(hit.name.toLowerCase())) {
+        seen.add(hit.name.toLowerCase());
+        merged.push(hit);
+      }
+    }
+    return merged.slice(0, 6);
+  }, [
+    destinationQuery,
+    hasDownloadedMap,
+    offlineDestinations,
+    offlineRegions,
+    onlineCandidates,
+    savedPlaces,
+  ]);
 
   useEffect(() => {
     if (!focusedPlaceId) return;
@@ -457,9 +595,9 @@ export default function MapScreen() {
     void routeToDestination(coords, label);
   };
 
-  // Watch live GPS while navigating to detect off-route and confirmed arrival
+  // Watch live GPS while actively navigating (only after user taps Start)
   useEffect(() => {
-    if (!activeRoute || !activeDestinationCoords) return;
+    if (!activeRoute || !activeDestinationCoords || !isNavigating) return;
     let cancelled = false;
     let sub: Location.LocationSubscription | null = null;
 
@@ -541,6 +679,7 @@ export default function MapScreen() {
     activeDestinationCoords,
     activeDestinationName,
     activeRoute,
+    isNavigating,
     saveCompletedActivity,
     setActiveRoute,
     setCurrentLocation,
@@ -548,6 +687,7 @@ export default function MapScreen() {
 
   const handleClearRoute = () => {
     navServiceRef.current.stopNavigation();
+    setIsNavigating(false);
     setActiveRoute(null);
     setDestinationQuery('');
     setNotice(null);
@@ -703,16 +843,103 @@ export default function MapScreen() {
           >
             <View style={styles.dragHeaderRow}>
               <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
-                Drag Map to Frame Area
+                Drag or Search Area
               </Text>
               <TactilePressable
-                onPress={() => setDownloadMode(false)}
+                onPress={() => {
+                  setDownloadMode(false);
+                  setAreaSearchQuery('');
+                  setAreaSearchResults([]);
+                }}
                 accessibilityLabel="Cancel map download mode"
                 contentStyle={styles.iconHit}
               >
                 <CloseIcon size={18} color={colors.textSecondary} />
               </TactilePressable>
             </View>
+            <View
+              style={[
+                styles.destInputRow,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <PinIcon size={15} color={colors.primary} />
+              <TextInput
+                value={areaSearchQuery}
+                onChangeText={setAreaSearchQuery}
+                placeholder="Search city or place to jump..."
+                placeholderTextColor={colors.textTertiary}
+                returnKeyType="search"
+                accessibilityLabel="Search place to frame map radius"
+                style={[KIP_TYPOGRAPHY.body, styles.destInput, { color: colors.text }]}
+              />
+              {areaSearchQuery.length > 0 ? (
+                <TactilePressable
+                  onPress={() => {
+                    setAreaSearchQuery('');
+                    setAreaSearchResults([]);
+                  }}
+                  accessibilityLabel="Clear area search"
+                  contentStyle={styles.iconHit}
+                >
+                  <CloseIcon size={15} color={colors.textSecondary} />
+                </TactilePressable>
+              ) : null}
+            </View>
+            {areaSearchResults.length > 0 ? (
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                style={styles.suggestionsList}
+              >
+                {areaSearchResults.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      setDragCenter(item.coords);
+                      setRecenterNonce((n) => n + 1);
+                      setAreaSearchQuery(item.name);
+                      setAreaSearchResults([]);
+                      Keyboard.dismiss();
+                      void Haptics.selectionAsync();
+                    }}
+                    style={({ pressed }) => [
+                      styles.suggestionRow,
+                      {
+                        backgroundColor: pressed
+                          ? colors.surfacePressed
+                          : colors.surface,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <PinIcon size={14} color={colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          KIP_TYPOGRAPHY.subhead,
+                          { color: colors.text, fontWeight: '700' },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.name}
+                      </Text>
+                      <Text
+                        style={[
+                          KIP_TYPOGRAPHY.caption,
+                          { color: colors.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.subtitle}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
             <KipRadiusSlider
               value={radiusKm}
               min={RADIUS_MIN_KM}
@@ -958,7 +1185,7 @@ export default function MapScreen() {
           />
         ) : null}
 
-        {/* Active Route Summary Strip (Direct Distance + ETA + Auto-Running Timer) */}
+        {/* Route Preview (with Start button) or Active Navigation Strip */}
         {activeRoute && !downloadMode ? (
           <View
             style={[
@@ -978,7 +1205,8 @@ export default function MapScreen() {
                 ]}
                 numberOfLines={1}
               >
-                CURRENT LOCATION → {(activeDestinationName ?? 'DESTINATION').toUpperCase()}
+                {isNavigating ? 'NAVIGATING → ' : 'ROUTE PREVIEW → '}
+                {(activeDestinationName ?? 'DESTINATION').toUpperCase()}
               </Text>
               <Text
                 style={[
@@ -993,11 +1221,16 @@ export default function MapScreen() {
               <Text
                 style={[
                   KIP_TYPOGRAPHY.caption,
-                  { color: colors.accent, marginTop: 2 },
+                  {
+                    color: activeRoute.calculatedOffline ? colors.accent : colors.primary,
+                    marginTop: 2,
+                  },
                 ]}
                 numberOfLines={1}
               >
-                OFFLINE ESTIMATE · GRID ROUTE, NOT REAL STREETS
+                {activeRoute.calculatedOffline
+                  ? 'OFFLINE ESTIMATE · GRID ROUTE'
+                  : 'ROAD ROUTE · TURN-BY-TURN'}
               </Text>
               {activeRoute.maneuvers[0] ? (
                 <Text
@@ -1012,33 +1245,61 @@ export default function MapScreen() {
               ) : null}
             </View>
 
-            <Pressable
-              onPress={() => router.push('/(tabs)/record')}
-              accessibilityRole="button"
-              accessibilityLabel={`Auto timer running ${formatDuration(liveTimerMs)}. Open Timer`}
-              style={[
-                styles.liveTimerBadge,
-                { backgroundColor: colors.primary },
-              ]}
-            >
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.onPrimary, fontWeight: '800' },
-                ]}
-              >
-                {formatDuration(liveTimerMs)}
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  { color: colors.primaryContainer, fontSize: 10 },
-                ]}
-              >
-                TIMER
-              </Text>
-            </Pressable>
+            {isNavigating ? (
+              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <Pressable
+                  onPress={() => router.push('/(tabs)/record')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Trip timer running ${formatDuration(liveTimerMs)}. Open Timer`}
+                  style={[
+                    styles.liveTimerBadge,
+                    { backgroundColor: colors.primary },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.subhead,
+                      KIP_TABULAR_NUMS,
+                      { color: colors.onPrimary, fontWeight: '800' },
+                    ]}
+                  >
+                    {formatDuration(liveTimerMs)}
+                  </Text>
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.caption,
+                      { color: colors.primaryContainer, fontSize: 10 },
+                    ]}
+                  >
+                    TIMER
+                  </Text>
+                </Pressable>
+                <TactileButton
+                  label="End"
+                  variant="secondary"
+                  size="sm"
+                  icon={<StopIcon size={12} color={colors.text} />}
+                  onPress={handleClearRoute}
+                />
+              </View>
+            ) : (
+              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <TactileButton
+                  label={routingBusy ? 'Loading...' : 'Start'}
+                  variant="primary"
+                  size="md"
+                  loading={routingBusy}
+                  icon={<PlayIcon size={15} color={colors.onPrimary} />}
+                  onPress={() => void handleStartNavigation()}
+                />
+                <TactileButton
+                  label="Cancel"
+                  variant="secondary"
+                  size="sm"
+                  onPress={handleClearRoute}
+                />
+              </View>
+            )}
           </View>
         ) : null}
       </View>

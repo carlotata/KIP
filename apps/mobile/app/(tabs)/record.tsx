@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -32,15 +32,14 @@ import { persistActivityPoint } from '../../src/database/repository';
 const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
 /**
- * Simple, auto-running Journey Timer modeled directly after the landing page's
- * Game Boy handheld Record screen (Mascot + Big Tabular Timer + Distance + 3-Stat Grid).
- * Automatically begins running on mount when no session is paused.
+ * Journey Timer modeled after the landing page's Game Boy handheld Record screen.
+ * Waits in READY state until the user taps Start on the Map (Location -> Destination)
+ * or manually starts a free trip here.
  */
 export default function RecordScreen() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const autoStartedRef = useRef(false);
 
   const [elapsedMs, setElapsedMs] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -51,6 +50,7 @@ export default function RecordScreen() {
   const [gpsNote, setGpsNote] = useState<string | null>(null);
 
   const activeActivity = useKipStore((s) => s.activeActivity);
+  const isNavigating = useKipStore((s) => s.isNavigating);
   const setActiveActivity = useKipStore((s) => s.setActiveActivity);
   const saveCompletedActivity = useKipStore((s) => s.saveCompletedActivity);
   const activitiesCount = useKipStore((s) => s.activities.length);
@@ -121,17 +121,16 @@ export default function RecordScreen() {
     }
   }, [defaultType, defaultVisibility, setActiveActivity, userId]);
 
-  // Automatically start the timer when entering the screen if idle
+  // Reset displayed telemetry when idle (waiting for Start on Map or manual Start)
   useEffect(() => {
-    if (!activeActivity && !autoStartedRef.current) {
-      autoStartedRef.current = true;
-      void startAutoSession();
+    if (!activeActivity) {
+      setElapsedMs(0);
+      setMovingMs(0);
+      setLiveDistanceM(0);
+      setLiveAvgSpeedMps(0);
+      setLiveElevationGain(null);
+      return;
     }
-  }, [activeActivity, startAutoSession]);
-
-  // 1-second live telemetry tick
-  useEffect(() => {
-    if (!activeActivity) return;
     if (activeActivity.status !== 'recording') {
       setElapsedMs(activeActivity.elapsedDurationMs);
       setMovingMs(activeActivity.movingDurationMs);
@@ -218,15 +217,17 @@ export default function RecordScreen() {
         completed.title,
         formatDistance(completed.distanceMeters, units),
       );
-
-      // Immediately auto-start a fresh timer ready for the next leg
-      autoStartedRef.current = true;
-      await startAutoSession();
+      setElapsedMs(0);
+      setMovingMs(0);
+      setLiveDistanceM(0);
+      setLiveAvgSpeedMps(0);
+      setLiveElevationGain(null);
     } finally {
       setSaving(false);
     }
   };
 
+  const isIdle = !activeActivity;
   const isRecording = activeActivity?.status === 'recording';
 
   const speedDisplay =
@@ -285,7 +286,13 @@ export default function RecordScreen() {
                 },
               ]}
             >
-              {isRecording ? 'AUTO TIMER' : 'PAUSED'}
+              {isIdle
+                ? 'READY'
+                : isRecording
+                  ? isNavigating
+                    ? 'NAVIGATING'
+                    : 'RECORDING'
+                  : 'PAUSED'}
             </Text>
           </View>
         </View>
@@ -353,6 +360,17 @@ export default function RecordScreen() {
           >
             {formatDistance(liveDistanceM, units)}
           </Text>
+
+          {isIdle ? (
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.footnote,
+                { color: colors.textSecondary, textAlign: 'center' },
+              ]}
+            >
+              Pick a destination on the Map and tap Start, or start a free trip below.
+            </Text>
+          ) : null}
 
           {gpsNote ? (
             <Text
@@ -440,30 +458,50 @@ export default function RecordScreen() {
         </View>
 
         {/* Direct 2-Button Tactile Deck */}
-        <View style={styles.controlsRow}>
-          <TactileButton
-            label={isRecording ? 'Pause' : 'Resume'}
-            variant="secondary"
-            size="lg"
-            icon={
-              isRecording ? (
-                <PauseIcon size={18} color={colors.text} />
-              ) : (
-                <PlayIcon size={18} color={colors.text} />
-              )
-            }
-            onPress={handleTogglePause}
-            style={{ flex: 1 }}
-          />
-          <TactileButton
-            label="Save & Reset"
-            variant="primary"
-            size="lg"
-            icon={<StopIcon size={16} color={colors.onPrimary} />}
-            onPress={() => void handleSaveAndReset()}
-            style={{ flex: 1.15 }}
-          />
-        </View>
+        {isIdle ? (
+          <View style={styles.controlsRow}>
+            <TactileButton
+              label="Open Map"
+              variant="secondary"
+              size="lg"
+              onPress={() => router.push('/(tabs)')}
+              style={{ flex: 1 }}
+            />
+            <TactileButton
+              label="Start Trip"
+              variant="primary"
+              size="lg"
+              icon={<PlayIcon size={18} color={colors.onPrimary} />}
+              onPress={() => void startAutoSession()}
+              style={{ flex: 1.15 }}
+            />
+          </View>
+        ) : (
+          <View style={styles.controlsRow}>
+            <TactileButton
+              label={isRecording ? 'Pause' : 'Resume'}
+              variant="secondary"
+              size="lg"
+              icon={
+                isRecording ? (
+                  <PauseIcon size={18} color={colors.text} />
+                ) : (
+                  <PlayIcon size={18} color={colors.text} />
+                )
+              }
+              onPress={handleTogglePause}
+              style={{ flex: 1 }}
+            />
+            <TactileButton
+              label="Save & Stop"
+              variant="primary"
+              size="lg"
+              icon={<StopIcon size={16} color={colors.onPrimary} />}
+              onPress={() => void handleSaveAndReset()}
+              style={{ flex: 1.15 }}
+            />
+          </View>
+        )}
       </View>
     </View>
   );

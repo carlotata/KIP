@@ -49,6 +49,7 @@ export interface KipAppState {
   activeRoute: RouteResult | null;
   activeDestinationName: string | null;
   activeDestinationCoords: Coordinates | null;
+  isNavigating: boolean;
   focusedPlaceId: string | null;
   aiModels: AIModelSpec[];
   loadedAiModelId: string | null;
@@ -81,6 +82,7 @@ export interface KipAppState {
     destinationName?: string | null,
     destinationCoords?: Coordinates | null,
   ) => void;
+  setIsNavigating: (isNavigating: boolean) => void;
   appendMessage: (msg: ChatMessage) => void;
   setAiModels: (models: AIModelSpec[]) => void;
   updateAiModel: (modelId: string, patch: Partial<AIModelSpec>) => void;
@@ -155,6 +157,7 @@ export const useKipStore = create<KipAppState>((set) => ({
   activeRoute: null,
   activeDestinationName: null,
   activeDestinationCoords: null,
+  isNavigating: false,
   focusedPlaceId: null,
   aiModels: CURATED_GGUF_MODELS,
   loadedAiModelId: null,
@@ -285,7 +288,9 @@ export const useKipStore = create<KipAppState>((set) => ({
       activeRoute,
       activeDestinationName: activeRoute ? destinationName : null,
       activeDestinationCoords: activeRoute ? destinationCoords : null,
+      isNavigating: activeRoute ? false : false,
     }),
+  setIsNavigating: (isNavigating) => set({ isNavigating }),
   appendMessage: (msg) =>
     set((s) => {
       void persistMessage(msg).catch(() => {});
