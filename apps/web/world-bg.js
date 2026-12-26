@@ -85,7 +85,7 @@
       }
     } else if (navEl) {
       const navRect = navEl.getBoundingClientRect();
-      topRoadY = navRect.top + navRect.height * 0.5;
+      topRoadY = navRect.top + navRect.height * 0.5 - scrollY;
     }
 
     // Road 1: Always locked dead-center to "Built for zero signal." on all screen sizes & scroll positions
