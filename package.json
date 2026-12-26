@@ -1,6 +1,6 @@
 {
   "name": "kip-monorepo",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "private": true,
   "description": "KIP — Knowledgeable Intelligent Pathfinder. 100% offline navigation, GPS activity tracking, and on-device AI.",
   "packageManager": "pnpm@11.2.2",

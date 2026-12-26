@@ -156,7 +156,22 @@ export default function MapScreen() {
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [resetHeadingNonce, setResetHeadingNonce] = useState(0);
   const [pinMode, setPinMode] = useState(false);
-  const [waypoints, setWaypoints] = useState<Coordinates[]>([]);
+  const [includeStops, setIncludeStops] = useState(true);
+  const [waypoints, setWaypoints] = useState<
+    Array<{ id: string; name: string; coords: Coordinates }>
+  >([]);
+  const [renameStopTarget, setRenameStopTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [renameStopText, setRenameStopText] = useState('');
+
+  // Auto-dismiss transient notices after 3.5s so they never linger on screen
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [saveModalTarget, setSaveModalTarget] = useState<{
     defaultName: string;
     coords: Coordinates;
@@ -462,6 +477,7 @@ export default function MapScreen() {
       options?: {
         preserveNavigation?: boolean;
         profileOverride?: 'walking' | 'cycling' | 'driving';
+        stopsOverride?: Array<{ id: string; name: string; coords: Coordinates }>;
       },
     ) => {
       setNotice(null);
@@ -494,13 +510,22 @@ export default function MapScreen() {
       }
 
       const activeProfile = options?.profileOverride ?? routingProfile;
+      const effectiveStops =
+        options?.stopsOverride !== undefined
+          ? options.stopsOverride
+          : includeStops
+            ? waypoints
+            : [];
       setRoutingBusy(true);
       try {
         // 1. Try real road routing (OSRM) with alternatives, sorted shortest-first
         let routes = await fetchRoadRoutes({
           origin: effectiveOrigin,
           destination: destCoords,
-          waypoints: waypoints.length > 0 ? waypoints : undefined,
+          waypoints:
+            effectiveStops.length > 0
+              ? effectiveStops.map((s) => s.coords)
+              : undefined,
           profile: activeProfile,
           regionId: covering.id,
         });
@@ -559,9 +584,11 @@ export default function MapScreen() {
       acquireCurrentLocation,
       effectiveOrigin,
       hasDownloadedMap,
+      includeStops,
       offlineRegions,
       routingProfile,
       setActiveRoute,
+      waypoints,
     ],
   );
 
@@ -854,11 +881,14 @@ export default function MapScreen() {
     }
     // Lock destination while navigating or in download mode
     if (downloadMode || isNavigating) return;
-    // In Pin Mode, tapping the map adds a stop pin directly (even if a route is previewed)
+    // In Pin Mode, tapping the map adds a named stop pin directly
     if (pinMode) {
-      setWaypoints((prev) => [...prev, coords]);
+      const stopNum = waypoints.length + 1;
+      setWaypoints((prev) => [
+        ...prev,
+        { id: `stop_${Date.now()}`, name: `Stop ${stopNum}`, coords },
+      ]);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      setNotice(`Pinned stop #${waypoints.length + 1} on map.`);
       return;
     }
     if (activeRoute) return;
@@ -1120,7 +1150,7 @@ export default function MapScreen() {
       <KipMapCanvas
         currentLocation={currentLocation}
         destinationCoords={activeDestinationCoords}
-        waypoints={waypoints}
+        waypoints={waypoints.map((w) => w.coords)}
         savedPlaces={savedPlaces}
         activeRoute={activeRoute}
         previewBbox={previewBbox}
@@ -1462,6 +1492,7 @@ export default function MapScreen() {
                         void routeToDestination(
                           { latitude: place.latitude, longitude: place.longitude },
                           place.name,
+                          { stopsOverride: includeStops ? waypoints : [] },
                         )
                       }
                       onLongPress={() => {
@@ -1717,11 +1748,6 @@ export default function MapScreen() {
             <TactilePressable
               onPress={() => {
                 setPinMode((prev) => !prev);
-                setNotice(
-                  !pinMode
-                    ? 'Pin mode ON — tap anywhere on the map to drop stops.'
-                    : 'Pin mode OFF.',
-                );
               }}
               haptic="light"
               accessibilityLabel="Toggle map pin mode"
@@ -1987,6 +2013,105 @@ export default function MapScreen() {
                 </TactilePressable>
               </View>
 
+              {/* Interactive Stops Bar (Route directly, Rename, Remove, or Toggle Include Stops) */}
+              {waypoints.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.stopsChipsRow}
+                >
+                  <Pressable
+                    onPress={() => {
+                      const next = !includeStops;
+                      setIncludeStops(next);
+                      if (activeDestinationCoords) {
+                        void routeToDestination(
+                          activeDestinationCoords,
+                          activeDestinationName ?? 'Destination',
+                          { stopsOverride: next ? waypoints : [] },
+                        );
+                      }
+                    }}
+                    style={[
+                      styles.stopChip,
+                      {
+                        backgroundColor: includeStops
+                          ? colors.primaryContainer
+                          : colors.background,
+                        borderColor: includeStops ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        KIP_TYPOGRAPHY.footnote,
+                        {
+                          color: includeStops
+                            ? colors.onPrimaryContainer
+                            : colors.textSecondary,
+                          fontWeight: '700',
+                        },
+                      ]}
+                    >
+                      {includeStops ? 'Stops: ON' : 'Stops: OFF'}
+                    </Text>
+                  </Pressable>
+                  {waypoints.map((stop, idx) => (
+                    <Pressable
+                      key={stop.id}
+                      onPress={() => {
+                        Alert.alert(stop.name, 'Choose an action for this stop.', [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Route Directly Here',
+                            onPress: () =>
+                              void routeToDestination(stop.coords, stop.name, {
+                                stopsOverride: [],
+                              }),
+                          },
+                          {
+                            text: 'Rename',
+                            onPress: () => {
+                              setRenameStopText(stop.name);
+                              setRenameStopTarget({ id: stop.id, name: stop.name });
+                            },
+                          },
+                          {
+                            text: 'Remove',
+                            style: 'destructive',
+                            onPress: () => {
+                              const nextStops = waypoints.filter((w) => w.id !== stop.id);
+                              setWaypoints(nextStops);
+                              if (activeDestinationCoords && includeStops) {
+                                void routeToDestination(
+                                  activeDestinationCoords,
+                                  activeDestinationName ?? 'Destination',
+                                  { stopsOverride: nextStops },
+                                );
+                              }
+                            },
+                          },
+                        ]);
+                      }}
+                      style={[
+                        styles.stopChip,
+                        {
+                          backgroundColor: colors.background,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[KIP_TYPOGRAPHY.footnote, { color: colors.text }]}
+                        numberOfLines={1}
+                      >
+                        {idx + 1}. {stop.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
+
               {/* Route alternatives selector when multiple routes exist */}
               {routeAlternatives.length > 1 ? (
                 <View style={styles.modeSwitchRow}>
@@ -2107,8 +2232,17 @@ export default function MapScreen() {
                     variant="secondary"
                     size="md"
                     onPress={() => {
-                      setWaypoints((prev) => [...prev, activeDestinationCoords]);
-                      setNotice(`Pinned stop #${waypoints.length + 1} on map.`);
+                      const stopNum = waypoints.length + 1;
+                      const nextStops = [
+                        ...waypoints,
+                        {
+                          id: `stop_${Date.now()}`,
+                          name: activeDestinationName || `Stop ${stopNum}`,
+                          coords: activeDestinationCoords,
+                        },
+                      ];
+                      setWaypoints(nextStops);
+                      setNotice(`Added "${activeDestinationName || `Stop ${stopNum}`}" to stops.`);
                     }}
                   />
                 ) : null}
@@ -2131,6 +2265,70 @@ export default function MapScreen() {
           )}
         </View>
       ) : null}
+      {/* Rename Stop Modal */}
+      <Modal
+        visible={Boolean(renameStopTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRenameStopTarget(null)}
+      >
+        <View style={styles.wrapBackdrop}>
+          <View
+            style={[
+              styles.wrapCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+              Rename Stop
+            </Text>
+            <TextInput
+              value={renameStopText}
+              onChangeText={setRenameStopText}
+              placeholder="e.g. Coffee Shop, Gas Station"
+              placeholderTextColor={colors.textTertiary}
+              autoFocus
+              style={[
+                KIP_TYPOGRAPHY.body,
+                styles.saveModalInput,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
+              ]}
+            />
+            <View style={styles.previewActionsRow}>
+              <TactileButton
+                label="Cancel"
+                variant="secondary"
+                size="md"
+                onPress={() => setRenameStopTarget(null)}
+                style={{ flex: 1 }}
+              />
+              <TactileButton
+                label="Save"
+                variant="primary"
+                size="md"
+                onPress={() => {
+                  if (renameStopTarget && renameStopText.trim()) {
+                    setWaypoints((prev) =>
+                      prev.map((w) =>
+                        w.id === renameStopTarget.id
+                          ? { ...w, name: renameStopText.trim() }
+                          : w,
+                      ),
+                    );
+                  }
+                  setRenameStopTarget(null);
+                }}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Custom Pin Naming Modal */}
       <Modal
         visible={Boolean(saveModalTarget)}
@@ -2606,6 +2804,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: KIP_RADII.pill,
+  },
+  stopsChipsRow: {
+    gap: KIP_SPACING.xs,
+    paddingBottom: KIP_SPACING.xs,
+  },
+  stopChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: 1,
+  },
+  saveModalInput: {
+    borderWidth: 1,
+    borderRadius: KIP_RADII.md,
+    paddingHorizontal: KIP_SPACING.md,
+    paddingVertical: 10,
+    marginVertical: KIP_SPACING.md,
   },
   wrapBackdrop: {
     flex: 1,
