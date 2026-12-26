@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Image,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -1272,4 +1273,107 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 8,
   },
+  dialogBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: KIP_SPACING.xl,
+  },
+  dialogCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: KIP_RADII.lg,
+    borderWidth: KIP_BORDER_WIDTH,
+    padding: KIP_SPACING.lg,
+  },
 });
+
+export interface KipDialogAction {
+  label: string;
+  variant?: 'primary' | 'secondary' | 'destructive';
+  onPress?: () => void;
+}
+
+export interface KipDialogModalProps {
+  visible: boolean;
+  kicker?: string;
+  title: string;
+  message?: string;
+  actions: KipDialogAction[];
+  onClose: () => void;
+}
+
+/**
+ * Shared KIP modal dialog replacing native Android Alert.alert.
+ * Always dismissible via Android Back button or tapping outside,
+ * and supports unlimited action buttons in consistent KIP styling.
+ */
+export function KipDialogModal({
+  visible,
+  kicker,
+  title,
+  message,
+  actions,
+  onClose,
+}: KipDialogModalProps) {
+  const { colors } = useKipTheme();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <Pressable style={styles.dialogBackdrop} onPress={onClose}>
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          style={[
+            styles.dialogCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          {kicker ? (
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
+              {kicker}
+            </Text>
+          ) : null}
+          <Text
+            style={[
+              KIP_TYPOGRAPHY.title2,
+              { color: colors.text, marginTop: kicker ? 4 : 0 },
+            ]}
+          >
+            {title}
+          </Text>
+          {message ? (
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.body,
+                { color: colors.textSecondary, marginTop: KIP_SPACING.xs },
+              ]}
+            >
+              {message}
+            </Text>
+          ) : null}
+          <View style={{ gap: KIP_SPACING.sm, marginTop: KIP_SPACING.lg }}>
+            {actions.map((action, idx) => (
+              <TactileButton
+                key={`${action.label}-${idx}`}
+                label={action.label}
+                variant={action.variant ?? 'secondary'}
+                size="md"
+                fullWidth
+                onPress={() => {
+                  onClose();
+                  action.onPress?.();
+                }}
+              />
+            ))}
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}

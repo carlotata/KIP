@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -29,7 +28,7 @@ import { KipMascot } from '../../src/components/KipMascot';
 import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
 import { haversineMeters } from '../../src/features/navigation/liveNavProgress';
 import { ArrowUpIcon, MapIcon, PinIcon, StopIcon } from '../../src/components/KipIcons';
-import { TactilePressable } from '../../src/components/KipUI';
+import { KipDialogModal, TactilePressable } from '../../src/components/KipUI';
 import { Kicker } from '../../src/components/KipPanels';
 
 interface SuggestedPlaceCard {
@@ -83,6 +82,7 @@ export default function KipAiScreen() {
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const units = useKipStore((s) => s.settings.units);
   const setPendingDestination = useKipStore((s) => s.setPendingDestination);
+  const [clearChatModalOpen, setClearChatModalOpen] = useState(false);
   const [placeCardsByMsgId, setPlaceCardsByMsgId] = useState<
     Record<string, SuggestedPlaceCard[]>
   >({});
@@ -585,23 +585,7 @@ export default function KipAiScreen() {
           </View>
           {messages.length > 0 ? (
             <Pressable
-              onPress={() => {
-                Alert.alert(
-                  'Clear chat history?',
-                  'This deletes your local KIP Guide messages on this device.',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Clear',
-                      style: 'destructive',
-                      onPress: () => {
-                        clearMessages();
-                        setPlaceCardsByMsgId({});
-                      },
-                    },
-                  ],
-                );
-              }}
+              onPress={() => setClearChatModalOpen(true)}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Clear local chat history"
@@ -762,6 +746,24 @@ export default function KipAiScreen() {
           </TactilePressable>
         </View>
       </Pressable>
+      <KipDialogModal
+        visible={clearChatModalOpen}
+        kicker="KIP GUIDE"
+        title="Clear chat history?"
+        message="This deletes your local KIP Guide messages on this device."
+        onClose={() => setClearChatModalOpen(false)}
+        actions={[
+          {
+            label: 'Clear',
+            variant: 'destructive',
+            onPress: () => {
+              clearMessages();
+              setPlaceCardsByMsgId({});
+            },
+          },
+          { label: 'Cancel', variant: 'secondary' },
+        ]}
+      />
     </KeyboardAvoidingView>
   );
 }

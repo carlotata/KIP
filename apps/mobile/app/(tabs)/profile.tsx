@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import {
 } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
+import { KipDialogModal, type KipDialogAction } from '../../src/components/KipUI';
 import { KipMascot } from '../../src/components/KipMascot';
 import {
   BellIcon,
@@ -80,6 +81,12 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [aiStatusNote, setAiStatusNote] = useState<string | null>(null);
+  const [dialogConfig, setDialogConfig] = useState<{
+    kicker?: string;
+    title: string;
+    message?: string;
+    actions: KipDialogAction[];
+  } | null>(null);
   const [notifPerm, setNotifPerm] = useState<NotificationPermState>('undetermined');
 
   const settings = useKipStore((s) => s.settings);
@@ -141,13 +148,14 @@ export default function ProfileScreen() {
     }
 
     if (model.status === 'loaded') {
-      Alert.alert(
-        model.name,
-        'Choose an action for this on-device AI model.',
-        [
-          { text: 'Cancel', style: 'cancel' },
+      setDialogConfig({
+        kicker: 'ON-DEVICE AI',
+        title: model.name,
+        message: 'Choose an action for this on-device AI model.',
+        actions: [
           {
-            text: 'Unload',
+            label: 'Unload',
+            variant: 'secondary',
             onPress: () => {
               void (async () => {
                 await getSharedLocalAiEngine().unload();
@@ -157,8 +165,8 @@ export default function ProfileScreen() {
             },
           },
           {
-            text: 'Delete (Free ~2 GB)',
-            style: 'destructive',
+            label: 'Delete (Free ~2 GB)',
+            variant: 'destructive',
             onPress: () => {
               void (async () => {
                 await deleteGgufModel(model);
@@ -172,8 +180,9 @@ export default function ProfileScreen() {
               })();
             },
           },
+          { label: 'Cancel', variant: 'secondary' },
         ],
-      );
+      });
       return;
     }
 
@@ -234,14 +243,14 @@ export default function ProfileScreen() {
 
   const handleDeleteRegion = (regionId: string) => {
     const target = offlineRegions.find((r) => r.id === regionId);
-    Alert.alert(
-      'Delete Offline Map?',
-      `Remove "${target?.name ?? 'this area'}" from your device? You will need internet to download it again.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
+    setDialogConfig({
+      kicker: 'OFFLINE MAPS',
+      title: 'Delete Offline Map?',
+      message: `Remove "${target?.name ?? 'this area'}" from your device? You will need internet to download it again.`,
+      actions: [
         {
-          text: 'Delete',
-          style: 'destructive',
+          label: 'Delete',
+          variant: 'destructive',
           onPress: () => {
             void (async () => {
               if (target) {
@@ -252,16 +261,20 @@ export default function ProfileScreen() {
             })();
           },
         },
+        { label: 'Cancel', variant: 'secondary' },
       ],
-    );
+    });
   };
 
   const handleAddPrivacyZone = () => {
     if (!currentLocation) {
-      Alert.alert(
-        'GPS Lock Required',
-        'Open the Map tab and wait for your GPS location before adding a privacy zone.',
-      );
+      setDialogConfig({
+        kicker: 'GPS LOCK',
+        title: 'GPS Lock Required',
+        message:
+          'Open the Map tab and wait for your GPS location before adding a privacy zone.',
+        actions: [{ label: 'OK', variant: 'primary' }],
+      });
       return;
     }
     const now = Date.now();
@@ -462,6 +475,14 @@ export default function ProfileScreen() {
           MAP DATA © OPENSTREETMAP CONTRIBUTORS
         </Text>
       </ScrollView>
+      <KipDialogModal
+        visible={Boolean(dialogConfig)}
+        kicker={dialogConfig?.kicker}
+        title={dialogConfig?.title ?? ''}
+        message={dialogConfig?.message}
+        actions={dialogConfig?.actions ?? []}
+        onClose={() => setDialogConfig(null)}
+      />
     </View>
   );
 }

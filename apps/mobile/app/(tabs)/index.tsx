@@ -241,6 +241,13 @@ export default function MapScreen() {
   const [pinpointPresetName, setPinpointPresetName] = useState('');
   const [pinpointLinkBusy, setPinpointLinkBusy] = useState(false);
   const [expandRouteTitle, setExpandRouteTitle] = useState(false);
+  const [managePlaceTarget, setManagePlaceTarget] = useState<{
+    id: string;
+    name: string;
+    coords: Coordinates;
+  } | null>(null);
+  const [searchMenuOpen, setSearchMenuOpen] = useState(false);
+  const [savedListModalOpen, setSavedListModalOpen] = useState(false);
   const [liveTimerMs, setLiveTimerMs] = useState(0);
   const lastOffRouteAlertAtRef = useRef(0);
 
@@ -1092,6 +1099,10 @@ export default function MapScreen() {
   }, [destinationQuery, resolveMapsLinkOrCoords]);
 
   const handleMapTap = (coords: Coordinates) => {
+    if (searchMenuOpen) {
+      setSearchMenuOpen(false);
+      return;
+    }
     // Tapping the map while search is open dismisses search cleanly
     if (inputFocused) {
       setInputFocused(false);
@@ -1782,7 +1793,106 @@ export default function MapScreen() {
                   <CloseIcon size={17} color={colors.textSecondary} />
                 </TactilePressable>
               ) : null}
+              <TactilePressable
+                onPress={() => {
+                  setInputFocused(false);
+                  Keyboard.dismiss();
+                  setSearchMenuOpen((v) => !v);
+                }}
+                accessibilityLabel="More map options"
+                contentStyle={styles.iconHit}
+              >
+                <Text
+                  style={{
+                    fontSize: 20,
+                    lineHeight: 22,
+                    fontWeight: '700',
+                    color: colors.textSecondary,
+                  }}
+                >
+                  ⋮
+                </Text>
+              </TactilePressable>
             </View>
+
+            {/* 3-Dot Vertical Options Dropdown */}
+            {searchMenuOpen ? (
+              <View
+                style={[
+                  styles.suggestionsCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    alignSelf: 'flex-end',
+                    width: 220,
+                  },
+                ]}
+              >
+                <Pressable
+                  onPress={() => {
+                    setSearchMenuOpen(false);
+                    const startCoords =
+                      activeDestinationCoords ?? mapCenterRef.current ?? effectiveOrigin;
+                    if (!startCoords) {
+                      setNotice('Waiting for GPS lock before opening Pinpoint Mode.');
+                      return;
+                    }
+                    setPinpointCoords(startCoords);
+                    setPinpointPresetName(activeDestinationName ?? '');
+                    setPinpointLinkInput('');
+                    setPinpointMode(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.suggestionRow,
+                    { backgroundColor: pressed ? colors.surfacePressed : 'transparent' },
+                  ]}
+                >
+                  <PlusIcon size={16} color={colors.primary} />
+                  <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}>
+                    Add Pinpoint
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setSearchMenuOpen(false);
+                    setSavedListModalOpen(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.suggestionRow,
+                    {
+                      backgroundColor: pressed ? colors.surfacePressed : 'transparent',
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: colors.separator,
+                    },
+                  ]}
+                >
+                  <PinIcon size={16} color={colors.primary} />
+                  <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}>
+                    Saved Pinpoints
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setSearchMenuOpen(false);
+                    setDragCenter(mapCenterRef.current ?? effectiveOrigin);
+                    setDownloadMode(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.suggestionRow,
+                    {
+                      backgroundColor: pressed ? colors.surfacePressed : 'transparent',
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: colors.separator,
+                    },
+                  ]}
+                >
+                  <DownloadIcon size={16} color={colors.primary} />
+                  <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}>
+                    Download Area
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             {/* Quick Saved Places Chips (only shown when user has saved places) */}
             {!activeRoute && !inputFocused && savedPlaces.some((p) => !p.deletedAt) ? (
@@ -1811,42 +1921,14 @@ export default function MapScreen() {
                       }
                       onLongPress={() => {
                         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                        const placeCoords = {
-                          latitude: place.latitude,
-                          longitude: place.longitude,
-                        };
-                        Alert.alert(place.name, 'Manage this saved pinpoint.', [
-                          {
-                            text: 'Move Pinpoint',
-                            onPress: () => {
-                              setPinpointCoords(placeCoords);
-                              setPinpointPresetName(place.name);
-                              setPinpointLinkInput('');
-                              setPinpointMode(true);
-                              setRecenterNonce((n) => n + 1);
-                            },
+                        setManagePlaceTarget({
+                          id: place.id,
+                          name: place.name,
+                          coords: {
+                            latitude: place.latitude,
+                            longitude: place.longitude,
                           },
-                          {
-                            text: 'Rename',
-                            onPress: () => openSavePlaceModal(place.name, placeCoords),
-                          },
-                          {
-                            text: 'Open in Google Maps',
-                            onPress: () => {
-                              void Linking.openURL(buildGoogleMapsUrl(placeCoords)).catch(
-                                () => {
-                                  setNotice('Could not open Google Maps on this device.');
-                                },
-                              );
-                            },
-                          },
-                          {
-                            text: 'Delete',
-                            style: 'destructive',
-                            onPress: () => removeSavedPlace(place.id),
-                          },
-                          { text: 'Cancel', style: 'cancel' },
-                        ]);
+                        });
                       }}
                       style={({ pressed }) => [
                         styles.savedChip,
@@ -1860,10 +1942,11 @@ export default function MapScreen() {
                     >
                       <PinIcon size={13} color={colors.primary} />
                       <Text
-                        style={[KIP_TYPOGRAPHY.footnote, { color: colors.text }]}
+                        style={[KIP_TYPOGRAPHY.footnote, { color: colors.text, flexShrink: 1 }]}
                         numberOfLines={1}
+                        ellipsizeMode="tail"
                       >
-                        {place.name}
+                        {splitPlaceLabel(place.name).title}
                       </Text>
                     </Pressable>
                   ))}
@@ -2463,6 +2546,217 @@ export default function MapScreen() {
           )}
         </View>
       ) : null}
+      {/* Manage Single Saved Pinpoint Modal (replaces 5-button Android Alert) */}
+      <Modal
+        visible={Boolean(managePlaceTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setManagePlaceTarget(null)}
+      >
+        <Pressable
+          style={styles.wrapBackdrop}
+          onPress={() => setManagePlaceTarget(null)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.wrapCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
+              SAVED PINPOINT
+            </Text>
+            <Text
+              style={[KIP_TYPOGRAPHY.title2, { color: colors.text, marginTop: 4 }]}
+              numberOfLines={2}
+            >
+              {managePlaceTarget?.name ?? ''}
+            </Text>
+            {managePlaceTarget ? (
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.caption,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.textSecondary, marginTop: 2 },
+                ]}
+              >
+                {managePlaceTarget.coords.latitude.toFixed(5)},{' '}
+                {managePlaceTarget.coords.longitude.toFixed(5)}
+              </Text>
+            ) : null}
+            <View style={{ gap: KIP_SPACING.sm, marginTop: KIP_SPACING.md }}>
+              <TactileButton
+                label="Move Pinpoint"
+                variant="secondary"
+                size="md"
+                fullWidth
+                onPress={() => {
+                  if (!managePlaceTarget) return;
+                  const target = managePlaceTarget;
+                  setManagePlaceTarget(null);
+                  setPinpointCoords(target.coords);
+                  setPinpointPresetName(target.name);
+                  setPinpointLinkInput('');
+                  setPinpointMode(true);
+                  setRecenterNonce((n) => n + 1);
+                }}
+              />
+              <TactileButton
+                label="Rename"
+                variant="secondary"
+                size="md"
+                fullWidth
+                onPress={() => {
+                  if (!managePlaceTarget) return;
+                  const target = managePlaceTarget;
+                  setManagePlaceTarget(null);
+                  openSavePlaceModal(target.name, target.coords);
+                }}
+              />
+              <TactileButton
+                label="Open in Google Maps"
+                variant="secondary"
+                size="md"
+                fullWidth
+                onPress={() => {
+                  if (!managePlaceTarget) return;
+                  const coords = managePlaceTarget.coords;
+                  setManagePlaceTarget(null);
+                  void Linking.openURL(buildGoogleMapsUrl(coords)).catch(() => {
+                    setNotice('Could not open Google Maps on this device.');
+                  });
+                }}
+              />
+              <TactileButton
+                label="Delete Pinpoint"
+                variant="destructive"
+                size="md"
+                fullWidth
+                onPress={() => {
+                  if (!managePlaceTarget) return;
+                  const target = managePlaceTarget;
+                  setManagePlaceTarget(null);
+                  removeSavedPlace(target.id);
+                  setNotice(`Deleted "${splitPlaceLabel(target.name).title}".`);
+                }}
+              />
+              <TactileButton
+                label="Cancel"
+                variant="secondary"
+                size="md"
+                fullWidth
+                onPress={() => setManagePlaceTarget(null)}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Saved Pinpoints List Modal (from 3-dot menu) */}
+      <Modal
+        visible={savedListModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSavedListModalOpen(false)}
+      >
+        <Pressable
+          style={styles.wrapBackdrop}
+          onPress={() => setSavedListModalOpen(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.wrapCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                maxHeight: '75%',
+              },
+            ]}
+          >
+            <View style={styles.dragHeaderRow}>
+              <Text style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}>
+                Saved Pinpoints
+              </Text>
+              <TactilePressable
+                onPress={() => setSavedListModalOpen(false)}
+                accessibilityLabel="Close saved pinpoints"
+                contentStyle={styles.iconHit}
+              >
+                <CloseIcon size={18} color={colors.textSecondary} />
+              </TactilePressable>
+            </View>
+            {savedPlaces.filter((p) => !p.deletedAt).length === 0 ? (
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.body,
+                  { color: colors.textSecondary, marginTop: KIP_SPACING.md },
+                ]}
+              >
+                No saved pinpoints yet. Use + to add one.
+              </Text>
+            ) : (
+              <ScrollView style={{ marginTop: KIP_SPACING.sm }}>
+                {savedPlaces
+                  .filter((p) => !p.deletedAt)
+                  .map((place, idx) => (
+                    <View
+                      key={place.id}
+                      style={[
+                        styles.suggestionRow,
+                        {
+                          borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                          borderTopColor: colors.separator,
+                          paddingHorizontal: 0,
+                        },
+                      ]}
+                    >
+                      <Pressable
+                        onPress={() => {
+                          setSavedListModalOpen(false);
+                          void routeToDestination(
+                            { latitude: place.latitude, longitude: place.longitude },
+                            place.name,
+                          );
+                        }}
+                        style={{ flex: 1 }}
+                      >
+                        <Text
+                          style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]}
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                        >
+                          {splitPlaceLabel(place.name).title}
+                        </Text>
+                        <Text
+                          style={[
+                            KIP_TYPOGRAPHY.caption,
+                            KIP_TABULAR_NUMS,
+                            { color: colors.textSecondary },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}
+                        </Text>
+                      </Pressable>
+                      <TactileButton
+                        label="Delete"
+                        variant="destructive"
+                        size="sm"
+                        onPress={() => {
+                          removeSavedPlace(place.id);
+                          setNotice(`Deleted "${splitPlaceLabel(place.name).title}".`);
+                        }}
+                      />
+                    </View>
+                  ))}
+              </ScrollView>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Custom Pin Naming Modal */}
       <Modal
         visible={Boolean(saveModalTarget)}
@@ -2886,6 +3180,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    maxWidth: 148,
     paddingHorizontal: KIP_SPACING.md,
     paddingVertical: 7,
     borderRadius: KIP_RADII.pill,
