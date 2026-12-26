@@ -166,6 +166,20 @@ function isShortGoogleMapsUrl(raw: string): boolean {
   return /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(raw.trim());
 }
 
+function splitPlaceLabel(raw: string): { title: string; subtitle: string | null } {
+  const trimmed = raw.trim();
+  const commaIdx = trimmed.indexOf(',');
+  if (commaIdx <= 0) {
+    return { title: trimmed || 'Destination', subtitle: null };
+  }
+  const title = trimmed.slice(0, commaIdx).trim();
+  const subtitle = trimmed.slice(commaIdx + 1).trim();
+  return {
+    title: title || trimmed,
+    subtitle: subtitle || null,
+  };
+}
+
 export default function MapScreen() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
@@ -226,6 +240,7 @@ export default function MapScreen() {
   const [pinpointLinkInput, setPinpointLinkInput] = useState('');
   const [pinpointPresetName, setPinpointPresetName] = useState('');
   const [pinpointLinkBusy, setPinpointLinkBusy] = useState(false);
+  const [expandRouteTitle, setExpandRouteTitle] = useState(false);
   const [liveTimerMs, setLiveTimerMs] = useState(0);
   const lastOffRouteAlertAtRef = useRef(0);
 
@@ -598,7 +613,8 @@ export default function MapScreen() {
           // Enter Google Maps-style Route Preview (do NOT start navigation or timer until Start is pressed)
           navServiceRef.current.stopNavigation();
         }
-        setDestinationQuery(destName);
+        setDestinationQuery(splitPlaceLabel(destName).title);
+        setExpandRouteTitle(false);
         setInputFocused(false);
         Keyboard.dismiss();
         setActiveRoute(best, destName, destCoords, Boolean(options?.preserveNavigation));
@@ -1010,7 +1026,7 @@ export default function MapScreen() {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         setNotice(
           resolved.name
-            ? `Located "${resolved.name}".`
+            ? `Located "${splitPlaceLabel(resolved.name).title}".`
             : 'Located pinpoint from link.',
         );
       } finally {
@@ -1067,7 +1083,7 @@ export default function MapScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setNotice(
         resolved.name
-          ? `Located "${resolved.name}". Tap Save to keep it.`
+          ? `Located "${splitPlaceLabel(resolved.name).title}". Tap Save to keep it.`
           : 'Located pinpoint. Tap Save to keep it.',
       );
     } finally {
@@ -2004,7 +2020,14 @@ export default function MapScreen() {
                   { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
-                <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.accent }]}>
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.footnote,
+                    { color: colors.accent, flexShrink: 1 },
+                  ]}
+                  numberOfLines={2}
+                  ellipsizeMode="tail"
+                >
                   {jobError ?? notice}
                 </Text>
               </View>
@@ -2282,13 +2305,53 @@ export default function MapScreen() {
           ) : (
             <View style={styles.previewSheet}>
               <View style={styles.previewHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {activeDestinationName ?? 'Destination'}
-                  </Text>
+                <Pressable
+                  onPress={() => setExpandRouteTitle((v) => !v)}
+                  style={{ flex: 1 }}
+                  accessibilityLabel="Toggle full destination details"
+                >
+                  {(() => {
+                    const parsed = splitPlaceLabel(
+                      activeDestinationName ?? 'Destination',
+                    );
+                    return (
+                      <>
+                        <Text
+                          style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
+                          numberOfLines={expandRouteTitle ? 3 : 1}
+                          ellipsizeMode="tail"
+                        >
+                          {expandRouteTitle
+                            ? activeDestinationName ?? 'Destination'
+                            : parsed.title}
+                        </Text>
+                        {!expandRouteTitle && parsed.subtitle ? (
+                          <Text
+                            style={[
+                              KIP_TYPOGRAPHY.footnote,
+                              { color: colors.textSecondary, marginTop: 2 },
+                            ]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {parsed.subtitle}
+                          </Text>
+                        ) : null}
+                        {expandRouteTitle && activeDestinationCoords ? (
+                          <Text
+                            style={[
+                              KIP_TYPOGRAPHY.caption,
+                              KIP_TABULAR_NUMS,
+                              { color: colors.textSecondary, marginTop: 2 },
+                            ]}
+                          >
+                            {activeDestinationCoords.latitude.toFixed(5)},{' '}
+                            {activeDestinationCoords.longitude.toFixed(5)}
+                          </Text>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                   <Text
                     style={[
                       KIP_TYPOGRAPHY.subhead,
@@ -2299,7 +2362,7 @@ export default function MapScreen() {
                     {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
                     {activeRoute.calculatedOffline ? 'Offline estimate' : 'Road route'}
                   </Text>
-                </View>
+                </Pressable>
                 <TactilePressable
                   onPress={handleClearRoute}
                   accessibilityLabel="Close route preview"
@@ -2637,6 +2700,9 @@ const styles = StyleSheet.create({
     paddingVertical: KIP_SPACING.md,
   },
   noticeToast: {
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
     marginTop: KIP_SPACING.sm,
     borderRadius: KIP_RADII.sm,
     borderWidth: KIP_BORDER_WIDTH,
