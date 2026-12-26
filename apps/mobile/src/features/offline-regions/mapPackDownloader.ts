@@ -19,6 +19,7 @@ import {
   offlinePackDownloadedBytes,
   type OfflinePackProgress,
 } from './mapPackStatus';
+import { fetchOsmRoadGraphForBbox } from './osmRoadGraph';
 
 /**
  * Safety guards only. They never mark a pack ready; they report failure.
@@ -35,15 +36,16 @@ function getLocalGraphFilePath(regionId: string): string {
 }
 
 /**
- * Builds the routing graph on the device from the downloaded bbox. This uses
- * no network, so it works after the map tiles are downloaded and never depends
- * on a live OSM API. The graph is a deterministic local street grid.
+ * Builds and saves the offline routing graph for a downloaded radius.
+ * Attempts to fetch real OpenStreetMap roads via Overpass first (zero server cost),
+ * and falls back to the deterministic local grid if Overpass is unreachable.
  */
 export async function buildAndSaveLocalRoutingGraph(
   regionId: string,
   bbox: BoundingBox,
 ): Promise<OfflineRoutingGraph> {
-  const graph = buildLocalRoutingGraphForBbox(regionId, bbox);
+  const osmGraph = await fetchOsmRoadGraphForBbox(regionId, bbox).catch(() => null);
+  const graph = osmGraph ?? buildLocalRoutingGraphForBbox(regionId, bbox);
 
   try {
     if (FileSystem.documentDirectory) {

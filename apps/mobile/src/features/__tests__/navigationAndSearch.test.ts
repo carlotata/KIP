@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePhotonFeature } from '../offline-regions/placeSearch';
 import { parseOsrmRoute } from '../navigation/roadRouter';
 import { computeLiveNavProgress } from '../navigation/liveNavProgress';
+import { parseOsmRoadGraph } from '../offline-regions/osmRoadGraph';
 
 describe('placeSearch - parsePhotonFeature', () => {
   it('parses a Photon GeoJSON feature with name, street, city, and coordinates', () => {
@@ -167,5 +168,34 @@ describe('computeLiveNavProgress', () => {
     expect(done.arrived).toBe(true);
     expect(done.remainingDistanceMeters).toBe(0);
     expect(done.activeInstruction).toBe('Arrived at Park');
+  });
+});
+
+describe('parseOsmRoadGraph', () => {
+  it('builds a bidirectional kip-graph-v1 road graph with street names from Overpass elements', () => {
+    const graph = parseOsmRoadGraph(
+      'local_cebu',
+      { minLat: 10.30, minLng: 123.87, maxLat: 10.33, maxLng: 123.90 },
+      {
+        elements: [
+          { type: 'node', id: 1, lat: 10.310, lon: 123.880 },
+          { type: 'node', id: 2, lat: 10.312, lon: 123.880 },
+          { type: 'node', id: 3, lat: 10.312, lon: 123.882 },
+          {
+            type: 'way',
+            id: 100,
+            nodes: [1, 2, 3],
+            tags: { highway: 'residential', name: 'Osmeña Blvd' },
+          },
+        ],
+      },
+    );
+
+    expect(graph).not.toBeNull();
+    expect(graph?.format).toBe('kip-graph-v1');
+    expect(graph?.nodes).toHaveLength(3);
+    expect(graph?.edges).toHaveLength(4); // 2 segments * 2 directions
+    expect(graph?.edges[0]?.streetName).toBe('Osmeña Blvd');
+    expect(graph?.edges[0]?.allowedProfiles).toEqual(['walking', 'cycling', 'driving']);
   });
 });

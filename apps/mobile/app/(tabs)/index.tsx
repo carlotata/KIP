@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
+import * as Speech from 'expo-speech';
 import type { ActivityRecord, Coordinates } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
@@ -149,6 +150,8 @@ export default function MapScreen() {
   const [areaSearchResults, setAreaSearchResults] = useState<PlaceSearchResult[]>([]);
   const [onlineCandidates, setOnlineCandidates] = useState<CandidateDestination[]>([]);
   const [routingBusy, setRoutingBusy] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const lastSpokenRef = useRef<string | null>(null);
 
   // The download job lives outside the screen, so it continues in the background.
   const jobStatus = useDownloadJob((s) => s.status);
@@ -266,6 +269,42 @@ export default function MapScreen() {
         : null,
     [activeDestinationName, activeRoute, currentLocation],
   );
+
+  // Offline spoken turn-by-turn guidance via native device TTS (expo-speech)
+  useEffect(() => {
+    if (!isNavigating || !voiceEnabled || !liveNav?.activeInstruction) {
+      if (!isNavigating) {
+        lastSpokenRef.current = null;
+        try {
+          void Speech.stop();
+        } catch {
+          // ignore on unsupported simulators
+        }
+      }
+      return;
+    }
+
+    const spokenKey = liveNav.arrived
+      ? `arrived:${liveNav.activeInstruction}`
+      : liveNav.activeInstruction;
+
+    if (lastSpokenRef.current === spokenKey) return;
+    lastSpokenRef.current = spokenKey;
+
+    const spokenText =
+      !liveNav.arrived &&
+      liveNav.distanceToNextTurnMeters != null &&
+      liveNav.distanceToNextTurnMeters >= 30
+        ? `In ${formatDistance(liveNav.distanceToNextTurnMeters, units)}, ${liveNav.activeInstruction}`
+        : liveNav.activeInstruction;
+
+    try {
+      void Speech.stop();
+      Speech.speak(spokenText, { rate: 1.0, pitch: 1.0 });
+    } catch {
+      // ignore on unsupported simulators
+    }
+  }, [isNavigating, liveNav, units, voiceEnabled]);
 
   // Intercept Android hardware back to dismiss inline overlays before exiting
   useEffect(() => {
@@ -1085,6 +1124,28 @@ export default function MapScreen() {
                     : `To ${activeDestinationName ?? 'Destination'}`}
               </Text>
             </View>
+            <Pressable
+              onPress={() => {
+                setVoiceEnabled((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    try {
+                      void Speech.stop();
+                    } catch {
+                      // ignore
+                    }
+                  }
+                  return next;
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={voiceEnabled ? 'Mute voice guidance' : 'Unmute voice guidance'}
+              style={styles.voiceTogglePill}
+            >
+              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.onPrimary }]}>
+                {voiceEnabled ? 'VOICE' : 'MUTED'}
+              </Text>
+            </Pressable>
           </View>
         ) : (
           /* Single Clean Floating Search Pill (Google Maps Style) */
@@ -1501,6 +1562,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  voiceTogglePill: {
+    paddingHorizontal: KIP_SPACING.sm,
+    paddingVertical: 6,
+    borderRadius: KIP_RADII.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   reticleCenter: {
     ...StyleSheet.absoluteFillObject,
