@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Network from 'expo-network';
@@ -37,6 +38,14 @@ function RootNavigator() {
   const { colors } = useKipTheme();
   const router = useRouter();
   const segments = useSegments();
+  const [privacyShieldVisible, setPrivacyShieldVisible] = useState(false);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      setPrivacyShieldVisible(nextState !== 'active');
+    });
+    return () => sub.remove();
+  }, []);
 
   const hydrated = useKipStore((s) => s.hydrated);
   const onboardingCompleted = useKipStore((s) => s.onboardingCompleted);
@@ -154,6 +163,30 @@ function RootNavigator() {
           void snoozeUpdatePrompt();
         }}
       />
+      {privacyShieldVisible ? (
+        <View
+          style={[
+            StyleSheet.absoluteFillObject,
+            {
+              backgroundColor: colors.background,
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 999,
+            },
+          ]}
+        >
+          <Text
+            style={{
+              fontFamily: 'SpaceGrotesk_700Bold',
+              fontSize: 28,
+              color: colors.primary,
+              letterSpacing: 4,
+            }}
+          >
+            KIP
+          </Text>
+        </View>
+      ) : null}
     </>
   );
 }

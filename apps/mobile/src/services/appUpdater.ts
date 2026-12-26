@@ -147,6 +147,17 @@ export async function cancelApkUpdateDownload(): Promise<void> {
   }
 }
 
+const TRUSTED_APK_HOST_RE = /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
+
+export function isTrustedApkDownloadUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' && TRUSTED_APK_HOST_RE.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Downloads the release APK into app cache and invokes Android's in-place
  * package installer so users upgrade without uninstalling or losing SQLite data.
@@ -155,6 +166,10 @@ export async function downloadAndInstallApkUpdate(
   apkUrl: string,
   onProgress: (fraction: number) => void,
 ): Promise<{ ok: boolean; localUri?: string; error?: string }> {
+  if (!isTrustedApkDownloadUrl(apkUrl)) {
+    return { ok: false, error: 'Blocked untrusted APK download host.' };
+  }
+
   if (Platform.OS !== 'android') {
     await Linking.openURL(apkUrl);
     return { ok: true };
