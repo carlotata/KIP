@@ -143,6 +143,14 @@ export default function MapScreen() {
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [recenterNonce, setRecenterNonce] = useState(0);
+  const [resetHeadingNonce, setResetHeadingNonce] = useState(0);
+  const [waypoints, setWaypoints] = useState<Coordinates[]>([]);
+  const [saveModalTarget, setSaveModalTarget] = useState<{
+    defaultName: string;
+    coords: Coordinates;
+  } | null>(null);
+  const [savePlaceName, setSavePlaceName] = useState('');
+  const [savePlaceLabel, setSavePlaceLabel] = useState<'home' | 'work' | 'custom'>('custom');
   const [liveTimerMs, setLiveTimerMs] = useState(0);
   const lastOffRouteAlertAtRef = useRef(0);
 
@@ -703,34 +711,48 @@ export default function MapScreen() {
     routeToDestination,
   ]);
 
-  const handleSaveDestinationPlace = useCallback(
-    (name: string, coords: Coordinates) => {
-      const exists = savedPlaces.some(
-        (p) => !p.deletedAt && p.name.toLowerCase() === name.toLowerCase(),
-      );
-      if (exists) {
-        setNotice(`${name} is already saved.`);
-        return;
-      }
-      const now = Date.now();
-      addSavedPlace({
-        id: `place_${now}`,
-        userId,
-        name,
-        label: 'custom',
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        address: null,
-        notes: 'Saved from Map',
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-      });
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setNotice(`Saved "${name}" to Places.`);
-    },
-    [addSavedPlace, savedPlaces, userId],
-  );
+  const openSavePlaceModal = useCallback((defaultName: string, coords: Coordinates) => {
+    const cleanDefault = defaultName.startsWith('Pin (') ? '' : defaultName;
+    setSavePlaceName(cleanDefault);
+    setSavePlaceLabel('custom');
+    setSaveModalTarget({ defaultName, coords });
+  }, []);
+
+  const confirmSavePlace = useCallback(() => {
+    if (!saveModalTarget) return;
+    const finalName =
+      savePlaceName.trim() ||
+      (savePlaceLabel === 'home'
+        ? 'Home'
+        : savePlaceLabel === 'work'
+          ? 'Work'
+          : saveModalTarget.defaultName);
+    const exists = savedPlaces.some(
+      (p) => !p.deletedAt && p.name.toLowerCase() === finalName.toLowerCase(),
+    );
+    if (exists) {
+      setNotice(`${finalName} is already saved.`);
+      setSaveModalTarget(null);
+      return;
+    }
+    const now = Date.now();
+    addSavedPlace({
+      id: `place_${now}`,
+      userId,
+      name: finalName,
+      label: savePlaceLabel,
+      latitude: saveModalTarget.coords.latitude,
+      longitude: saveModalTarget.coords.longitude,
+      address: null,
+      notes: 'Saved from Map',
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setNotice(`Saved "${finalName}" to Places.`);
+    setSaveModalTarget(null);
+  }, [addSavedPlace, saveModalTarget, savePlaceLabel, savePlaceName, savedPlaces, userId]);
 
   const handleSubmitDestinationText = () => {
     if (!hasDownloadedMap) {
@@ -995,6 +1017,7 @@ export default function MapScreen() {
       <KipMapCanvas
         currentLocation={currentLocation}
         destinationCoords={activeDestinationCoords}
+        waypoints={waypoints}
         savedPlaces={savedPlaces}
         activeRoute={activeRoute}
         previewBbox={previewBbox}
@@ -1009,6 +1032,7 @@ export default function MapScreen() {
             : undefined
         }
         recenterNonce={recenterNonce}
+        resetHeadingNonce={resetHeadingNonce}
         offlineStyle={offlineStyle}
         navigationMode={isNavigating}
         onCenterChange={downloadMode ? setDragCenter : undefined}
@@ -1268,17 +1292,36 @@ export default function MapScreen() {
               ) : null}
             </View>
 
-            {/* Quick Saved Places Chips (Google Maps Home / Work / Saved) */}
-            {!activeRoute && !inputFocused && savedPlaces.filter((p) => !p.deletedAt).length > 0 ? (
+            {/* Quick Saved Places & Offline POI Category Chips */}
+            {!activeRoute && !inputFocused ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={styles.savedChipsRow}
               >
+                {waypoints.length > 0 ? (
+                  <Pressable
+                    onPress={() => {
+                      setWaypoints([]);
+                      setNotice('Cleared pinned stops.');
+                    }}
+                    style={[
+                      styles.savedChip,
+                      {
+                        backgroundColor: colors.dangerMuted,
+                        borderColor: colors.danger,
+                      },
+                    ]}
+                  >
+                    <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.danger }]}>
+                      Clear Pins ({waypoints.length})
+                    </Text>
+                  </Pressable>
+                ) : null}
                 {savedPlaces
                   .filter((p) => !p.deletedAt)
-                  .slice(0, 6)
+                  .slice(0, 5)
                   .map((place) => (
                     <Pressable
                       key={place.id}
@@ -1307,6 +1350,30 @@ export default function MapScreen() {
                       </Text>
                     </Pressable>
                   ))}
+                {(['Food', 'Hospital', 'Gas', 'Park'] as const).map((cat) => (
+                  <Pressable
+                    key={cat}
+                    onPress={() => {
+                      setDestinationQuery(cat);
+                      setInputFocused(true);
+                    }}
+                    style={({ pressed }) => [
+                      styles.savedChip,
+                      {
+                        backgroundColor: pressed
+                          ? colors.surfacePressed
+                          : colors.surface,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}
+                    >
+                      {cat}
+                    </Text>
+                  </Pressable>
+                ))}
               </ScrollView>
             ) : null}
 
@@ -1400,6 +1467,17 @@ export default function MapScreen() {
               <DownloadIcon size={20} color={colors.text} />
             </TactilePressable>
           ) : null}
+          <TactilePressable
+            onPress={() => setResetHeadingNonce((n) => n + 1)}
+            haptic="light"
+            accessibilityLabel="Reset map north-up and auto-center"
+            contentStyle={[
+              styles.mapFab,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.text }]}>N</Text>
+          </TactilePressable>
           <TactilePressable
             onPress={() => void acquireCurrentLocation()}
             haptic="light"
@@ -1556,12 +1634,23 @@ export default function MapScreen() {
                 />
                 {activeDestinationCoords ? (
                   <TactileButton
+                    label={waypoints.length > 0 ? `+Pin (${waypoints.length})` : '+Pin'}
+                    variant="secondary"
+                    size="lg"
+                    onPress={() => {
+                      setWaypoints((prev) => [...prev, activeDestinationCoords]);
+                      setNotice(`Pinned stop #${waypoints.length + 1} on map.`);
+                    }}
+                  />
+                ) : null}
+                {activeDestinationCoords ? (
+                  <TactileButton
                     label="Save"
                     variant="secondary"
                     size="lg"
                     icon={<PinIcon size={16} color={colors.primary} />}
                     onPress={() =>
-                      handleSaveDestinationPlace(
+                      openSavePlaceModal(
                         activeDestinationName ?? 'Saved Pin',
                         activeDestinationCoords,
                       )
@@ -1573,6 +1662,100 @@ export default function MapScreen() {
           )}
         </View>
       ) : null}
+      {/* Custom Pin Naming Modal */}
+      <Modal
+        visible={Boolean(saveModalTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSaveModalTarget(null)}
+      >
+        <View style={styles.wrapBackdrop}>
+          <View
+            style={[
+              styles.wrapCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
+              SAVE PLACE
+            </Text>
+            <Text
+              style={[KIP_TYPOGRAPHY.title2, { color: colors.text, marginTop: 4 }]}
+            >
+              Name this location
+            </Text>
+            <TextInput
+              value={savePlaceName}
+              onChangeText={setSavePlaceName}
+              placeholder="e.g. Home, Work, Gym, Parked Car"
+              placeholderTextColor={colors.textTertiary}
+              returnKeyType="done"
+              onSubmitEditing={confirmSavePlace}
+              style={[
+                KIP_TYPOGRAPHY.body,
+                styles.inlineSearchRow,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                  marginTop: KIP_SPACING.md,
+                },
+              ]}
+            />
+            <View style={[styles.wrapActionsRow, { marginTop: KIP_SPACING.sm }]}>
+              {(['home', 'work', 'custom'] as const).map((lbl) => (
+                <Pressable
+                  key={lbl}
+                  onPress={() => {
+                    setSavePlaceLabel(lbl);
+                    if (!savePlaceName.trim() && lbl !== 'custom') {
+                      setSavePlaceName(lbl === 'home' ? 'Home' : 'Work');
+                    }
+                  }}
+                  style={[
+                    styles.savedChip,
+                    {
+                      backgroundColor:
+                        savePlaceLabel === lbl ? colors.primary : colors.background,
+                      borderColor:
+                        savePlaceLabel === lbl ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.footnote,
+                      {
+                        color:
+                          savePlaceLabel === lbl ? colors.onPrimary : colors.text,
+                      },
+                    ]}
+                  >
+                    {lbl === 'home' ? 'Home' : lbl === 'work' ? 'Work' : 'Favorite'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={[styles.wrapActionsRow, { marginTop: KIP_SPACING.lg }]}>
+              <TactileButton
+                label="Cancel"
+                variant="secondary"
+                size="md"
+                onPress={() => setSaveModalTarget(null)}
+                style={{ flex: 1 }}
+              />
+              <TactileButton
+                label="Save"
+                variant="primary"
+                size="md"
+                onPress={confirmSavePlace}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Strava-Style Trip Wrap-Up Modal */}
       <Modal
         visible={Boolean(tripSummary)}
@@ -1630,7 +1813,7 @@ export default function MapScreen() {
                   icon={<PinIcon size={15} color={colors.primary} />}
                   onPress={() => {
                     if (tripSummary.destinationCoords) {
-                      handleSaveDestinationPlace(
+                      openSavePlaceModal(
                         tripSummary.destinationName,
                         tripSummary.destinationCoords,
                       );

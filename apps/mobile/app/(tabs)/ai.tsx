@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -69,11 +70,14 @@ export default function KipAiScreen() {
 
   const messages = useKipStore((s) => s.messages);
   const appendMessage = useKipStore((s) => s.appendMessage);
+  const clearMessages = useKipStore((s) => s.clearMessages);
   const loadedAiModelId = useKipStore((s) => s.loadedAiModelId);
   const activities = useKipStore((s) => s.activities);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
   const offlineDestinations = useKipStore((s) => s.offlineDestinations);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
+  const addSavedPlace = useKipStore((s) => s.addSavedPlace);
+  const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
   const currentLocation = useKipStore((s) => s.currentLocation);
   const units = useKipStore((s) => s.settings.units);
   const setPendingDestination = useKipStore((s) => s.setPendingDestination);
@@ -178,6 +182,53 @@ export default function KipAiScreen() {
 
       setThinking(true);
       try {
+        // Smart Chat Tool 1: "Save my current location as <name>" / "Save parked car"
+        const saveMatch = text.match(
+          /^save\s+(?:my\s+)?(?:current\s+location|location|here|spot)?\s*(?:as\s+)?(.+)$/i,
+        );
+        if (saveMatch && currentLocation) {
+          const placeName = saveMatch[1]?.trim() || 'Saved Spot';
+          const nowTs = Date.now();
+          addSavedPlace({
+            id: `place_${nowTs}`,
+            userId,
+            name: placeName,
+            label: 'custom',
+            latitude: currentLocation.latitude,
+            longitude: currentLocation.longitude,
+            address: null,
+            notes: 'Saved via KIP Guide',
+            createdAt: nowTs,
+            updatedAt: nowTs,
+            deletedAt: null,
+          });
+          appendMessage({
+            id: `m_a_${Date.now()}`,
+            conversationId: 'default',
+            role: 'assistant',
+            content: `Saved your current GPS location as "${placeName}". You can now tap it directly from the Map chips.`,
+            toolCallsUsed: [],
+            modelId: loadedAiModelId,
+            createdAt: Date.now(),
+          });
+          return;
+        }
+
+        // Smart Chat Tool 2: "Start timer" / "Start walking/running"
+        if (/^start\s+(a\s+)?(timer|walk|walking|run|running|ride|cycling|trip)/i.test(text)) {
+          appendMessage({
+            id: `m_a_${Date.now()}`,
+            conversationId: 'default',
+            role: 'assistant',
+            content: 'Opening the Record Timer tab so you can start your GPS session.',
+            toolCallsUsed: [],
+            modelId: loadedAiModelId,
+            createdAt: Date.now(),
+          });
+          router.push('/(tabs)/record');
+          return;
+        }
+
         const contextSummary = JSON.stringify({
           activitiesCount: activities.length,
           downloadedMaps: offlineRegions
@@ -394,6 +445,41 @@ export default function KipAiScreen() {
                   : 'OFFLINE · INTELLIGENT GUIDE'}
             </Text>
           </View>
+          {messages.length > 0 ? (
+            <Pressable
+              onPress={() => {
+                Alert.alert(
+                  'Clear chat history?',
+                  'This deletes your local KIP Guide messages on this device.',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Clear',
+                      style: 'destructive',
+                      onPress: () => {
+                        clearMessages();
+                        setPlaceCardsByMsgId({});
+                      },
+                    },
+                  ],
+                );
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear local chat history"
+              style={[
+                styles.clearChatBtn,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+                CLEAR
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -584,6 +670,12 @@ const styles = StyleSheet.create({
   headerTitleCol: {
     flex: 1,
     minWidth: 0,
+  },
+  clearChatBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: KIP_BORDER_WIDTH,
   },
   quickKicker: {
     alignSelf: 'flex-start',

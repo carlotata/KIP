@@ -3,6 +3,7 @@ import { parsePhotonFeature } from '../offline-regions/placeSearch';
 import { parseOsrmRoute } from '../navigation/roadRouter';
 import { computeLiveNavProgress } from '../navigation/liveNavProgress';
 import { parseOsmRoadGraph } from '../offline-regions/osmRoadGraph';
+import { buildActivityGpx } from '../tracking/gpxExport';
 
 describe('placeSearch - parsePhotonFeature', () => {
   it('parses a Photon GeoJSON feature with name, street, city, and coordinates', () => {
@@ -197,5 +198,43 @@ describe('parseOsmRoadGraph', () => {
     expect(graph?.edges).toHaveLength(4); // 2 segments * 2 directions
     expect(graph?.edges[0]?.streetName).toBe('Osmeña Blvd');
     expect(graph?.edges[0]?.allowedProfiles).toEqual(['walking', 'cycling', 'driving']);
+  });
+});
+
+describe('buildActivityGpx', () => {
+  it('generates valid GPX 1.1 XML with escaped title and trackpoints', () => {
+    const gpx = buildActivityGpx({
+      id: 'act_1',
+      userId: null,
+      title: 'Cebu & Mactan Run',
+      type: 'running',
+      status: 'completed',
+      visibility: 'private',
+      startedAt: Date.UTC(2026, 0, 1, 8, 0, 0),
+      endedAt: Date.UTC(2026, 0, 1, 8, 30, 0),
+      distanceMeters: 5000,
+      elapsedDurationMs: 1_800_000,
+      movingDurationMs: 1_750_000,
+      averageSpeedMps: 2.8,
+      maxSpeedMps: 3.5,
+      elevationGainMeters: 40,
+      elevationLossMeters: 35,
+      startLat: 10.31,
+      startLng: 123.88,
+      endLat: 10.32,
+      endLng: 123.89,
+      destinationId: null,
+      arrivedAtDestination: false,
+      routePolyline: null,
+      notes: null,
+      updatedAt: Date.now(),
+      deletedAt: null,
+      syncVersion: 1,
+    });
+
+    expect(gpx).toContain('<gpx version="1.1"');
+    expect(gpx).toContain('<name>Cebu &amp; Mactan Run</name>');
+    expect(gpx).toContain('lat="10.310000" lon="123.880000"');
+    expect(gpx).toContain('lat="10.320000" lon="123.890000"');
   });
 });

@@ -17,6 +17,7 @@ import type {
 import { DEFAULT_ARRIVAL_CONFIG } from '@kip/activity-core';
 import { CURATED_GGUF_MODELS } from '../features/ai/deviceCapability';
 import {
+  clearAllMessagesInDb,
   deletePrivacyZone,
   persistActivity,
   persistKeyValue,
@@ -86,6 +87,7 @@ export interface KipAppState {
   pendingDestination: { name: string; coords: Coordinates } | null;
   setPendingDestination: (dest: { name: string; coords: Coordinates } | null) => void;
   appendMessage: (msg: ChatMessage) => void;
+  clearMessages: () => void;
   setAiModels: (models: AIModelSpec[]) => void;
   updateAiModel: (modelId: string, patch: Partial<AIModelSpec>) => void;
   setLoadedAiModel: (modelId: string | null) => void;
@@ -300,6 +302,10 @@ export const useKipStore = create<KipAppState>((set) => ({
       void persistMessage(msg).catch(() => {});
       return { messages: [...s.messages, msg] };
     }),
+  clearMessages: () => {
+    void clearAllMessagesInDb().catch(() => {});
+    set({ messages: [] });
+  },
   setAiModels: (aiModels) => set({ aiModels }),
   updateAiModel: (modelId, patch) =>
     set((s) => ({

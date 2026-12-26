@@ -11,6 +11,8 @@ MapLibreGL.setAccessToken(null);
 export interface KipMapCanvasProps {
   currentLocation: Coordinates | null;
   destinationCoords?: Coordinates | null;
+  /** Optional multi-pin waypoints rendered as distinct stops on the map. */
+  waypoints?: Coordinates[];
   savedPlaces?: SavedPlace[];
   activeRoute?: RouteResult | null;
   /** Optional bounding box drawn live on the map when framing a radius download. */
@@ -19,6 +21,8 @@ export interface KipMapCanvasProps {
   cameraCenter?: Coordinates | null;
   zoomLevel?: number;
   recenterNonce?: number;
+  /** Increment to reset bearing/pitch to 0 (North-up 2D) and center on user. */
+  resetHeadingNonce?: number;
   offlineStyleUrl?: string | null;
   /** Style JSON loaded from the device for a downloaded region. */
   offlineStyle?: Record<string, unknown> | null;
@@ -38,21 +42,25 @@ export interface KipMapCanvasProps {
 export function KipMapCanvas({
   currentLocation,
   destinationCoords,
+  waypoints = [],
   savedPlaces = [],
   activeRoute = null,
   previewBbox = null,
   cameraCenter = null,
   zoomLevel,
   recenterNonce = 0,
+  resetHeadingNonce = 0,
   offlineStyleUrl,
   offlineStyle = null,
   navigationMode = false,
   onCenterChange,
   onMapTap,
 }: KipMapCanvasProps) {
-  const { colors } = useKipTheme();
+  const { colors, isDark } = useKipTheme();
   const cameraRef = useRef<MapLibreGL.CameraRef>(null);
-  const styleURL = offlineStyleUrl || MAP_STYLE_URL;
+  const styleURL =
+    offlineStyleUrl ||
+    (isDark ? 'https://tiles.openfreemap.org/styles/dark' : MAP_STYLE_URL);
   const resolvedStyle = offlineStyle ?? styleURL;
 
   const resolvedCenter = useMemo<[number, number]>(() => {
@@ -85,6 +93,18 @@ export function KipMapCanvas({
       animationDuration: 600,
     });
   }, [recenterNonce, navigationMode]);
+
+  useEffect(() => {
+    if (resetHeadingNonce === 0) return;
+    cameraRef.current?.setCamera({
+      centerCoordinate: latestCenterRef.current,
+      zoomLevel: 15,
+      heading: 0,
+      pitch: 0,
+      animationMode: 'flyTo',
+      animationDuration: 500,
+    });
+  }, [resetHeadingNonce]);
 
   const prevZoomRef = useRef<number | undefined>(zoomLevel);
   useEffect(() => {
@@ -148,6 +168,22 @@ export function KipMapCanvas({
     };
   }, [destinationCoords]);
 
+  const waypointsGeoJson = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: waypoints.map((pt, idx) => ({
+        type: 'Feature' as const,
+        id: `kip-wp-${idx}`,
+        properties: { index: idx + 1 },
+        geometry: {
+          type: 'Point' as const,
+          coordinates: [pt.longitude, pt.latitude],
+        },
+      })),
+    }),
+    [waypoints],
+  );
+
   const savedPlacesGeoJson = useMemo(
     () => ({
       type: 'FeatureCollection' as const,
@@ -206,6 +242,8 @@ export function KipMapCanvas({
         logoEnabled={false}
         attributionEnabled
         compassEnabled
+        compassViewPosition={1}
+        compassViewMargins={{ x: 16, y: 124 }}
         pitchEnabled
         rotateEnabled
         onRegionDidChange={extractCenter}
@@ -281,6 +319,20 @@ export function KipMapCanvas({
                 circleRadius: 6,
                 circleColor: colors.secondary,
                 circleStrokeWidth: 2,
+                circleStrokeColor: '#FFFFFF',
+              }}
+            />
+          </MapLibreGL.ShapeSource>
+        ) : null}
+
+        {waypointsGeoJson.features.length > 0 ? (
+          <MapLibreGL.ShapeSource id="kip-waypoints-source" shape={waypointsGeoJson}>
+            <MapLibreGL.CircleLayer
+              id="kip-waypoints-circles"
+              style={{
+                circleRadius: 7,
+                circleColor: colors.primary,
+                circleStrokeWidth: 2.5,
                 circleStrokeColor: '#FFFFFF',
               }}
             />

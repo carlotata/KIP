@@ -441,3 +441,9 @@ export async function softDeleteActivity(activityId: string): Promise<void> {
     .set({ deletedAt: now, updatedAt: now })
     .where(eq(activities.id, activityId));
 }
+
+export async function clearAllMessagesInDb(): Promise<void> {
+  const db = safeDb();
+  if (!db) return;
+  await db.delete(messages);
+}
