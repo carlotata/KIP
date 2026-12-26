@@ -1,54 +1,104 @@
 {
   "schemaVersion": 1,
-  "updatedAt": 1798218000000,
+  "updatedAt": 1798250000000,
   "regions": [
     {
-      "id": "metro-manila",
-      "name": "Metro Manila",
+      "id": "ph-cebu",
+      "name": "Philippines — Cebu",
       "countryCode": "PH",
-      "description": "Offline vector map tiles and A* walking/cycling/hiking routing graph for Metro Manila.",
+      "description": "Metro Cebu, Mandaue, Lapu-Lapu, Talisay & Busay offline vector tiles and A* road routing.",
       "bbox": {
-        "minLat": 14.35,
-        "minLng": 120.90,
-        "maxLat": 14.78,
-        "maxLng": 121.15
+        "minLat": 10.21,
+        "minLng": 123.82,
+        "maxLat": 10.42,
+        "maxLng": 124.04
       },
       "attribution": "© OpenStreetMap contributors",
       "license": "ODbL",
-      "version": "1.0.0",
-      "supportedRoutingModes": ["walking", "cycling", "hiking"],
+      "version": "1.1.0",
+      "supportedRoutingModes": ["walking", "cycling", "driving"],
       "resources": [
         {
-          "id": "metro-manila-tiles",
-          "regionId": "metro-manila",
+          "id": "ph-cebu-tiles",
+          "regionId": "ph-cebu",
           "type": "map_tiles",
-          "version": "1.0.0",
-          "format": "pmtiles",
-          "downloadUrl": "https://github.com/carlotata/KIP/releases/download/regions-v1/metro-manila.pmtiles",
+          "version": "1.1.0",
+          "format": "maplibre-offline-pack",
+          "downloadUrl": "https://tiles.openfreemap.org/styles/positron",
           "localPath": null,
-          "expectedBytes": 0,
+          "expectedBytes": 18400000,
           "downloadedBytes": 0,
-          "expectedSha256": "REPLACE_WITH_REAL_SHA256",
+          "expectedSha256": "LOCAL_MAPLIBRE_PACK",
           "verifiedSha256": null,
           "status": "not_downloaded",
           "errorMessage": null,
-          "updatedAt": 1798218000000
+          "updatedAt": 1798250000000
         },
         {
-          "id": "metro-manila-graph",
-          "regionId": "metro-manila",
+          "id": "ph-cebu-graph",
+          "regionId": "ph-cebu",
           "type": "routing_graph",
-          "version": "1.0.0",
+          "version": "1.1.0",
           "format": "kip-graph-v1",
-          "downloadUrl": "https://github.com/carlotata/KIP/releases/download/regions-v1/metro-manila-graph.json",
+          "downloadUrl": "local://kip-graph/ph-cebu",
           "localPath": null,
-          "expectedBytes": 0,
+          "expectedBytes": 1200000,
           "downloadedBytes": 0,
-          "expectedSha256": "REPLACE_WITH_REAL_SHA256",
+          "expectedSha256": "LOCAL_BUNDLED_GRAPH",
           "verifiedSha256": null,
           "status": "not_downloaded",
           "errorMessage": null,
-          "updatedAt": 1798218000000
+          "updatedAt": 1798250000000
+        }
+      ]
+    },
+    {
+      "id": "ph-metro-manila",
+      "name": "Philippines — Metro Manila",
+      "countryCode": "PH",
+      "description": "Metro Manila offline vector map tiles and A* road routing graph.",
+      "bbox": {
+        "minLat": 14.47,
+        "minLng": 120.94,
+        "maxLat": 14.70,
+        "maxLng": 121.10
+      },
+      "attribution": "© OpenStreetMap contributors",
+      "license": "ODbL",
+      "version": "1.1.0",
+      "supportedRoutingModes": ["walking", "cycling", "driving"],
+      "resources": [
+        {
+          "id": "ph-manila-tiles",
+          "regionId": "ph-metro-manila",
+          "type": "map_tiles",
+          "version": "1.1.0",
+          "format": "maplibre-offline-pack",
+          "downloadUrl": "https://tiles.openfreemap.org/styles/positron",
+          "localPath": null,
+          "expectedBytes": 24500000,
+          "downloadedBytes": 0,
+          "expectedSha256": "LOCAL_MAPLIBRE_PACK",
+          "verifiedSha256": null,
+          "status": "not_downloaded",
+          "errorMessage": null,
+          "updatedAt": 1798250000000
+        },
+        {
+          "id": "ph-manila-graph",
+          "regionId": "ph-metro-manila",
+          "type": "routing_graph",
+          "version": "1.1.0",
+          "format": "kip-graph-v1",
+          "downloadUrl": "local://kip-graph/ph-metro-manila",
+          "localPath": null,
+          "expectedBytes": 1600000,
+          "downloadedBytes": 0,
+          "expectedSha256": "LOCAL_BUNDLED_GRAPH",
+          "verifiedSha256": null,
+          "status": "not_downloaded",
+          "errorMessage": null,
+          "updatedAt": 1798250000000
         }
       ]
     }

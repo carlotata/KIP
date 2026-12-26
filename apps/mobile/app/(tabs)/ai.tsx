@@ -4,6 +4,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -15,10 +16,8 @@ import type { ChatMessage } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
   KIP_BORDER_WIDTH,
-  KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
-  KIP_TABULAR_NUMS,
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
@@ -26,46 +25,17 @@ import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import { useKipStore } from '../../src/store/useKipStore';
 import { KipMascot } from '../../src/components/KipMascot';
 import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
-import {
-  ActivityIcon,
-  ArrowUpIcon,
-  CpuIcon,
-  LayersIcon,
-  SparkleAiIcon,
-  StopIcon,
-  WifiOffIcon,
-} from '../../src/components/KipIcons';
-import {
-  InsetGroupedSection,
-  InsetRow,
-  KipSkeleton,
-  TactilePressable,
-} from '../../src/components/KipUI';
+import { ArrowUpIcon, CpuIcon, StopIcon } from '../../src/components/KipIcons';
+import { TactilePressable } from '../../src/components/KipUI';
 
-const SUGGESTED_PROMPTS = [
-  {
-    text: 'Summarize my recent activities',
-    kind: 'activity' as const,
-  },
-  {
-    text: 'Which offline regions are navigation-ready?',
-    kind: 'maps' as const,
-  },
-  {
-    text: 'Explain my weekly distance progress',
-    kind: 'ai' as const,
-  },
+const QUICK_QUESTIONS = [
+  'How far did I travel this week?',
+  'Which local map areas are downloaded?',
+  'Summarize my saved trips',
 ];
 
-function formatMessageTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
 export default function KipAiScreen() {
-  const { colors, floatingShadow } = useKipTheme();
+  const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const engineRef = useRef(getSharedLocalAiEngine());
@@ -76,7 +46,6 @@ export default function KipAiScreen() {
   const messages = useKipStore((s) => s.messages);
   const appendMessage = useKipStore((s) => s.appendMessage);
   const loadedAiModelId = useKipStore((s) => s.loadedAiModelId);
-  const isOffline = useKipStore((s) => s.isOffline);
   const activities = useKipStore((s) => s.activities);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
 
@@ -103,8 +72,7 @@ export default function KipAiScreen() {
       try {
         const contextSummary = JSON.stringify({
           activitiesCount: activities.length,
-          offlineRegionsCount: offlineRegions.length,
-          navigationReadyRegions: offlineRegions
+          downloadedMaps: offlineRegions
             .filter((r) => r.navigationReady)
             .map((r) => r.name),
         });
@@ -120,7 +88,7 @@ export default function KipAiScreen() {
           conversationId: 'default',
           role: 'assistant',
           content: response.recoveryAction
-            ? `${response.content}\n\nNext step: ${response.recoveryAction}`
+            ? `${response.content}\n\n${response.recoveryAction}`
             : response.content,
           toolCallsUsed: [],
           modelId: response.modelId,
@@ -130,15 +98,7 @@ export default function KipAiScreen() {
         setThinking(false);
       }
     },
-    [
-      activities.length,
-      appendMessage,
-      input,
-      loadedAiModelId,
-      messages,
-      offlineRegions,
-      thinking,
-    ],
+    [activities.length, appendMessage, input, loadedAiModelId, messages, offlineRegions, thinking],
   );
 
   const renderMessageItem = useCallback(
@@ -147,357 +107,240 @@ export default function KipAiScreen() {
       return (
         <View
           style={[
-            styles.messageWrap,
-            isUser ? styles.messageWrapUser : styles.messageWrapAssistant,
+            styles.bubble,
+            isUser
+              ? [
+                  styles.bubbleUser,
+                  { backgroundColor: colors.primary },
+                ]
+              : [
+                  styles.bubbleAi,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ],
           ]}
         >
-          <View
-            style={[
-              styles.bubble,
-              isUser
-                ? [styles.bubbleUser, { backgroundColor: colors.primary }]
-                : [
-                    styles.bubbleAssistant,
-                    { backgroundColor: colors.surfaceContainerLow },
-                  ],
-            ]}
-          >
-            <Text
-              style={[
-                KIP_TYPOGRAPHY.body,
-                { color: isUser ? colors.onPrimary : colors.text },
-              ]}
-            >
-              {item.content}
-            </Text>
-          </View>
           <Text
             style={[
-              KIP_TYPOGRAPHY.caption,
-              KIP_TABULAR_NUMS,
-              styles.timestamp,
-              {
-                color: colors.textTertiary,
-                textAlign: isUser ? 'right' : 'left',
-              },
+              KIP_TYPOGRAPHY.body,
+              { color: isUser ? colors.onPrimary : colors.text },
             ]}
           >
-            {formatMessageTime(item.createdAt)}
+            {item.content}
           </Text>
         </View>
       );
     },
-    [colors.onPrimary, colors.primary, colors.surfaceContainerLow, colors.text, colors.textTertiary],
+    [colors.border, colors.onPrimary, colors.primary, colors.surface, colors.text],
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <KipTopoBackdrop />
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+
+      {/* Top Cartridge Bar matching Landing Page AI Panel */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: colors.shell,
+            borderBottomColor: colors.border,
+            paddingTop: Math.max(insets.top + 8, 14),
+          },
+        ]}
       >
-        {/* Material 3 Expressive Top App Bar */}
-        <View
-          style={[
-            styles.header,
+        <View style={styles.brandRow}>
+          <KipMascot state={thinking ? 'thinking' : 'idle'} size={30} />
+          <View>
+            <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
+              KIP GUIDE · OFFLINE
+            </Text>
+            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
+              {loadedAiModelId ? `MODEL: ${loadedAiModelId}` : 'PRIVATE ON-DEVICE'}
+            </Text>
+          </View>
+        </View>
+
+        <TactilePressable
+          onPress={() => router.push('/(tabs)/profile')}
+          haptic="light"
+          accessibilityLabel="Load offline AI model"
+          contentStyle={[
+            styles.modelsBtn,
             {
               backgroundColor: colors.surface,
-              borderBottomColor: colors.border,
-              borderBottomWidth: KIP_BORDER_WIDTH,
-              paddingTop: insets.top + KIP_SPACING.sm,
+              borderColor: colors.border,
+              borderBottomColor: colors.shellShadow,
             },
           ]}
         >
-          <View
+          <CpuIcon size={15} color={colors.primary} />
+          <Text
             style={[
-              styles.avatarShell,
-              { backgroundColor: colors.primaryContainer },
+              KIP_TYPOGRAPHY.footnote,
+              { color: colors.text, fontWeight: '800' },
             ]}
           >
-            <KipMascot state={thinking ? 'thinking' : 'idle'} size={36} />
-          </View>
+            Models
+          </Text>
+        </TactilePressable>
+      </View>
 
-          <View style={styles.headerMeta}>
+      <FlatList
+        ref={listRef}
+        data={messages}
+        keyExtractor={(m) => m.id}
+        renderItem={renderMessageItem}
+        contentContainerStyle={styles.chatList}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        onContentSizeChange={() => {
+          if (messages.length > 0) {
+            listRef.current?.scrollToEnd({ animated: true });
+          }
+        }}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <KipMascot state="idle" size={64} />
             <Text
-              accessibilityRole="header"
-              style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
+              style={[
+                KIP_TYPOGRAPHY.title2,
+                { color: colors.text, marginTop: 10, textAlign: 'center' },
+              ]}
             >
-              KIP AI
+              Ask KIP Offline
             </Text>
-            <View style={styles.statusRow}>
-              <View
-                style={[
-                  styles.statusDotPill,
-                  {
-                    backgroundColor: loadedAiModelId
-                      ? colors.primaryContainer
-                      : colors.tertiaryContainer,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.statusDot,
-                    {
-                      backgroundColor: loadedAiModelId
-                        ? colors.primary
-                        : colors.tertiary,
-                    },
-                  ]}
-                />
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.caption,
-                    {
-                      color: loadedAiModelId
-                        ? colors.onPrimaryContainer
-                        : colors.onTertiaryContainer,
-                    },
-                  ]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  {loadedAiModelId ?? 'No Model Loaded'}
-                </Text>
-              </View>
-
-              {isOffline ? (
-                <View
-                  style={[
-                    styles.statusDotPill,
-                    { backgroundColor: colors.surfaceContainerHigh },
-                  ]}
-                >
-                  <WifiOffIcon size={11} color={colors.textSecondary} />
-                  <Text
-                    style={[
-                      KIP_TYPOGRAPHY.caption,
-                      { color: colors.textSecondary },
-                    ]}
-                    maxFontSizeMultiplier={1.2}
-                  >
-                    Offline
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          </View>
-
-          <TactilePressable
-            onPress={() => router.push('/(tabs)/profile')}
-            haptic="light"
-            scaleTo={0.94}
-            accessibilityRole="button"
-            accessibilityLabel="Manage on-device AI models"
-            contentStyle={[
-              styles.modelsPillBtn,
-              {
-                backgroundColor: colors.secondaryContainer,
-              },
-            ]}
-          >
-            <CpuIcon size={15} color={colors.onSecondaryContainer} />
             <Text
               style={[
                 KIP_TYPOGRAPHY.subhead,
-                { color: colors.onSecondaryContainer, fontWeight: '700' },
+                {
+                  color: colors.textSecondary,
+                  textAlign: 'center',
+                  maxWidth: 280,
+                  marginTop: 4,
+                },
               ]}
-              maxFontSizeMultiplier={1.2}
             >
-              Models
+              All answers run privately on your phone with zero internet.
+            </Text>
+
+            <View style={styles.quickCol}>
+              {QUICK_QUESTIONS.map((q) => (
+                <Pressable
+                  key={q}
+                  onPress={() => void handleSend(q)}
+                  style={({ pressed }) => [
+                    styles.quickChip,
+                    {
+                      backgroundColor: pressed
+                        ? colors.surfacePressed
+                        : colors.surface,
+                      borderColor: colors.border,
+                      borderBottomColor: colors.shellShadow,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      KIP_TYPOGRAPHY.subhead,
+                      { color: colors.text, fontWeight: '600' },
+                    ]}
+                  >
+                    {q}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        }
+      />
+
+      {thinking ? (
+        <View
+          style={[
+            styles.thinkingBar,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.thinkingLeft}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}>
+              Thinking locally...
+            </Text>
+          </View>
+          <TactilePressable
+            onPress={() => void engineRef.current.cancelGeneration()}
+            accessibilityLabel="Stop generating"
+            contentStyle={[
+              styles.stopBtn,
+              { backgroundColor: colors.dangerMuted },
+            ]}
+          >
+            <StopIcon size={12} color={colors.danger} />
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.caption,
+                { color: colors.danger },
+              ]}
+            >
+              Stop
             </Text>
           </TactilePressable>
         </View>
+      ) : null}
 
-        {/* Airy Message Canvas */}
-        <FlatList
-          ref={listRef}
-          data={messages}
-          keyExtractor={(m) => m.id}
-          renderItem={renderMessageItem}
-          contentContainerStyle={styles.chatList}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => {
-            if (messages.length > 0) {
-              listRef.current?.scrollToEnd({ animated: true });
-            }
-          }}
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <View
-                style={[
-                  styles.emptyMascotRing,
-                  { backgroundColor: colors.primaryContainer },
-                ]}
-              >
-                <KipMascot state="idle" size={76} />
-              </View>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.title1,
-                  { color: colors.text, marginTop: KIP_SPACING.md, textAlign: 'center' },
-                ]}
-              >
-                Private On-Device AI
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.body,
-                  {
-                    color: colors.textSecondary,
-                    textAlign: 'center',
-                    marginTop: KIP_SPACING.xs,
-                    maxWidth: 310,
-                  },
-                ]}
-              >
-                KIP runs quantized GGUF models directly on your phone. Prompts never leave your
-                device — zero cloud fallback.
-              </Text>
-
-              <InsetGroupedSection
-                title="Try Asking"
-                style={styles.promptsSection}
-              >
-                {SUGGESTED_PROMPTS.map((item) => (
-                  <InsetRow
-                    key={item.text}
-                    title={item.text}
-                    icon={
-                      item.kind === 'activity' ? (
-                        <ActivityIcon size={18} color="#FFFFFF" />
-                      ) : item.kind === 'maps' ? (
-                        <LayersIcon size={18} color="#FFFFFF" />
-                      ) : (
-                        <SparkleAiIcon size={18} color="#FFFFFF" />
-                      )
-                    }
-                    iconBg={
-                      item.kind === 'activity'
-                        ? KIP_ICON_BADGE_COLORS.explore
-                        : item.kind === 'maps'
-                          ? KIP_ICON_BADGE_COLORS.maps
-                          : KIP_ICON_BADGE_COLORS.ai
-                    }
-                    showChevron
-                    onPress={() => void handleSend(item.text)}
-                  />
-                ))}
-              </InsetGroupedSection>
-            </View>
-          }
-        />
-
-        {/* Thinking Skeleton Bubble + Stop Bar */}
-        {thinking ? (
-          <View style={styles.thinkingStack}>
-            <View
-              style={[
-                styles.bubble,
-                styles.bubbleAssistant,
-                styles.skeletonBubble,
-                { backgroundColor: colors.surfaceContainerLow },
-              ]}
-            >
-              <KipSkeleton width="78%" height={14} borderRadius={7} />
-              <KipSkeleton width="54%" height={14} borderRadius={7} />
-            </View>
-            <View
-              style={[
-                styles.thinkingBar,
-                {
-                  backgroundColor: colors.surfaceContainerLow,
-                },
-              ]}
-            >
-              <View style={styles.thinkingLeft}>
-                <ActivityIndicator size="small" color={colors.primary} />
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.subhead,
-                    { color: colors.textSecondary, fontWeight: '600' },
-                  ]}
-                >
-                  KIP is thinking locally...
-                </Text>
-              </View>
-              <TactilePressable
-                onPress={() => void engineRef.current.cancelGeneration()}
-                haptic="light"
-                scaleTo={0.95}
-                accessibilityRole="button"
-                accessibilityLabel="Stop generating response"
-                contentStyle={[
-                  styles.stopBtn,
-                  { backgroundColor: colors.dangerMuted },
-                ]}
-              >
-                <StopIcon size={12} color={colors.danger} />
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.subhead,
-                    { color: colors.danger, fontWeight: '700' },
-                  ]}
-                >
-                  Stop
-                </Text>
-              </TactilePressable>
-            </View>
-          </View>
-        ) : null}
-
-        {/* Material 3 Expressive Floating Pill Composer */}
-        <View style={styles.composerDock}>
-          <View
-            style={[
-              styles.composerPill,
+      {/* Clean Non-Overlapping Bottom Input Dock */}
+      <View
+        style={[
+          styles.composerWrap,
+          { backgroundColor: colors.background },
+        ]}
+      >
+        <View
+          style={[
+            styles.composerBox,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderBottomColor: colors.shellShadow,
+            },
+          ]}
+        >
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder="Ask about your routes or trips..."
+            placeholderTextColor={colors.textTertiary}
+            returnKeyType="send"
+            onSubmitEditing={() => void handleSend()}
+            style={[KIP_TYPOGRAPHY.body, styles.input, { color: colors.text }]}
+          />
+          <TactilePressable
+            onPress={() => void handleSend()}
+            disabled={!canSend}
+            accessibilityLabel="Send prompt"
+            contentStyle={[
+              styles.sendBtn,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderWidth: KIP_BORDER_WIDTH,
-                borderBottomWidth: 3,
-                borderBottomColor: colors.shellShadow,
+                backgroundColor: canSend
+                  ? colors.primary
+                  : colors.surfaceContainerHighest,
               },
-              floatingShadow,
             ]}
           >
-            <TextInput
-              value={input}
-              onChangeText={setInput}
-              placeholder="Ask KIP privately..."
-              placeholderTextColor={colors.textTertiary}
-              accessibilityLabel="Ask KIP privately"
-              returnKeyType="send"
-              onSubmitEditing={() => void handleSend()}
-              style={[KIP_TYPOGRAPHY.body, styles.input, { color: colors.text }]}
+            <ArrowUpIcon
+              size={18}
+              color={canSend ? colors.onPrimary : colors.textTertiary}
             />
-            <TactilePressable
-              onPress={() => void handleSend()}
-              disabled={!canSend}
-              haptic="light"
-              scaleTo={0.92}
-              accessibilityRole="button"
-              accessibilityLabel="Send message"
-              contentStyle={[
-                styles.sendBtn,
-                {
-                  backgroundColor: canSend
-                    ? colors.primary
-                    : colors.surfaceContainerHighest,
-                },
-              ]}
-            >
-              <ArrowUpIcon
-                size={20}
-                color={canSend ? colors.onPrimary : colors.textTertiary}
-              />
-            </TactilePressable>
-          </View>
+          </TactilePressable>
         </View>
-      </KeyboardAvoidingView>
-    </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -506,153 +349,112 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: KIP_SPACING.md,
+    justifyContent: 'space-between',
     paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: KIP_SPACING.md,
+    paddingBottom: 12,
+    borderBottomWidth: 1.5,
   },
-  avatarShell: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerMeta: {
-    flex: 1,
-    minWidth: 0,
-  },
-  statusRow: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    flexWrap: 'wrap',
+    gap: 10,
   },
-  statusDotPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: KIP_RADII.pill,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  modelsPillBtn: {
-    minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 16,
-    borderRadius: KIP_RADII.pill,
+  modelsBtn: {
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 3,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   chatList: {
-    paddingHorizontal: KIP_SPACING.lg,
-    paddingTop: KIP_SPACING.lg,
-    paddingBottom: KIP_SPACING.md,
-    gap: KIP_SPACING.md,
+    padding: KIP_SPACING.lg,
+    gap: 10,
     flexGrow: 1,
   },
-  emptyWrap: {
+  emptyBox: {
     alignItems: 'center',
     paddingTop: KIP_SPACING.xl,
   },
-  emptyMascotRing: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    alignItems: 'center',
+  quickCol: {
+    width: '100%',
+    gap: 8,
+    marginTop: KIP_SPACING.lg,
+  },
+  quickChip: {
+    minHeight: KIP_TOUCH_TARGET,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 3,
     justifyContent: 'center',
   },
-  promptsSection: {
-    width: '100%',
-    marginTop: KIP_SPACING.xl,
-  },
-  messageWrap: {
-    maxWidth: '84%',
-  },
-  messageWrapUser: {
-    alignSelf: 'flex-end',
-  },
-  messageWrapAssistant: {
-    alignSelf: 'flex-start',
-  },
   bubble: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    maxWidth: '86%',
   },
   bubbleUser: {
-    borderBottomRightRadius: 6,
+    alignSelf: 'flex-end',
+    borderBottomRightRadius: 4,
   },
-  bubbleAssistant: {
-    borderBottomLeftRadius: 6,
-  },
-  timestamp: {
-    marginTop: 4,
-    paddingHorizontal: 6,
-  },
-  thinkingStack: {
-    gap: KIP_SPACING.sm,
-  },
-  skeletonBubble: {
-    marginHorizontal: KIP_SPACING.lg,
-    width: '72%',
-    gap: 8,
+  bubbleAi: {
+    alignSelf: 'flex-start',
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomLeftRadius: 4,
   },
   thinkingBar: {
     marginHorizontal: KIP_SPACING.lg,
-    marginBottom: KIP_SPACING.sm,
-    paddingLeft: KIP_SPACING.lg,
-    paddingRight: 8,
-    paddingVertical: 6,
-    minHeight: 54,
-    borderRadius: KIP_RADII.xl,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: KIP_SPACING.sm,
   },
   thinkingLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: KIP_SPACING.sm,
-    flex: 1,
+    gap: 8,
   },
   stopBtn: {
-    minHeight: 42,
-    paddingHorizontal: 14,
-    borderRadius: KIP_RADII.pill,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: KIP_RADII.sm,
   },
-  composerDock: {
+  composerWrap: {
     paddingHorizontal: KIP_SPACING.lg,
-    paddingTop: KIP_SPACING.sm,
-    paddingBottom: 92,
+    paddingTop: 6,
+    paddingBottom: 12,
   },
-  composerPill: {
+  composerBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: KIP_SPACING.sm,
-    minHeight: 56,
-    paddingLeft: 20,
+    gap: 8,
+    minHeight: 52,
+    paddingLeft: 14,
     paddingRight: 6,
-    paddingVertical: 5,
-    borderRadius: KIP_RADII.pill,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 3.5,
   },
   input: {
     flex: 1,
     paddingVertical: 8,
   },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: KIP_RADII.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },

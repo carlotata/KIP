@@ -6,6 +6,7 @@ import type {
   AppSettings,
   ChatMessage,
   Coordinates,
+  Destination,
   MascotState,
   OfflineRegion,
   PrivacyZone,
@@ -17,6 +18,7 @@ import { DEFAULT_ARRIVAL_CONFIG } from '@kip/activity-core';
 import { CURATED_GGUF_MODELS } from '../features/ai/deviceCapability';
 import {
   persistActivity,
+  persistKeyValue,
   persistMessage,
   persistPrivacyZone,
   persistSavedPlace,
@@ -26,6 +28,7 @@ import {
 
 export interface KipAppState {
   initialized: boolean;
+  hydrated: boolean;
   onboardingCompleted: boolean;
   isOffline: boolean;
   mascotState: MascotState;
@@ -34,22 +37,28 @@ export interface KipAppState {
   user: UserProfile;
   settings: AppSettings;
   offlineRegions: OfflineRegion[];
+  offlineDestinations: Destination[];
   savedPlaces: SavedPlace[];
   privacyZones: PrivacyZone[];
   activities: ActivityRecord[];
   activeActivity: ActivityRecord | null;
   activeRoute: RouteResult | null;
+  activeDestinationName: string | null;
+  activeDestinationCoords: Coordinates | null;
   focusedPlaceId: string | null;
   aiModels: AIModelSpec[];
   loadedAiModelId: string | null;
   messages: ChatMessage[];
 
+  markHydrated: () => void;
   completeOnboarding: () => void;
   setIsOffline: (offline: boolean) => void;
   setMascotState: (state: MascotState) => void;
   setCurrentLocation: (coords: Coordinates, accuracyMeters: number) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   setOfflineRegions: (regions: OfflineRegion[]) => void;
+  upsertOfflineRegion: (region: OfflineRegion, places?: Destination[]) => void;
+  removeOfflineRegion: (regionId: string) => void;
   addSavedPlace: (place: SavedPlace) => void;
   updateSavedPlace: (
     placeId: string,
@@ -62,7 +71,11 @@ export interface KipAppState {
   setActiveActivity: (activity: ActivityRecord | null) => void;
   saveCompletedActivity: (activity: ActivityRecord) => void;
   removeActivity: (activityId: string) => void;
-  setActiveRoute: (route: RouteResult | null) => void;
+  setActiveRoute: (
+    route: RouteResult | null,
+    destinationName?: string | null,
+    destinationCoords?: Coordinates | null,
+  ) => void;
   appendMessage: (msg: ChatMessage) => void;
   setAiModels: (models: AIModelSpec[]) => void;
   updateAiModel: (modelId: string, patch: Partial<AIModelSpec>) => void;
@@ -83,8 +96,8 @@ const LOCAL_DEVICE_PROFILE: UserProfile = {
   updatedAt: Date.now(),
 };
 
-const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'dark',
+export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
   units: 'metric',
   defaultActivityType: 'walking',
   defaultRoutingProfile: 'walking',
@@ -97,8 +110,29 @@ const DEFAULT_SETTINGS: AppSettings = {
   selectedAiModelId: null,
 };
 
+function parsePersistedRegions(persistedJson: string | null): OfflineRegion[] {
+  if (!persistedJson) return [];
+  try {
+    const parsed = JSON.parse(persistedJson) as OfflineRegion[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function parsePersistedDestinations(persistedJson: string | null): Destination[] {
+  if (!persistedJson) return [];
+  try {
+    const parsed = JSON.parse(persistedJson) as Destination[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const useKipStore = create<KipAppState>((set) => ({
   initialized: true,
+  hydrated: false,
   onboardingCompleted: false,
   isOffline: true,
   mascotState: 'idle',
@@ -107,28 +141,79 @@ export const useKipStore = create<KipAppState>((set) => ({
   user: LOCAL_DEVICE_PROFILE,
   settings: DEFAULT_SETTINGS,
   offlineRegions: [],
+  offlineDestinations: [],
   savedPlaces: [],
   privacyZones: [],
   activities: [],
   activeActivity: null,
   activeRoute: null,
+  activeDestinationName: null,
+  activeDestinationCoords: null,
   focusedPlaceId: null,
   aiModels: CURATED_GGUF_MODELS,
   loadedAiModelId: null,
   messages: [],
 
-  completeOnboarding: () => set({ onboardingCompleted: true }),
+  markHydrated: () => set({ hydrated: true }),
+  completeOnboarding: () => {
+    void persistKeyValue('onboarding_completed', 'true').catch(() => {});
+    set({ onboardingCompleted: true });
+  },
   setIsOffline: (isOffline) => set({ isOffline }),
   setMascotState: (mascotState) => set({ mascotState }),
   setCurrentLocation: (coords, accuracyMeters) =>
     set({ currentLocation: coords, gpsAccuracyMeters: accuracyMeters }),
   updateSettings: (patch) =>
     set((s) => {
-      const next = { ...s.settings, ...patch, offlineOnlyMode: true, cloudSyncEnabled: false };
+      const next: AppSettings = {
+        ...s.settings,
+        ...patch,
+        theme: 'light',
+        offlineOnlyMode: true,
+        cloudSyncEnabled: false,
+      };
       void persistSettings(next).catch(() => {});
       return { settings: next };
     }),
-  setOfflineRegions: (offlineRegions) => set({ offlineRegions }),
+  setOfflineRegions: (offlineRegions) => {
+    void persistKeyValue('offline_regions_v1', JSON.stringify(offlineRegions)).catch(() => {});
+    set({ offlineRegions });
+  },
+  upsertOfflineRegion: (region, places = []) =>
+    set((s) => {
+      const exists = s.offlineRegions.some((r) => r.id === region.id);
+      const next = exists
+        ? s.offlineRegions.map((r) => (r.id === region.id ? region : r))
+        : [region, ...s.offlineRegions];
+      void persistKeyValue('offline_regions_v1', JSON.stringify(next)).catch(() => {});
+      const mergedPlaces =
+        places.length > 0
+          ? [
+              ...places,
+              ...s.offlineDestinations.filter((d) => d.regionId !== region.id),
+            ]
+          : s.offlineDestinations;
+      if (places.length > 0) {
+        void persistKeyValue(
+          'offline_destinations_v1',
+          JSON.stringify(mergedPlaces),
+        ).catch(() => {});
+      }
+      return { offlineRegions: next, offlineDestinations: mergedPlaces };
+    }),
+  removeOfflineRegion: (regionId) =>
+    set((s) => {
+      const next = s.offlineRegions.filter((r) => r.id !== regionId);
+      const nextDest = s.offlineDestinations.filter((d) => d.regionId !== regionId);
+      void persistKeyValue('offline_regions_v1', JSON.stringify(next)).catch(() => {});
+      void persistKeyValue('offline_destinations_v1', JSON.stringify(nextDest)).catch(
+        () => {},
+      );
+      return {
+        offlineRegions: next,
+        offlineDestinations: nextDest,
+      };
+    }),
   addSavedPlace: (place) =>
     set((s) => {
       void persistSavedPlace(place).catch(() => {});
@@ -176,7 +261,12 @@ export const useKipStore = create<KipAppState>((set) => ({
     set((s) => ({
       activities: s.activities.filter((a) => a.id !== activityId),
     })),
-  setActiveRoute: (activeRoute) => set({ activeRoute }),
+  setActiveRoute: (activeRoute, destinationName = null, destinationCoords = null) =>
+    set({
+      activeRoute,
+      activeDestinationName: activeRoute ? destinationName : null,
+      activeDestinationCoords: activeRoute ? destinationCoords : null,
+    }),
   appendMessage: (msg) =>
     set((s) => {
       void persistMessage(msg).catch(() => {});
@@ -190,14 +280,24 @@ export const useKipStore = create<KipAppState>((set) => ({
   setLoadedAiModel: (loadedAiModelId) => set({ loadedAiModelId }),
   hydrateFromDisk: (data) =>
     set((s) => ({
+      hydrated: true,
+      onboardingCompleted: data.onboardingCompleted,
+      offlineRegions: parsePersistedRegions(data.offlineRegionsJson),
+      offlineDestinations: parsePersistedDestinations(data.offlineDestinationsJson),
       activities: data.activities,
       activeActivity: data.activeActivity,
       savedPlaces: data.savedPlaces,
       privacyZones: data.privacyZones,
       messages: data.messages,
       settings: data.settingsPatch
-        ? { ...s.settings, ...data.settingsPatch, offlineOnlyMode: true, cloudSyncEnabled: false }
-        : s.settings,
+        ? {
+            ...s.settings,
+            ...data.settingsPatch,
+            theme: 'light',
+            offlineOnlyMode: true,
+            cloudSyncEnabled: false,
+          }
+        : { ...s.settings, theme: 'light' },
     })),
 }));
 

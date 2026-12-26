@@ -1,630 +1,828 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Keyboard,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
+import type { ActivityRecord, Coordinates } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
   KIP_BORDER_WIDTH,
-  KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
   KIP_TABULAR_NUMS,
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
-import { formatDistance, useKipStore } from '../../src/store/useKipStore';
 import {
+  formatDistance,
+  formatDuration,
+  useKipStore,
+} from '../../src/store/useKipStore';
+import {
+  ArrowRightIcon,
   CloseIcon,
+  DownloadIcon,
+  FrameAreaIcon,
   GpsIcon,
-  LayersIcon,
-  NavigationIcon,
   PinIcon,
-  PlusIcon,
-  SearchIcon,
-  WifiOffIcon,
 } from '../../src/components/KipIcons';
-import {
-  FloatingCapsule,
-  FloatingCapsuleButton,
-  InsetGroupedSection,
-  InsetRow,
-  KipBadge,
-  SheetGrabber,
-  TactilePressable,
-} from '../../src/components/KipUI';
+import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
+import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
+import {
+  buildLocalRoutingGraphForBbox,
+  computeRadiusBoundingBox,
+  estimateRadiusPackBytes,
+  findCoveringDownloadedRegion,
+  hasAnyDownloadedOfflineMap,
+  isPointInsideBbox,
+  RADIUS_PRESETS_KM,
+  type MapRadiusKm,
+} from '../../src/features/offline-regions/localRadiusPack';
+import { downloadLocalRadiusMapPack } from '../../src/features/offline-regions/mapPackDownloader';
+import {
+  getActiveTrackProcessor,
+  startBackgroundTrackingSession,
+} from '../../src/features/tracking/backgroundTracker';
+import { persistActivityPoint } from '../../src/database/repository';
+
+interface CandidateDestination {
+  id: string;
+  name: string;
+  subtitle: string;
+  coords: Coordinates;
+}
+
+function parseCoordinateQuery(raw: string): Coordinates | null {
+  const match = raw
+    .trim()
+    .match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return null;
+  }
+  return { latitude: lat, longitude: lng };
+}
 
 export default function MapScreen() {
-  const { colors, floatingShadow } = useKipTheme();
+  const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const router = useRouter();
+  const navServiceRef = useRef(new OfflineNavigationService());
 
-  const [locating, setLocating] = useState(false);
-  const [locError, setLocError] = useState<string | null>(null);
-  const [recenterNonce, setRecenterNonce] = useState(0);
-
-  const isOffline = useKipStore((s) => s.isOffline);
   const currentLocation = useKipStore((s) => s.currentLocation);
-  const gpsAccuracyMeters = useKipStore((s) => s.gpsAccuracyMeters);
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
-  const activeRoute = useKipStore((s) => s.activeRoute);
+  const upsertOfflineRegion = useKipStore((s) => s.upsertOfflineRegion);
+  const offlineDestinations = useKipStore((s) => s.offlineDestinations);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
-  const addSavedPlace = useKipStore((s) => s.addSavedPlace);
-  const selectedPlaceId = useKipStore((s) => s.focusedPlaceId);
-  const setSelectedPlaceId = useKipStore((s) => s.setFocusedPlaceId);
-  const units = useKipStore((s) => s.settings.units);
+  const activeRoute = useKipStore((s) => s.activeRoute);
+  const activeDestinationName = useKipStore((s) => s.activeDestinationName);
+  const activeDestinationCoords = useKipStore((s) => s.activeDestinationCoords);
   const setActiveRoute = useKipStore((s) => s.setActiveRoute);
+  const activeActivity = useKipStore((s) => s.activeActivity);
+  const setActiveActivity = useKipStore((s) => s.setActiveActivity);
+  const units = useKipStore((s) => s.settings.units);
+  const routingProfile = useKipStore((s) => s.settings.defaultRoutingProfile);
+  const defaultVisibility = useKipStore((s) => s.settings.defaultActivityVisibility);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
 
-  const navReadyCount = useMemo(
-    () => offlineRegions.filter((r) => r.navigationReady).length,
-    [offlineRegions],
+  const [destinationQuery, setDestinationQuery] = useState(
+    activeDestinationName ?? '',
   );
-  const mapOnlyCount = useMemo(
-    () => offlineRegions.filter((r) => r.mapReady && !r.navigationReady).length,
+  const [inputFocused, setInputFocused] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [recenterNonce, setRecenterNonce] = useState(0);
+  const [liveTimerMs, setLiveTimerMs] = useState(0);
+
+  // Inline draggable radius download mode (for adding a new local area anytime)
+  const [downloadMode, setDownloadMode] = useState(false);
+  const [dragCenter, setDragCenter] = useState<Coordinates | null>(null);
+  const [radiusKm, setRadiusKm] = useState<MapRadiusKm>(15);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadPct, setDownloadPct] = useState(0);
+
+  const hasDownloadedMap = useMemo(
+    () => hasAnyDownloadedOfflineMap(offlineRegions),
     [offlineRegions],
   );
 
-  const isLandscape = windowWidth > windowHeight;
-  const mapHeight = isLandscape
-    ? Math.max(240, Math.round(windowHeight * 0.58))
-    : Math.max(410, Math.round(windowHeight * 0.66));
+  const defaultRegionCenter = useMemo<Coordinates | null>(() => {
+    const first = offlineRegions.find((r) => r.navigationReady);
+    if (!first) return null;
+    return {
+      latitude: Number(((first.bbox.minLat + first.bbox.maxLat) / 2).toFixed(5)),
+      longitude: Number(((first.bbox.minLng + first.bbox.maxLng) / 2).toFixed(5)),
+    };
+  }, [offlineRegions]);
 
-  const handleLocateMe = async () => {
-    setLocError(null);
+  const effectiveOrigin = currentLocation ?? defaultRegionCenter;
+
+  // Automatically acquire Current Location on mount
+  const acquireCurrentLocation = useCallback(async () => {
     setLocating(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        setLocError('Location permission denied. Enable access in device settings.');
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-        return;
-      }
+      if (status !== 'granted') return;
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
-      setCurrentLocation(
-        { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
-        pos.coords.accuracy ?? 15,
-      );
+      const coords: Coordinates = {
+        latitude: Number(pos.coords.latitude.toFixed(5)),
+        longitude: Number(pos.coords.longitude.toFixed(5)),
+      };
+      setCurrentLocation(coords, pos.coords.accuracy ?? 15);
       setRecenterNonce((n) => n + 1);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch (err) {
-      setLocError(err instanceof Error ? err.message : 'Unable to acquire GPS fix.');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    } catch {
+      // Uses downloaded region center if indoor/simulator GPS fix fails
     } finally {
       setLocating(false);
     }
-  };
+  }, [setCurrentLocation]);
 
-  const handleQuickSaveCurrentPin = () => {
-    if (!currentLocation) {
-      setLocError('Tap the GPS button first to acquire your current coordinates.');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+  useEffect(() => {
+    void acquireCurrentLocation();
+  }, [acquireCurrentLocation]);
+
+  // Live auto-running trip timer badge while navigating/recording
+  useEffect(() => {
+    if (!activeActivity || activeActivity.status !== 'recording') {
+      if (activeActivity) {
+        setLiveTimerMs(activeActivity.elapsedDurationMs);
+      } else {
+        setLiveTimerMs(0);
+      }
       return;
     }
-    setLocError(null);
-    const now = Date.now();
-    const id = `place_${now}`;
-    addSavedPlace({
-      id,
-      userId,
-      name: `Pinned Spot ${savedPlaces.length + 1}`,
-      label: 'favorite',
-      latitude: currentLocation.latitude,
-      longitude: currentLocation.longitude,
-      address: `${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}`,
-      notes: 'Saved offline from KIP Map',
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-    });
-    setSelectedPlaceId(id);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const tick = () => {
+      const proc = getActiveTrackProcessor();
+      if (proc) {
+        setLiveTimerMs(proc.getMetrics(Date.now()).elapsedDurationMs);
+      } else {
+        setLiveTimerMs(Date.now() - activeActivity.startedAt);
+      }
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [activeActivity]);
+
+  const ensureAutoTimerRunning = useCallback(
+    async (destLabel: string) => {
+      if (activeActivity && activeActivity.status === 'recording') return;
+      const now = Date.now();
+      const actId = `act_${now}`;
+      const record: ActivityRecord = {
+        id: actId,
+        userId,
+        title: `To ${destLabel}`,
+        type: 'walking',
+        status: 'recording',
+        visibility: defaultVisibility,
+        startedAt: now,
+        endedAt: null,
+        distanceMeters: 0,
+        elapsedDurationMs: 0,
+        movingDurationMs: 0,
+        averageSpeedMps: 0,
+        maxSpeedMps: 0,
+        elevationGainMeters: null,
+        elevationLossMeters: null,
+        startLat: effectiveOrigin?.latitude ?? null,
+        startLng: effectiveOrigin?.longitude ?? null,
+        endLat: null,
+        endLng: null,
+        destinationId: null,
+        arrivedAtDestination: false,
+        routePolyline: null,
+        notes: null,
+        updatedAt: now,
+        deletedAt: null,
+        syncVersion: 1,
+      };
+      setActiveActivity(record);
+      try {
+        await startBackgroundTrackingSession({
+          activityId: actId,
+          activityType: 'walking',
+          startedAt: now,
+          sink: {
+            onAcceptedSample: async (activityId, sample, snapshot) => {
+              await persistActivityPoint(
+                activityId,
+                snapshot.acceptedPointsCount,
+                sample,
+                JSON.stringify(snapshot),
+              );
+            },
+          },
+        });
+      } catch {
+        // Timer still runs cleanly via timestamp delta even if background GPS permission is restricted
+      }
+    },
+    [activeActivity, defaultVisibility, effectiveOrigin, setActiveActivity, userId],
+  );
+
+  const routeToDestination = useCallback(
+    async (destCoords: Coordinates, destName: string) => {
+      setNotice(null);
+
+      // Strict Gate: Never route unless user downloaded a local offline map first
+      if (!hasDownloadedMap) {
+        setNotice('Download your local map area first before routing.');
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        return;
+      }
+
+      if (!effectiveOrigin) {
+        setNotice('Acquiring current location...');
+        await acquireCurrentLocation();
+        return;
+      }
+
+      const covering = findCoveringDownloadedRegion(
+        offlineRegions,
+        effectiveOrigin,
+        destCoords,
+      );
+
+      if (!covering) {
+        setNotice(
+          'Destination is outside your downloaded map radius. Tap "Download Area" to drag & add that local area.',
+        );
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        return;
+      }
+
+      try {
+        const graph = buildLocalRoutingGraphForBbox(covering.id, covering.bbox);
+        navServiceRef.current.registerLocalGraph(graph);
+        const routes = await navServiceRef.current.calculateOfflineRoutes({
+          region: covering,
+          origin: effectiveOrigin,
+          destination: destCoords,
+          profile: routingProfile,
+        });
+        const best = routes[0];
+        if (!best) {
+          setNotice('No offline path found between these points.');
+          return;
+        }
+        setDestinationQuery(destName);
+        setInputFocused(false);
+        Keyboard.dismiss();
+        setActiveRoute(best, destName, destCoords);
+        await ensureAutoTimerRunning(destName);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch (err) {
+        setNotice(
+          err instanceof Error
+            ? err.message
+            : 'Unable to calculate offline route.',
+        );
+      }
+    },
+    [
+      acquireCurrentLocation,
+      effectiveOrigin,
+      ensureAutoTimerRunning,
+      hasDownloadedMap,
+      offlineRegions,
+      routingProfile,
+      setActiveRoute,
+    ],
+  );
+
+  // Local searchable candidates strictly inside downloaded offline regions
+  const candidates = useMemo<CandidateDestination[]>(() => {
+    if (!hasDownloadedMap) return [];
+    const readyRegions = offlineRegions.filter((r) => r.navigationReady);
+    const insideReady = (pt: Coordinates) =>
+      readyRegions.some((r) => isPointInsideBbox(pt, r.bbox));
+
+    const list: CandidateDestination[] = [];
+
+    for (const sp of savedPlaces) {
+      if (sp.deletedAt) continue;
+      const coords = { latitude: sp.latitude, longitude: sp.longitude };
+      if (!insideReady(coords)) continue;
+      list.push({
+        id: sp.id,
+        name: sp.name,
+        subtitle: sp.address ?? sp.label,
+        coords,
+      });
+    }
+
+    for (const poi of offlineDestinations) {
+      const coords = { latitude: poi.latitude, longitude: poi.longitude };
+      if (!insideReady(coords)) continue;
+      list.push({
+        id: poi.id,
+        name: poi.name,
+        subtitle: poi.address ?? poi.category,
+        coords,
+      });
+    }
+
+    const q = destinationQuery.trim().toLowerCase();
+    if (!q) return list.slice(0, 5);
+    return list
+      .filter(
+        (item) =>
+          item.name.toLowerCase().includes(q) ||
+          item.subtitle.toLowerCase().includes(q),
+      )
+      .slice(0, 5);
+  }, [destinationQuery, hasDownloadedMap, offlineDestinations, offlineRegions, savedPlaces]);
+
+  const handleSubmitDestinationText = () => {
+    if (!hasDownloadedMap) {
+      setNotice('Download your local map first before choosing a destination.');
+      return;
+    }
+    const parsedCoords = parseCoordinateQuery(destinationQuery);
+    if (parsedCoords) {
+      void routeToDestination(
+        parsedCoords,
+        `${parsedCoords.latitude.toFixed(4)}, ${parsedCoords.longitude.toFixed(4)}`,
+      );
+      return;
+    }
+    if (candidates[0]) {
+      void routeToDestination(candidates[0].coords, candidates[0].name);
+      return;
+    }
+    setNotice('Tap directly on the map inside your downloaded area to set your destination.');
   };
 
-  const statusDotColor = isOffline
-    ? colors.warning
-    : gpsAccuracyMeters !== null && gpsAccuracyMeters <= 25
-      ? colors.success
-      : colors.primary;
+  const handleMapTap = (coords: Coordinates) => {
+    if (downloadMode) return;
+    if (!hasDownloadedMap) {
+      setNotice('Download your local map area first.');
+      return;
+    }
+    const label = `Pin (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`;
+    void routeToDestination(coords, label);
+  };
 
-  const readinessTitle =
-    navReadyCount > 0
-      ? `${navReadyCount} Region${navReadyCount > 1 ? 's' : ''} Nav-Ready`
-      : mapOnlyCount > 0
-        ? `${mapOnlyCount} Map-Only Region${mapOnlyCount > 1 ? 's' : ''}`
-        : 'Offline Regions';
+  const handleClearRoute = () => {
+    setActiveRoute(null);
+    setDestinationQuery('');
+    setNotice(null);
+    void Haptics.selectionAsync();
+  };
 
-  const readinessSubtitle =
-    navReadyCount > 0
-      ? 'Verified map tiles & offline routing graphs installed'
-      : mapOnlyCount > 0
-        ? 'Download routing graphs in Profile for offline turn-by-turn'
-        : 'Download a region pack in Profile for airplane-mode routing';
+  const activeDragTarget =
+    dragCenter ?? currentLocation ?? defaultRegionCenter ?? { latitude: 37.7749, longitude: -122.4194 };
+
+  const previewBbox = useMemo(
+    () =>
+      downloadMode
+        ? computeRadiusBoundingBox(activeDragTarget, radiusKm)
+        : null,
+    [activeDragTarget, downloadMode, radiusKm],
+  );
+
+  const sizeEst = useMemo(() => estimateRadiusPackBytes(radiusKm), [radiusKm]);
+
+  const handleDownloadDraggedArea = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadPct(8);
+    setNotice(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      const res = await downloadLocalRadiusMapPack({
+        center: activeDragTarget,
+        radiusKm,
+        onProgress: (pct) => setDownloadPct(pct),
+      });
+      upsertOfflineRegion(res.region, res.places);
+      setDownloadMode(false);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Map download failed.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  // Hard gate fallback if user cleared all maps in settings
+  if (!hasDownloadedMap && !downloadMode) {
+    return (
+      <View
+        style={[
+          styles.gateContainer,
+          {
+            backgroundColor: colors.background,
+            paddingTop: insets.top + 24,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.gateCard,
+            {
+              backgroundColor: colors.shell,
+              borderColor: colors.border,
+              borderBottomColor: colors.shellShadow,
+            },
+          ]}
+        >
+          <Text style={[KIP_TYPOGRAPHY.title1, { color: colors.text }]}>
+            Local Map Required
+          </Text>
+          <Text
+            style={[
+              KIP_TYPOGRAPHY.body,
+              { color: colors.textSecondary, marginTop: 8 },
+            ]}
+          >
+            KIP does not accept destinations until you download your local map radius. Drag the map to your area and download a lightweight pack first.
+          </Text>
+          <TactileButton
+            label="Drag & Download Local Map"
+            variant="primary"
+            size="lg"
+            fullWidth
+            icon={<DownloadIcon size={18} color={colors.onPrimary} />}
+            onPress={() => router.push('/onboarding')}
+            style={{ marginTop: KIP_SPACING.lg }}
+          />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Edge-to-Edge Live Interactive MapLibre Viewport */}
+      {/* Top Direct Cartridge Deck: Current Location -> Destination (or Drag Download Bar) */}
       <View
         style={[
-          styles.mapViewport,
-          {
-            height: mapHeight,
-            backgroundColor: colors.surfaceContainerLowest,
-          },
+          styles.topDeckWrap,
+          { paddingTop: Math.max(insets.top + 8, 14) },
         ]}
       >
-        <KipMapCanvas
-          currentLocation={currentLocation}
-          savedPlaces={savedPlaces}
-          activeRoute={activeRoute}
-          recenterNonce={recenterNonce}
-        />
-
-        {/* Material 3 Expressive Floating Search Bar */}
-        <View
-          style={[
-            styles.topChrome,
-            { paddingTop: Math.max(insets.top + 10, 22) },
-          ]}
-        >
-          <TactilePressable
-            onPress={() => router.push('/(tabs)/explore')}
-            haptic="light"
-            scaleTo={0.98}
-            accessibilityRole="button"
-            accessibilityLabel="Search offline places or destinations"
-            contentStyle={[
-              styles.searchPill,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderWidth: KIP_BORDER_WIDTH,
-                borderBottomWidth: 3,
-                borderBottomColor: colors.shellShadow,
-              },
-              floatingShadow,
-            ]}
-          >
-            <SearchIcon color={colors.textSecondary} size={20} />
-            <Text
-              style={[
-                KIP_TYPOGRAPHY.body,
-                { color: colors.textSecondary, flex: 1 },
-              ]}
-              numberOfLines={1}
-            >
-              Search places or trailheads
-            </Text>
-            <View
-              style={[
-                styles.searchStatusChip,
-                { backgroundColor: colors.surfaceContainerLow },
-              ]}
-            >
-              <View
-                style={[styles.statusDot, { backgroundColor: statusDotColor }]}
-              />
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.text },
-                ]}
-                maxFontSizeMultiplier={1.2}
-              >
-                {isOffline
-                  ? 'Offline'
-                  : locating
-                    ? 'Locating'
-                    : gpsAccuracyMeters !== null
-                      ? `±${Math.round(gpsAccuracyMeters)}m`
-                      : 'GPS'}
-              </Text>
-            </View>
-          </TactilePressable>
-
-          {isOffline || locating ? (
-            <View style={styles.contextBadgeRow}>
-              {isOffline ? (
-                <KipBadge
-                  label="Offline Mode"
-                  tone="accent"
-                  icon={<WifiOffIcon size={13} color={colors.onTertiaryContainer} />}
-                />
-              ) : null}
-              {locating ? (
-                <KipBadge
-                  label="Acquiring GPS..."
-                  tone="success"
-                  icon={<GpsIcon size={13} color={colors.onPrimaryContainer} />}
-                />
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-
-        {/* Material 3 Expressive Floating Toolbar / FAB Cluster */}
-        <View
-          style={[
-            styles.rightCapsuleAnchor,
-            { bottom: isLandscape ? 54 : 58 },
-          ]}
-        >
-          <FloatingCapsule
-            orientation={isLandscape ? 'horizontal' : 'vertical'}
-          >
-            <FloatingCapsuleButton
-              icon={
-                <GpsIcon
-                  size={20}
-                  color={
-                    currentLocation ? colors.onPrimaryContainer : colors.text
-                  }
-                />
-              }
-              active={Boolean(currentLocation)}
-              onPress={handleLocateMe}
-              accessibilityLabel="Center on my GPS location"
-              accessibilityHint="Acquires live GPS coordinates"
-            />
-            <FloatingCapsuleButton
-              icon={<PlusIcon size={20} color={colors.tertiary} />}
-              onPress={handleQuickSaveCurrentPin}
-              accessibilityLabel="Save current location as offline pin"
-              accessibilityHint="Pins your current GPS coordinates offline"
-            />
-            <FloatingCapsuleButton
-              icon={<LayersIcon size={19} color={colors.text} />}
-              onPress={() => router.push('/(tabs)/profile')}
-              accessibilityLabel="Manage offline map layers and regions"
-              accessibilityHint="Opens offline region packs in Profile"
-            />
-          </FloatingCapsule>
-        </View>
-
-        {/* Clean Coordinates Pill & OSM Attribution */}
-        <View style={styles.mapFooter}>
+        {downloadMode ? (
           <View
             style={[
-              styles.coordPill,
+              styles.routeDeck,
               {
-                backgroundColor: colors.chromeOverlay,
+                backgroundColor: colors.shell,
+                borderColor: colors.border,
+                borderBottomColor: colors.shellShadow,
               },
             ]}
           >
-            <Text
-              style={[
-                KIP_TYPOGRAPHY.caption,
-                KIP_TABULAR_NUMS,
-                { color: colors.text },
-              ]}
-              maxFontSizeMultiplier={1.2}
-              numberOfLines={1}
-            >
-              {currentLocation
-                ? `${currentLocation.latitude.toFixed(4)}, ${currentLocation.longitude.toFixed(4)}`
-                : 'Tap GPS to locate'}
-            </Text>
-          </View>
-
-          <Text
-            style={[
-              KIP_TYPOGRAPHY.caption,
-              styles.attribution,
-              { color: colors.textSecondary },
-            ]}
-            maxFontSizeMultiplier={1.15}
-          >
-            © OpenStreetMap
-          </Text>
-        </View>
-      </View>
-
-      {/* Material 3 Expressive 28dp Bottom Sheet */}
-      <View
-        style={[
-          styles.sheetShell,
-          {
-            backgroundColor: colors.sheetBackdrop,
-            borderTopColor: colors.border,
-            borderTopWidth: KIP_BORDER_WIDTH,
-          },
-          floatingShadow,
-        ]}
-      >
-        <SheetGrabber />
-
-        <ScrollView
-          style={styles.sheetScroll}
-          contentContainerStyle={styles.sheetContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Non-intrusive Error Banner */}
-          {locError ? (
-            <View
-              style={[
-                styles.errorPill,
-                { backgroundColor: colors.dangerMuted },
-              ]}
-            >
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  { color: colors.danger, flex: 1 },
-                ]}
-              >
-                {locError}
+            <View style={styles.dragHeaderRow}>
+              <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
+                Drag Map to Frame Area
               </Text>
               <TactilePressable
-                onPress={() => setLocError(null)}
-                haptic="light"
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss location error"
-                contentStyle={styles.dismissBtn}
+                onPress={() => setDownloadMode(false)}
+                accessibilityLabel="Cancel map download mode"
+                contentStyle={styles.iconHit}
               >
-                <CloseIcon size={16} color={colors.danger} />
+                <CloseIcon size={18} color={colors.textSecondary} />
               </TactilePressable>
             </View>
-          ) : null}
-
-          {/* Active Navigation Maneuver Card */}
-          {activeRoute ? (
-            <View
-              style={[
-                styles.routeCard,
-                {
-                  backgroundColor: colors.primaryContainer,
-                },
-              ]}
-            >
-              <View style={styles.routeTopRow}>
-                <View
-                  style={[
-                    styles.routeIconTile,
-                    { backgroundColor: colors.primary },
-                  ]}
-                >
-                  <NavigationIcon size={18} color={colors.onPrimary} filled />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text
+            <View style={styles.radiusInlineRow}>
+              {RADIUS_PRESETS_KM.map((km) => {
+                const selected = radiusKm === km;
+                return (
+                  <Pressable
+                    key={km}
+                    onPress={() => setRadiusKm(km)}
                     style={[
-                      KIP_TYPOGRAPHY.caption,
+                      styles.smallRadiusBtn,
                       {
-                        color: colors.onPrimaryContainer,
-                        textTransform: 'uppercase',
-                        letterSpacing: 0.6,
+                        backgroundColor: selected
+                          ? colors.primary
+                          : colors.surface,
+                        borderColor: selected
+                          ? colors.primaryShadow
+                          : colors.border,
                       },
                     ]}
                   >
-                    Navigating · {activeRoute.profile}
-                  </Text>
-                  <Text
-                    style={[
-                      KIP_TYPOGRAPHY.title2,
-                      KIP_TABULAR_NUMS,
-                      { color: colors.onPrimaryContainer, marginTop: 2 },
-                    ]}
-                  >
-                    {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
-                    {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min
-                  </Text>
-                </View>
-                <TactilePressable
-                  onPress={() => setActiveRoute(null)}
-                  haptic="medium"
-                  accessibilityRole="button"
-                  accessibilityLabel="End active navigation"
-                  contentStyle={[
-                    styles.endRouteBtn,
-                    { backgroundColor: colors.danger },
+                    <Text
+                      style={[
+                        KIP_TYPOGRAPHY.footnote,
+                        KIP_TABULAR_NUMS,
+                        {
+                          color: selected ? colors.onPrimary : colors.text,
+                          fontWeight: '800',
+                        },
+                      ]}
+                    >
+                      {km} km
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              <TactileButton
+                label={
+                  downloading
+                    ? `${downloadPct}%`
+                    : `Save (${sizeEst.labelMb})`
+                }
+                variant="primary"
+                size="sm"
+                loading={downloading}
+                onPress={() => void handleDownloadDraggedArea()}
+                style={{ flex: 1.3 }}
+              />
+            </View>
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.routeDeck,
+              {
+                backgroundColor: colors.shell,
+                borderColor: colors.border,
+                borderBottomColor: colors.shellShadow,
+              },
+            ]}
+          >
+            {/* Row 1: Automatic Current Location */}
+            <View style={styles.originRow}>
+              <View
+                style={[styles.originDot, { backgroundColor: colors.primary }]}
+              />
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.subhead,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.text, fontWeight: '700', flex: 1 },
+                ]}
+                numberOfLines={1}
+              >
+                {locating
+                  ? 'Current Location (Locating...)'
+                  : currentLocation
+                    ? `Current Location (${currentLocation.latitude.toFixed(4)}, ${currentLocation.longitude.toFixed(4)})`
+                    : 'Current Location (Map Center)'}
+              </Text>
+              <TactilePressable
+                onPress={() => void acquireCurrentLocation()}
+                haptic="light"
+                accessibilityLabel="Refresh current GPS location"
+                contentStyle={styles.miniActionBtn}
+              >
+                <GpsIcon size={16} color={colors.primary} />
+              </TactilePressable>
+              <TactilePressable
+                onPress={() => {
+                  setDragCenter(effectiveOrigin);
+                  setDownloadMode(true);
+                }}
+                haptic="light"
+                accessibilityLabel="Drag and download another local map area"
+                contentStyle={[
+                  styles.miniPillBtn,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <DownloadIcon size={14} color={colors.primary} />
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.caption,
+                    { color: colors.text, fontWeight: '800' },
                   ]}
                 >
-                  <Text
-                    style={[
-                      KIP_TYPOGRAPHY.subhead,
-                      { color: colors.onPrimary, fontWeight: '700' },
+                  AREA
+                </Text>
+              </TactilePressable>
+            </View>
+
+            {/* Row 2: -> Destination (Simple & Direct) */}
+            <View
+              style={[
+                styles.destInputRow,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <ArrowRightIcon size={16} color={colors.accent} />
+              <TextInput
+                value={destinationQuery}
+                onChangeText={(txt) => {
+                  setDestinationQuery(txt);
+                  setNotice(null);
+                }}
+                onFocus={() => setInputFocused(true)}
+                onSubmitEditing={handleSubmitDestinationText}
+                returnKeyType="go"
+                placeholder="Destination (or tap map)"
+                placeholderTextColor={colors.textTertiary}
+                accessibilityLabel="Destination"
+                style={[
+                  KIP_TYPOGRAPHY.body,
+                  styles.destInput,
+                  { color: colors.text },
+                ]}
+              />
+              {destinationQuery.length > 0 || activeRoute ? (
+                <TactilePressable
+                  onPress={handleClearRoute}
+                  accessibilityLabel="Clear destination"
+                  contentStyle={styles.iconHit}
+                >
+                  <CloseIcon size={16} color={colors.textSecondary} />
+                </TactilePressable>
+              ) : null}
+            </View>
+
+            {/* Clean Inline Suggestions from Downloaded Local Radius */}
+            {inputFocused && candidates.length > 0 && !activeRoute ? (
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                style={styles.suggestionsList}
+              >
+                {candidates.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => void routeToDestination(item.coords, item.name)}
+                    style={({ pressed }) => [
+                      styles.suggestionRow,
+                      {
+                        backgroundColor: pressed
+                          ? colors.surfacePressed
+                          : colors.surface,
+                        borderColor: colors.border,
+                      },
                     ]}
                   >
-                    End
-                  </Text>
-                </TactilePressable>
-              </View>
+                    <PinIcon size={15} color={colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          KIP_TYPOGRAPHY.subhead,
+                          { color: colors.text, fontWeight: '700' },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.name}
+                      </Text>
+                      <Text
+                        style={[
+                          KIP_TYPOGRAPHY.caption,
+                          { color: colors.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.subtitle}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
 
+            {notice ? (
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.footnote,
+                  { color: colors.accent, marginTop: 2 },
+                ]}
+              >
+                {notice}
+              </Text>
+            ) : null}
+          </View>
+        )}
+      </View>
+
+      {/* Full Interactive Map Stage */}
+      <View style={styles.mapStage}>
+        <KipMapCanvas
+          currentLocation={currentLocation}
+          destinationCoords={activeDestinationCoords}
+          savedPlaces={savedPlaces}
+          activeRoute={activeRoute}
+          previewBbox={previewBbox}
+          cameraCenter={downloadMode ? activeDragTarget : effectiveOrigin}
+          zoomLevel={
+            downloadMode
+              ? radiusKm <= 5
+                ? 12.2
+                : radiusKm <= 15
+                  ? 10.7
+                  : 9.7
+              : undefined
+          }
+          recenterNonce={recenterNonce}
+          onCenterChange={downloadMode ? setDragCenter : undefined}
+          onMapTap={handleMapTap}
+        />
+
+        {downloadMode ? (
+          <View pointerEvents="none" style={styles.reticleCenter}>
+            <FrameAreaIcon size={28} color={colors.primary} strokeWidth={2.2} />
+          </View>
+        ) : null}
+
+        {/* Active Route Summary Strip (Direct Distance + ETA + Auto-Running Timer) */}
+        {activeRoute && !downloadMode ? (
+          <View
+            style={[
+              styles.activeRouteStrip,
+              {
+                backgroundColor: colors.shell,
+                borderColor: colors.border,
+                borderBottomColor: colors.shellShadow,
+              },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.caption,
+                  { color: colors.primary, letterSpacing: 0.5 },
+                ]}
+                numberOfLines={1}
+              >
+                CURRENT LOCATION → {(activeDestinationName ?? 'DESTINATION').toUpperCase()}
+              </Text>
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.title2,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.text, marginTop: 2 },
+                ]}
+              >
+                {formatDistance(activeRoute.distanceMeters, units)} ·{' '}
+                {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min
+              </Text>
               {activeRoute.maneuvers[0] ? (
                 <Text
                   style={[
-                    KIP_TYPOGRAPHY.body,
-                    {
-                      color: colors.onPrimaryContainer,
-                      fontWeight: '600',
-                      marginTop: KIP_SPACING.sm,
-                    },
+                    KIP_TYPOGRAPHY.footnote,
+                    { color: colors.textSecondary, marginTop: 2 },
                   ]}
+                  numberOfLines={1}
                 >
                   {activeRoute.maneuvers[0].instruction}
                 </Text>
               ) : null}
             </View>
-          ) : null}
 
-          {/* Offline Region Readiness */}
-          <InsetGroupedSection style={styles.readinessSection}>
-            <InsetRow
-              title={readinessTitle}
-              subtitle={readinessSubtitle}
-              icon={<LayersIcon size={18} color="#FFFFFF" />}
-              iconBg={KIP_ICON_BADGE_COLORS.maps}
-              value={navReadyCount > 0 ? 'Ready' : 'Manage'}
-              showChevron
-              onPress={() => router.push('/(tabs)/profile')}
-              accessibilityLabel={`Offline region readiness: ${readinessTitle}`}
-            />
-          </InsetGroupedSection>
-
-          {/* Horizontal Saved Places Assist Chips */}
-          <View style={styles.savedSection}>
-            <View style={styles.savedHeaderRow}>
+            <Pressable
+              onPress={() => router.push('/(tabs)/record')}
+              accessibilityRole="button"
+              accessibilityLabel={`Auto timer running ${formatDuration(liveTimerMs)}. Open Timer`}
+              style={[
+                styles.liveTimerBadge,
+                { backgroundColor: colors.primary },
+              ]}
+            >
               <Text
-                accessibilityRole="header"
                 style={[
                   KIP_TYPOGRAPHY.subhead,
-                  { color: colors.primary, fontWeight: '700' },
+                  KIP_TABULAR_NUMS,
+                  { color: colors.onPrimary, fontWeight: '800' },
                 ]}
               >
-                Saved Places ({savedPlaces.length})
+                {formatDuration(liveTimerMs)}
               </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <TactilePressable
-                  onPress={() => router.push('/(tabs)/activities')}
-                  haptic="selection"
-                  accessibilityRole="button"
-                  accessibilityLabel="Open Journey History"
-                  contentStyle={styles.seeAllBtn}
-                >
-                  <Text
-                    style={[
-                      KIP_TYPOGRAPHY.subhead,
-                      { color: colors.textSecondary, fontWeight: '700' },
-                    ]}
-                  >
-                    History
-                  </Text>
-                </TactilePressable>
-                <TactilePressable
-                  onPress={() => router.push('/(tabs)/explore')}
-                  haptic="selection"
-                  accessibilityRole="button"
-                  accessibilityLabel="Open Explore to manage saved places"
-                  contentStyle={styles.seeAllBtn}
-                >
-                  <Text
-                    style={[
-                      KIP_TYPOGRAPHY.subhead,
-                      { color: colors.primary, fontWeight: '700' },
-                    ]}
-                  >
-                    Manage
-                  </Text>
-                </TactilePressable>
-              </View>
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.quickChipsScroll}
-            >
-              {savedPlaces.length === 0 ? (
-                <>
-                  <TactilePressable
-                    onPress={handleQuickSaveCurrentPin}
-                    haptic="light"
-                    accessibilityRole="button"
-                    accessibilityLabel="Pin current GPS spot offline"
-                    contentStyle={[
-                      styles.placeChip,
-                      { backgroundColor: colors.secondaryContainer },
-                    ]}
-                  >
-                    <PinIcon size={16} color={colors.onSecondaryContainer} filled />
-                    <Text
-                      style={[
-                        KIP_TYPOGRAPHY.subhead,
-                        { color: colors.onSecondaryContainer, fontWeight: '700' },
-                      ]}
-                    >
-                      Pin Current Spot
-                    </Text>
-                  </TactilePressable>
-
-                  <TactilePressable
-                    onPress={() => router.push('/(tabs)/explore')}
-                    haptic="selection"
-                    accessibilityRole="button"
-                    accessibilityLabel="Add a saved place in Explore"
-                    contentStyle={[
-                      styles.placeChip,
-                      { backgroundColor: colors.surfaceContainerHigh },
-                    ]}
-                  >
-                    <PlusIcon size={16} color={colors.textSecondary} />
-                    <Text
-                      style={[
-                        KIP_TYPOGRAPHY.subhead,
-                        { color: colors.text, fontWeight: '600' },
-                      ]}
-                    >
-                      Add in Explore
-                    </Text>
-                  </TactilePressable>
-                </>
-              ) : (
-                savedPlaces.slice(0, 8).map((place) => {
-                  const selected = place.id === selectedPlaceId;
-                  return (
-                    <TactilePressable
-                      key={place.id}
-                      onPress={() =>
-                        setSelectedPlaceId(
-                          selectedPlaceId === place.id ? null : place.id,
-                        )
-                      }
-                      haptic="selection"
-                      accessibilityRole="button"
-                      accessibilityLabel={`${place.name}, ${place.label} saved place`}
-                      accessibilityState={{ selected }}
-                      contentStyle={[
-                        styles.placeChip,
-                        {
-                          backgroundColor: selected
-                            ? colors.primaryContainer
-                            : colors.surfaceContainerHigh,
-                        },
-                      ]}
-                    >
-                      <PinIcon
-                        size={16}
-                        color={
-                          selected
-                            ? colors.onPrimaryContainer
-                            : colors.tertiary
-                        }
-                        filled
-                      />
-                      <Text
-                        style={[
-                          KIP_TYPOGRAPHY.subhead,
-                          {
-                            color: selected
-                              ? colors.onPrimaryContainer
-                              : colors.text,
-                            fontWeight: '700',
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {place.name}
-                      </Text>
-                    </TactilePressable>
-                  );
-                })
-              )}
-            </ScrollView>
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.caption,
+                  { color: colors.primaryContainer, fontSize: 10 },
+                ]}
+              >
+                TIMER
+              </Text>
+            </Pressable>
           </View>
-        </ScrollView>
+        ) : null}
       </View>
     </View>
   );
@@ -634,148 +832,137 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  mapViewport: {
-    width: '100%',
-    justifyContent: 'space-between',
-    overflow: 'hidden',
-  },
-  topChrome: {
-    paddingHorizontal: KIP_SPACING.lg,
-    gap: KIP_SPACING.sm,
-    zIndex: 4,
-  },
-  searchPill: {
-    minHeight: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingLeft: 18,
-    paddingRight: 8,
-    paddingVertical: 8,
-    borderRadius: KIP_RADII.pill,
-  },
-  searchStatusChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: KIP_RADII.pill,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  contextBadgeRow: {
-    flexDirection: 'row',
-    gap: KIP_SPACING.sm,
-    flexWrap: 'wrap',
-  },
-  rightCapsuleAnchor: {
-    position: 'absolute',
-    right: KIP_SPACING.lg,
-    bottom: 58,
-    zIndex: 5,
-  },
-  mapFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: 34,
-    zIndex: 3,
-  },
-  coordPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: KIP_RADII.pill,
-  },
-  attribution: {
-    fontWeight: '600',
-  },
-  sheetShell: {
+  gateContainer: {
     flex: 1,
-    marginTop: -24,
-    borderTopLeftRadius: KIP_RADII.sheet,
-    borderTopRightRadius: KIP_RADII.sheet,
-    overflow: 'hidden',
-  },
-  sheetScroll: {
-    flex: 1,
-  },
-  sheetContent: {
-    paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: 108,
-  },
-  errorPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: KIP_SPACING.sm,
-    paddingLeft: KIP_SPACING.lg,
-    paddingRight: KIP_SPACING.xs,
-    paddingVertical: 6,
-    borderRadius: KIP_RADII.md,
-    marginBottom: KIP_SPACING.md,
-  },
-  dismissBtn: {
-    width: KIP_TOUCH_TARGET,
-    height: KIP_TOUCH_TARGET,
-    alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: KIP_SPACING.lg,
   },
-  routeCard: {
+  gateCard: {
     borderRadius: KIP_RADII.xl,
-    padding: KIP_SPACING.lg,
-    marginBottom: KIP_SPACING.md,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 4,
+    padding: KIP_SPACING.xl,
   },
-  routeTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: KIP_SPACING.md,
+  topDeckWrap: {
+    paddingHorizontal: KIP_SPACING.md,
+    paddingBottom: KIP_SPACING.sm,
+    zIndex: 10,
   },
-  routeIconTile: {
-    width: 40,
-    height: 40,
-    borderRadius: KIP_RADII.md,
-    alignItems: 'center',
-    justifyContent: 'center',
+  routeDeck: {
+    borderRadius: KIP_RADII.lg,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 3.5,
+    padding: 12,
+    gap: 8,
   },
-  endRouteBtn: {
-    minHeight: 40,
-    paddingHorizontal: 16,
-    borderRadius: KIP_RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  readinessSection: {
-    marginTop: 0,
-  },
-  savedSection: {
-    marginTop: KIP_SPACING.lg,
-  },
-  savedHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: KIP_SPACING.xs,
-    marginBottom: KIP_SPACING.sm,
-  },
-  seeAllBtn: {
-    minHeight: 36,
-    justifyContent: 'center',
-    paddingHorizontal: KIP_SPACING.xs,
-  },
-  quickChipsScroll: {
-    gap: KIP_SPACING.sm,
-    paddingRight: KIP_SPACING.lg,
-  },
-  placeChip: {
-    minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 16,
-    borderRadius: KIP_RADII.pill,
+  originRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  originDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  miniActionBtn: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniPillBtn: {
+    height: 32,
+    paddingHorizontal: 10,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  destInputRow: {
+    minHeight: KIP_TOUCH_TARGET,
+    borderRadius: KIP_RADII.md,
+    borderWidth: KIP_BORDER_WIDTH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  destInput: {
+    flex: 1,
+    paddingVertical: 8,
+  },
+  iconHit: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  suggestionsList: {
+    maxHeight: 168,
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  dragHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  radiusInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  smallRadiusBtn: {
+    flex: 0.75,
+    minHeight: 40,
+    borderRadius: KIP_RADII.sm,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapStage: {
+    flex: 1,
+    marginHorizontal: KIP_SPACING.md,
+    marginBottom: KIP_SPACING.sm,
+    borderRadius: KIP_RADII.lg,
+    overflow: 'hidden',
+    borderWidth: KIP_BORDER_WIDTH,
+    borderColor: 'rgba(19, 28, 24, 0.16)',
+    position: 'relative',
+  },
+  reticleCenter: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeRouteStrip: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    borderRadius: KIP_RADII.lg,
+    borderWidth: KIP_BORDER_WIDTH,
+    borderBottomWidth: 3.5,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  liveTimerBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: KIP_RADII.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

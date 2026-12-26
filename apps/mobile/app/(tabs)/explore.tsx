@@ -613,7 +613,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: 112,
+    paddingBottom: KIP_SPACING.xl,
   },
   searchBar: {
     minHeight: 54,

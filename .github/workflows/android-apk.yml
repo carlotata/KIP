@@ -80,7 +80,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk KIP-Pathfinder.apk
-          TAG="v0.2.2-build.${{ github.run_number }}"
+          TAG="v0.2.3-build.${{ github.run_number }}"
           gh release create "$TAG" KIP-Pathfinder.apk \
             --title "KIP $TAG (Android)" \
             --notes "KIP Pathfinder for Android — 100% offline maps, GPS tracking, and private on-device AI." \

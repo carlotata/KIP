@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { OfflineRegion, OfflineResource } from '@kip/shared-types';
-import { computeRegionReadiness } from '../offline-regions/readiness';
+import { computeRegionReadiness, hydrateRegionStatus } from '../offline-regions/readiness';
+import {
+  buildLocalRoutingGraphForBbox,
+  computeRadiusBoundingBox,
+  createLocalAreaRegionDraft,
+  estimateRadiusPackBytes,
+  findCoveringDownloadedRegion,
+  hasAnyDownloadedOfflineMap,
+} from '../offline-regions/localRadiusPack';
 import {
   CURATED_GGUF_MODELS,
   evaluateModelCompatibility,
@@ -81,6 +89,63 @@ describe('KIP mobile 100% offline core subsystems', () => {
         profile: 'walking',
       }),
     ).rejects.toMatchObject({ code: 'MISSING_ROUTING_GRAPH' });
+  });
+
+  it('supports worldwide radius-bounded local map packs (US, PH, etc.) and gates routing strictly inside the downloaded radius', async () => {
+    // Example 1: User in Austin, US chooses a compact 15 km radius (no giant bulk country download)
+    const austinCenter = { latitude: 30.2672, longitude: -97.7431 };
+    const draft = createLocalAreaRegionDraft({
+      center: austinCenter,
+      radiusKm: 15,
+      areaName: 'Austin, TX',
+      countryCode: 'US',
+    });
+
+    expect(hasAnyDownloadedOfflineMap([draft])).toBe(false);
+    expect(estimateRadiusPackBytes(5).totalBytes).toBeLessThan(
+      estimateRadiusPackBytes(30).totalBytes,
+    );
+
+    // Mark downloaded
+    const downloaded = hydrateRegionStatus({
+      ...draft,
+      resources: draft.resources.map((r) => ({
+        ...r,
+        localPath: `/local/${r.id}`,
+        downloadedBytes: r.expectedBytes,
+        verifiedSha256: r.expectedSha256,
+        status: 'ready',
+      })),
+    });
+
+    expect(hasAnyDownloadedOfflineMap([downloaded])).toBe(true);
+
+    // Direct Current Location -> Destination inside Austin 15 km radius succeeds
+    const nearbyDest = { latitude: 30.295, longitude: -97.735 };
+    const covering = findCoveringDownloadedRegion([downloaded], austinCenter, nearbyDest);
+    expect(covering?.id).toBe(downloaded.id);
+
+    const nav = new OfflineNavigationService();
+    nav.registerLocalGraph(buildLocalRoutingGraphForBbox(downloaded.id, downloaded.bbox));
+    const routes = await nav.calculateOfflineRoutes({
+      region: downloaded,
+      origin: austinCenter,
+      destination: nearbyDest,
+      profile: 'walking',
+    });
+    expect(routes.length).toBeGreaterThan(0);
+    expect(routes[0]!.distanceMeters).toBeGreaterThan(1000);
+
+    // Far destination outside the downloaded 15 km radius (e.g. Dallas) is cleanly rejected
+    const outsideDest = { latitude: 32.7767, longitude: -96.797 };
+    expect(
+      findCoveringDownloadedRegion([downloaded], austinCenter, outsideDest),
+    ).toBeNull();
+
+    // Example 2: Works identically for Cebu, PH or any latitude worldwide
+    const cebuBbox = computeRadiusBoundingBox({ latitude: 10.3157, longitude: 123.8854 }, 10);
+    expect(cebuBbox.maxLat - cebuBbox.minLat).toBeGreaterThan(0.15);
+    expect(cebuBbox.maxLat - cebuBbox.minLat).toBeLessThan(0.22);
   });
 
   it('selects hardware-appropriate GGUF model and rejects models exceeding device RAM', () => {

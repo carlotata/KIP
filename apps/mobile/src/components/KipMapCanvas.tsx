@@ -1,65 +1,84 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import MapLibreGL from '@maplibre/maplibre-react-native';
-import type { Coordinates, RouteResult, SavedPlace } from '@kip/shared-types';
+import type { BoundingBox, Coordinates, RouteResult, SavedPlace } from '@kip/shared-types';
 import { useKipTheme } from '../theme/ThemeProvider';
 
-// No proprietary Mapbox token required for OpenFreeMap / self-hosted MapLibre vector styles
+// OpenFreeMap vector tiles require no proprietary token
 MapLibreGL.setAccessToken(null);
 
-const DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
 const LIGHT_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 
 export interface KipMapCanvasProps {
   currentLocation: Coordinates | null;
-  savedPlaces: SavedPlace[];
-  activeRoute: RouteResult | null;
-  recenterNonce: number;
+  destinationCoords?: Coordinates | null;
+  savedPlaces?: SavedPlace[];
+  activeRoute?: RouteResult | null;
+  /** Optional bounding box drawn live on the map when framing a radius download. */
+  previewBbox?: BoundingBox | null;
+  /** Optional initial/explicit camera target coordinates. */
+  cameraCenter?: Coordinates | null;
+  zoomLevel?: number;
+  recenterNonce?: number;
   offlineStyleUrl?: string | null;
+  /** Fires when user finishes panning/dragging the map with the new center coordinates. */
+  onCenterChange?: (center: Coordinates) => void;
+  /** Fires when user taps a point on the map (e.g. to pick a destination directly). */
+  onMapTap?: (coords: Coordinates) => void;
 }
 
 /**
- * Interactive native MapLibre vector map viewport.
- * Supports pinch-to-zoom, pan, compass rotation, live GPS puck, GeoJSON route overlay,
- * and saved-place pins. Uses OpenFreeMap OSM vector styles when online and locally
- * cached/downloaded offline packs when available.
+ * Light-mode interactive MapLibre vector map viewport.
+ * Supports dragging to frame an offline radius pack, tapping to pick a destination,
+ * and drawing Current Location -> Destination A* route geometry.
  */
 export function KipMapCanvas({
   currentLocation,
-  savedPlaces,
-  activeRoute,
-  recenterNonce,
+  destinationCoords,
+  savedPlaces = [],
+  activeRoute = null,
+  previewBbox = null,
+  cameraCenter = null,
+  zoomLevel,
+  recenterNonce = 0,
   offlineStyleUrl,
+  onCenterChange,
+  onMapTap,
 }: KipMapCanvasProps) {
-  const { colors, isDark } = useKipTheme();
+  const { colors } = useKipTheme();
+  const styleURL = offlineStyleUrl || LIGHT_STYLE_URL;
 
-  const styleURL = offlineStyleUrl || (isDark ? DARK_STYLE_URL : LIGHT_STYLE_URL);
-
-  // Default fallback center (Manila / SEA) until first GPS fix arrives
-  const centerCoordinate = useMemo<[number, number]>(() => {
-    if (currentLocation) {
-      return [currentLocation.longitude, currentLocation.latitude];
+  const resolvedCenter = useMemo<[number, number]>(() => {
+    const target = cameraCenter ?? currentLocation;
+    if (target) {
+      return [target.longitude, target.latitude];
     }
-    return [120.9842, 14.5995];
-  }, [currentLocation, recenterNonce]);
+    return [0, 20];
+  }, [cameraCenter, currentLocation, recenterNonce]);
 
-  const savedPlacesGeoJson = useMemo(
-    () => ({
-      type: 'FeatureCollection' as const,
-      features: savedPlaces
-        .filter((p) => !p.deletedAt)
-        .map((p) => ({
-          type: 'Feature' as const,
-          id: p.id,
-          properties: { name: p.name, label: p.label },
-          geometry: {
-            type: 'Point' as const,
-            coordinates: [p.longitude, p.latitude],
-          },
-        })),
-    }),
-    [savedPlaces],
-  );
+  const resolvedZoom =
+    zoomLevel ?? (cameraCenter || currentLocation ? 13 : 2);
+
+  const bboxGeoJson = useMemo(() => {
+    if (!previewBbox) return null;
+    const { minLng, minLat, maxLng, maxLat } = previewBbox;
+    return {
+      type: 'Feature' as const,
+      properties: {},
+      geometry: {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [minLng, minLat],
+            [maxLng, minLat],
+            [maxLng, maxLat],
+            [minLng, maxLat],
+            [minLng, minLat],
+          ],
+        ],
+      },
+    };
+  }, [previewBbox]);
 
   const routeGeoJson = useMemo(() => {
     if (!activeRoute || activeRoute.geometry.length < 2) return null;
@@ -73,8 +92,76 @@ export function KipMapCanvas({
     };
   }, [activeRoute]);
 
+  const destinationGeoJson = useMemo(() => {
+    if (!destinationCoords) return null;
+    return {
+      type: 'FeatureCollection' as const,
+      features: [
+        {
+          type: 'Feature' as const,
+          id: 'kip-dest-pin',
+          properties: {},
+          geometry: {
+            type: 'Point' as const,
+            coordinates: [destinationCoords.longitude, destinationCoords.latitude],
+          },
+        },
+      ],
+    };
+  }, [destinationCoords]);
+
+  const savedPlacesGeoJson = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: savedPlaces
+        .filter((p) => !p.deletedAt)
+        .map((p) => ({
+          type: 'Feature' as const,
+          id: p.id,
+          properties: { name: p.name },
+          geometry: {
+            type: 'Point' as const,
+            coordinates: [p.longitude, p.latitude],
+          },
+        })),
+    }),
+    [savedPlaces],
+  );
+
+  const extractCenter = (feature: unknown) => {
+    if (!onCenterChange || !feature || typeof feature !== 'object') return;
+    const geom = (feature as { geometry?: { coordinates?: unknown } }).geometry;
+    const coords = geom?.coordinates;
+    if (
+      Array.isArray(coords) &&
+      typeof coords[0] === 'number' &&
+      typeof coords[1] === 'number'
+    ) {
+      onCenterChange({
+        longitude: Number(coords[0].toFixed(5)),
+        latitude: Number(coords[1].toFixed(5)),
+      });
+    }
+  };
+
+  const handlePress = (feature: unknown) => {
+    if (!onMapTap || !feature || typeof feature !== 'object') return;
+    const geom = (feature as { geometry?: { coordinates?: unknown } }).geometry;
+    const coords = geom?.coordinates;
+    if (
+      Array.isArray(coords) &&
+      typeof coords[0] === 'number' &&
+      typeof coords[1] === 'number'
+    ) {
+      onMapTap({
+        longitude: Number(coords[0].toFixed(5)),
+        latitude: Number(coords[1].toFixed(5)),
+      });
+    }
+  };
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.primary }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <MapLibreGL.MapView
         style={styles.map}
         mapStyle={styleURL}
@@ -82,24 +169,46 @@ export function KipMapCanvas({
         attributionEnabled={false}
         compassEnabled={false}
         pitchEnabled={false}
-        rotateEnabled
+        rotateEnabled={false}
+        onRegionDidChange={extractCenter}
+        onPress={handlePress}
       >
         <MapLibreGL.Camera
           key={`cam-${recenterNonce}`}
-          zoomLevel={currentLocation ? 15 : 11}
-          centerCoordinate={centerCoordinate}
+          zoomLevel={resolvedZoom}
+          centerCoordinate={resolvedCenter}
           animationMode="flyTo"
-          animationDuration={750}
+          animationDuration={600}
         />
 
         <MapLibreGL.UserLocation visible showsUserHeadingIndicator />
+
+        {bboxGeoJson ? (
+          <MapLibreGL.ShapeSource id="kip-download-bbox" shape={bboxGeoJson}>
+            <MapLibreGL.FillLayer
+              id="kip-download-bbox-fill"
+              style={{
+                fillColor: colors.primary,
+                fillOpacity: 0.1,
+              }}
+            />
+            <MapLibreGL.LineLayer
+              id="kip-download-bbox-stroke"
+              style={{
+                lineColor: colors.primary,
+                lineWidth: 2.5,
+                lineDasharray: [3, 2],
+              }}
+            />
+          </MapLibreGL.ShapeSource>
+        ) : null}
 
         {routeGeoJson ? (
           <MapLibreGL.ShapeSource id="kip-active-route" shape={routeGeoJson}>
             <MapLibreGL.LineLayer
               id="kip-active-route-line"
               style={{
-                lineColor: colors.secondary,
+                lineColor: colors.primary,
                 lineWidth: 5,
                 lineCap: 'round',
                 lineJoin: 'round',
@@ -113,10 +222,24 @@ export function KipMapCanvas({
             <MapLibreGL.CircleLayer
               id="kip-saved-places-pins"
               style={{
-                circleRadius: 7,
+                circleRadius: 6,
+                circleColor: colors.secondary,
+                circleStrokeWidth: 2,
+                circleStrokeColor: '#FFFFFF',
+              }}
+            />
+          </MapLibreGL.ShapeSource>
+        ) : null}
+
+        {destinationGeoJson ? (
+          <MapLibreGL.ShapeSource id="kip-dest-source" shape={destinationGeoJson}>
+            <MapLibreGL.CircleLayer
+              id="kip-dest-pin-circle"
+              style={{
+                circleRadius: 8,
                 circleColor: colors.accent,
                 circleStrokeWidth: 2.5,
-                circleStrokeColor: colors.background,
+                circleStrokeColor: '#FFFFFF',
               }}
             />
           </MapLibreGL.ShapeSource>

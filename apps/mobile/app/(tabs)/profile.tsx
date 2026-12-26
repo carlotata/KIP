@@ -1,32 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AIModelSpec, AIModelStatus } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_BORDER_WIDTH,
   KIP_ICON_BADGE_COLORS,
   KIP_RADII,
   KIP_SPACING,
-  KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
-import { KipMascot } from '../../src/components/KipMascot';
 import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import { UpdateModal } from '../../src/components/UpdateModal';
 import {
   BellIcon,
-  CompassIcon,
   CpuIcon,
   DownloadIcon,
-  LayersIcon,
-  MoonIcon,
+  FrameAreaIcon,
   PlusIcon,
   SettingsIcon,
   ShieldIcon,
-  SunIcon,
   TrashIcon,
   UpdateIcon,
 } from '../../src/components/KipIcons';
@@ -44,19 +37,14 @@ import {
   getSharedLocalAiEngine,
   scanInstalledModels,
 } from '../../src/features/ai/modelManager';
+import { removeOfflineMapPack } from '../../src/features/offline-regions/mapPackDownloader';
 import {
   getNotificationPermissionStatus,
   notifyDownloadVerified,
-  notifyTestNotification,
   requestNotificationPermission,
   type NotificationPermState,
 } from '../../src/services/notifications';
 import { getCurrentAppVersion } from '../../src/services/appUpdater';
-import {
-  fetchOfflineRegionManifest,
-  getSharedOfflineRegionManager,
-  hydrateRegionStatus,
-} from '../../src/features/offline-regions/regionManager';
 
 function formatModelStatus(status: AIModelStatus): {
   label: string;
@@ -66,7 +54,7 @@ function formatModelStatus(status: AIModelStatus): {
     case 'loaded':
       return { label: 'Loaded', tone: 'success' };
     case 'installed':
-      return { label: 'Installed', tone: 'success' };
+      return { label: 'Ready', tone: 'success' };
     case 'downloading':
       return { label: 'Downloading', tone: 'accent' };
     case 'verifying':
@@ -77,24 +65,17 @@ function formatModelStatus(status: AIModelStatus): {
       return { label: 'Low RAM', tone: 'danger' };
     case 'available':
     default:
-      return { label: 'Available', tone: 'neutral' };
+      return { label: 'Download', tone: 'neutral' };
   }
 }
 
 export default function ProfileScreen() {
-  const { colors, isDark } = useKipTheme();
-  const insets = useSafeAreaInsets();
+  const { colors } = useKipTheme();
   const router = useRouter();
   const [aiStatusNote, setAiStatusNote] = useState<string | null>(null);
-  const [regionStatusNote, setRegionStatusNote] = useState<string | null>(null);
-  const [fetchingRegions, setFetchingRegions] = useState(false);
   const [notifPerm, setNotifPerm] = useState<NotificationPermState>('undetermined');
-  const [notifNote, setNotifNote] = useState<string | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
 
-  const user = useKipStore((s) => s.user);
-  const activities = useKipStore((s) => s.activities);
-  const savedPlaces = useKipStore((s) => s.savedPlaces);
   const settings = useKipStore((s) => s.settings);
   const updateSettings = useKipStore((s) => s.updateSettings);
   const aiModels = useKipStore((s) => s.aiModels);
@@ -102,45 +83,26 @@ export default function ProfileScreen() {
   const updateAiModel = useKipStore((s) => s.updateAiModel);
   const setLoadedAiModel = useKipStore((s) => s.setLoadedAiModel);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
-  const setOfflineRegions = useKipStore((s) => s.setOfflineRegions);
+  const removeOfflineRegion = useKipStore((s) => s.removeOfflineRegion);
   const privacyZones = useKipStore((s) => s.privacyZones);
   const addPrivacyZone = useKipStore((s) => s.addPrivacyZone);
   const removePrivacyZone = useKipStore((s) => s.removePrivacyZone);
   const currentLocation = useKipStore((s) => s.currentLocation);
 
   useEffect(() => {
-    void scanInstalledModels(aiModels).then((scanned) => {
-      setAiModels(scanned);
-    });
+    void scanInstalledModels(aiModels).then(setAiModels);
     void getNotificationPermissionStatus().then(setNotifPerm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleEnableNotifications = async () => {
-    setNotifNote(null);
     const granted = await requestNotificationPermission();
     setNotifPerm(granted ? 'granted' : 'denied');
-    if (granted) {
-      setNotifNote('System notifications enabled for arrival, downloads, and updates.');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } else {
-      setNotifNote('Permission denied. Enable KIP notifications in Android/iOS Settings.');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    }
-  };
-
-  const handleTestNotification = async () => {
-    setNotifNote(null);
-    const sent = await notifyTestNotification();
-    if (sent) {
-      setNotifPerm('granted');
-      setNotifNote('Test notification dispatched to your system tray.');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } else {
-      setNotifPerm('denied');
-      setNotifNote('Notifications are blocked. Allow them in system settings first.');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    }
+    void Haptics.notificationAsync(
+      granted
+        ? Haptics.NotificationFeedbackType.Success
+        : Haptics.NotificationFeedbackType.Warning,
+    );
   };
 
   const handleModelPress = async (model: AIModelSpec) => {
@@ -150,7 +112,6 @@ export default function ProfileScreen() {
     if (model.status === 'downloading') {
       await cancelGgufDownload(model.id);
       updateAiModel(model.id, { status: 'available', downloadedBytes: 0, localPath: null });
-      setAiStatusNote(`Cancelled download of ${model.name}.`);
       return;
     }
 
@@ -158,13 +119,12 @@ export default function ProfileScreen() {
       await getSharedLocalAiEngine().unload();
       updateAiModel(model.id, { status: 'installed' });
       setLoadedAiModel(null);
-      setAiStatusNote(`Unloaded ${model.name} from memory.`);
       return;
     }
 
     if (model.status === 'installed') {
       try {
-        setAiStatusNote(`Loading ${model.name} into local RAM...`);
+        setAiStatusNote(`Loading ${model.name}...`);
         await getSharedLocalAiEngine().loadModel(model);
         for (const other of aiModels) {
           if (other.id !== model.id && other.status === 'loaded') {
@@ -173,8 +133,7 @@ export default function ProfileScreen() {
         }
         updateAiModel(model.id, { status: 'loaded' });
         setLoadedAiModel(model.id);
-        setAiStatusNote(`${model.name} is loaded locally and ready in KIP AI.`);
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setAiStatusNote(`${model.name} active.`);
       } catch (err) {
         setAiStatusNote(err instanceof Error ? err.message : 'Unable to load model.');
       }
@@ -191,64 +150,31 @@ export default function ProfileScreen() {
         localPath: res.localPath,
         downloadedBytes: model.fileSizeBytes,
       });
-      setAiStatusNote(`${model.name} downloaded. Tap again to load into RAM.`);
+      setAiStatusNote(`${model.name} downloaded. Tap to load.`);
       void notifyDownloadVerified(model.name);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } else {
       updateAiModel(model.id, { status: 'failed', downloadedBytes: 0 });
-      setAiStatusNote(res.error ?? 'Model download failed.');
+      setAiStatusNote(res.error ?? 'Download failed.');
     }
   };
 
-  const navReadyCount = offlineRegions.filter((r) => r.navigationReady).length;
-
-  const handleFetchRegions = async () => {
-    setFetchingRegions(true);
-    setRegionStatusNote(null);
+  const handleDeleteRegion = async (regionId: string) => {
+    const target = offlineRegions.find((r) => r.id === regionId);
+    if (target) {
+      await removeOfflineMapPack(target);
+    }
+    removeOfflineRegion(regionId);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    try {
-      const list = await fetchOfflineRegionManifest();
-      setOfflineRegions(list);
-      setRegionStatusNote(`Loaded ${list.length} region pack${list.length === 1 ? '' : 's'} from manifest.`);
-    } catch (err) {
-      setRegionStatusNote(err instanceof Error ? err.message : 'Unable to fetch region manifest.');
-    } finally {
-      setFetchingRegions(false);
-    }
   };
 
-  const handleDownloadRegion = async (region: (typeof offlineRegions)[number]) => {
-    setRegionStatusNote(`Downloading ${region.name}...`);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    try {
-      const manager = getSharedOfflineRegionManager();
-      const updated = [];
-      for (const res of region.resources) {
-        updated.push(await manager.downloadResource(res, () => {}));
-      }
-      const next = hydrateRegionStatus({ ...region, resources: updated });
-      setOfflineRegions(offlineRegions.map((r) => (r.id === region.id ? next : r)));
-      if (next.navigationReady) {
-        void notifyDownloadVerified(region.name);
-      }
-      setRegionStatusNote(
-        next.navigationReady
-          ? `${region.name} verified & ready for offline navigation.`
-          : `Downloaded ${region.name}. Upload verified .pmtiles & graph assets to complete.`,
-      );
-    } catch (err) {
-      setRegionStatusNote(err instanceof Error ? err.message : 'Region download failed.');
-    }
-  };
-
-  const handleAddHomePrivacyZone = () => {
+  const handleAddPrivacyZone = () => {
     const now = Date.now();
     addPrivacyZone({
       id: `pz_${now}`,
       userId: null,
-      name: `Privacy Zone ${privacyZones.length + 1}`,
-      centerLat: currentLocation?.latitude ?? 14.5995,
-      centerLng: currentLocation?.longitude ?? 120.9842,
+      name: `Zone ${privacyZones.length + 1}`,
+      centerLat: currentLocation?.latitude ?? 0,
+      centerLng: currentLocation?.longitude ?? 0,
       radiusMeters: 300,
       enabled: true,
       createdAt: now,
@@ -264,168 +190,62 @@ export default function ProfileScreen() {
       <KipTopoBackdrop />
       <ScrollView
         style={styles.container}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: Math.max(insets.bottom, KIP_SPACING.lg) + 96 },
-        ]}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <LargeTitleHeader title="Profile" />
+        <LargeTitleHeader
+          title="Maps & Setup"
+          subtitle="Manage downloaded radius maps, local AI, and units"
+        />
 
-        {/* Tactile Cartridge Device Card */}
-        <View
-          style={[
-            styles.identityCard,
-            {
-              backgroundColor: colors.primaryContainer,
-              borderColor: colors.border,
-              borderBottomColor: colors.primaryShadow,
-            },
-          ]}
-        >
-          <View style={styles.identityTop}>
-            <View
-              style={[
-                styles.identityAvatar,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <KipMascot state="idle" size={50} />
-            </View>
-            <View style={styles.identityMeta}>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.title1,
-                  { color: colors.onPrimaryContainer },
-                ]}
-              >
-                {user.displayName}
-              </Text>
-              <View style={styles.identityBadges}>
-                <KipBadge label="100% Offline" tone="neutral" />
-                <KipBadge label={`v${appVersion}`} tone="secondary" />
-              </View>
-            </View>
-          </View>
-          <Text
-            style={[
-              KIP_TYPOGRAPHY.subhead,
-              { color: colors.onPrimaryContainer, opacity: 0.88, marginTop: KIP_SPACING.md },
-            ]}
-          >
-            {activities.length} local journey{activities.length === 1 ? '' : 's'} ·{' '}
-            {savedPlaces.length} saved place{savedPlaces.length === 1 ? '' : 's'}. Zero accounts, zero cloud servers.
-          </Text>
-        </View>
-
-        {/* App Updates (In-Place Upgrade Modal) */}
+        {/* Local Radius Offline Maps */}
         <InsetGroupedSection
-          title="App Updates"
-          footer="Checks GitHub Releases and installs updates in-place so you never have to uninstall or lose offline data."
+          title="Downloaded Local Maps"
+          actionLabel="+ Add Area"
+          onAction={() => router.push('/onboarding')}
+          footer="Drag the map and select a 5–30 km radius so downloads stay fast and lightweight."
         >
           <InsetRow
-            title="Check for Updates"
-            subtitle={`Installed version v${appVersion}`}
-            icon={<UpdateIcon size={18} color="#FFFFFF" />}
-            iconBg={KIP_ICON_BADGE_COLORS.updates}
-            onPress={() => setShowUpdateModal(true)}
-            rightAccessory={<KipBadge label="Update" tone="success" />}
-          />
-        </InsetGroupedSection>
-
-        {/* True Local Notifications */}
-        <InsetGroupedSection
-          title="Notifications"
-          footer={
-            notifNote ??
-            '100% local OS notifications for GPS arrival, off-route alerts, verified downloads, and app updates.'
-          }
-        >
-          <InsetRow
-            title="System Notifications"
-            subtitle={
-              notifPerm === 'granted'
-                ? 'Active on navigation, downloads & updates channels'
-                : 'Tap to allow local offline alerts'
-            }
-            icon={<BellIcon size={18} color="#FFFFFF" filled={notifPerm === 'granted'} />}
-            iconBg={KIP_ICON_BADGE_COLORS.notifications}
-            onPress={() => void handleEnableNotifications()}
-            rightAccessory={
-              <KipBadge
-                label={notifPerm === 'granted' ? 'Allowed' : 'Enable'}
-                tone={notifPerm === 'granted' ? 'success' : 'accent'}
-              />
-            }
-          />
-          <InsetRow
-            title="Send Test Notification"
-            subtitle="Verify real device notification tray delivery"
-            icon={<BellIcon size={18} color="#FFFFFF" />}
+            title="Drag & Download Map Area"
+            subtitle="Frame any city or neighborhood worldwide"
+            icon={<FrameAreaIcon size={18} color="#FFFFFF" />}
             iconBg={KIP_ICON_BADGE_COLORS.maps}
             tintTitle
-            onPress={() => void handleTestNotification()}
-            showChevron={false}
-          />
-        </InsetGroupedSection>
-
-        {/* Offline & Maps */}
-        <InsetGroupedSection
-          title="Offline & Maps"
-          actionLabel={fetchingRegions ? 'Loading...' : 'Refresh'}
-          onAction={() => void handleFetchRegions()}
-          footer={
-            regionStatusNote ??
-            (offlineRegions.length === 0
-              ? 'Tap Refresh over Wi-Fi to load downloadable regional packs from your manifest.'
-              : 'Tap any region to download & verify its map tiles and routing graph with SHA-256.')
-          }
-        >
-          <InsetRow
-            title="Offline Regions"
-            subtitle={
-              offlineRegions.length === 0
-                ? 'No regional packs installed yet'
-                : `${navReadyCount} of ${offlineRegions.length} navigation-ready`
-            }
-            icon={<LayersIcon size={18} color="#FFFFFF" />}
-            iconBg={KIP_ICON_BADGE_COLORS.maps}
-            value={String(offlineRegions.length)}
-            onPress={() => void handleFetchRegions()}
-            rightAccessory={
-              <KipBadge
-                label={navReadyCount > 0 ? 'SHA-256' : 'Fetch'}
-                tone={navReadyCount > 0 ? 'success' : 'secondary'}
-              />
-            }
+            onPress={() => router.push('/onboarding')}
+            showChevron
           />
           {offlineRegions.map((region) => (
             <InsetRow
               key={region.id}
               title={region.name}
-              subtitle={`${Math.round(region.downloadedBytes / 1_000_000)} / ${Math.round(region.totalBytes / 1_000_000)} MB · v${region.version}`}
+              subtitle={`${(region.totalBytes / 1_000_000).toFixed(1)} MB · Offline Map + Routing`}
               icon={<DownloadIcon size={18} color="#FFFFFF" />}
-              iconBg={KIP_ICON_BADGE_COLORS.maps}
-              onPress={() => void handleDownloadRegion(region)}
+              iconBg={KIP_ICON_BADGE_COLORS.explore}
               rightAccessory={
-                <KipBadge
-                  label={region.navigationReady ? 'Nav Ready' : 'Download'}
-                  tone={region.navigationReady ? 'success' : 'accent'}
-                />
+                <View style={styles.rowActions}>
+                  <KipBadge
+                    label={region.navigationReady ? 'Ready' : 'Incomplete'}
+                    tone={region.navigationReady ? 'success' : 'accent'}
+                  />
+                  <TactilePressable
+                    onPress={() => void handleDeleteRegion(region.id)}
+                    accessibilityLabel={`Remove ${region.name}`}
+                    contentStyle={styles.deleteBtn}
+                  >
+                    <TrashIcon size={16} color={colors.danger} />
+                  </TactilePressable>
+                </View>
               }
             />
           ))}
         </InsetGroupedSection>
 
-        {/* On-Device AI */}
+        {/* On-Device AI Models */}
         <InsetGroupedSection
-          title="On-Device AI"
+          title="Offline AI Models"
           footer={
             aiStatusNote ??
-            'Tap a model to Download, then tap again to Load into RAM. Runs 100% locally via llama.cpp — zero cloud fallback.'
+            'Optional local GGUF models run 100% on your device without internet.'
           }
         >
           {aiModels.map((m) => {
@@ -436,17 +256,15 @@ export default function ProfileScreen() {
                 : null;
             const badgeLabel =
               pct !== null
-                ? `${pct}% (Tap Cancel)`
-                : m.status === 'available'
-                  ? 'Download'
-                  : m.status === 'installed'
-                    ? 'Tap to Load'
-                    : badge.label;
+                ? `${pct}%`
+                : m.status === 'installed'
+                  ? 'Load'
+                  : badge.label;
             return (
               <InsetRow
                 key={m.id}
                 title={m.name}
-                subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · Min ${Math.round(m.minRamMb / 1024)} GB RAM · ${m.license}`}
+                subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · ${Math.round(m.minRamMb / 1024)} GB RAM`}
                 icon={<CpuIcon size={18} color="#FFFFFF" />}
                 iconBg={KIP_ICON_BADGE_COLORS.ai}
                 onPress={() => void handleModelPress(m)}
@@ -456,84 +274,17 @@ export default function ProfileScreen() {
           })}
         </InsetGroupedSection>
 
-        {/* Privacy Zones */}
-        <InsetGroupedSection
-          title="Privacy Zones"
-          footer="Privacy zones automatically trim start and end coordinates on exported tracks."
-        >
-          {privacyZones.map((z) => (
-            <InsetRow
-              key={z.id}
-              title={z.name}
-              subtitle={`${z.radiusMeters}m radius · ${z.centerLat.toFixed(4)}, ${z.centerLng.toFixed(4)}`}
-              icon={<ShieldIcon size={18} color="#FFFFFF" filled />}
-              iconBg={KIP_ICON_BADGE_COLORS.privacy}
-              rightAccessory={
-                <View style={styles.zoneActions}>
-                  <KipBadge label="Active" tone="success" />
-                  <TactilePressable
-                    onPress={() => {
-                      removePrivacyZone(z.id);
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    }}
-                    accessibilityLabel={`Remove ${z.name}`}
-                    contentStyle={styles.deleteBtn}
-                  >
-                    <TrashIcon size={16} color={colors.danger} />
-                  </TactilePressable>
-                </View>
-              }
-            />
-          ))}
+        {/* Direct Preferences (Light Mode Always — Units, Privacy & Updates Only) */}
+        <InsetGroupedSection title="System">
           <InsetRow
-            title="+ Add 300m Zone"
-            subtitle={
-              privacyZones.length === 0
-                ? 'Protect home or work start/end points'
-                : `${privacyZones.length} active zone${privacyZones.length === 1 ? '' : 's'} configured`
-            }
-            icon={<PlusIcon size={18} color="#FFFFFF" />}
-            iconBg={KIP_ICON_BADGE_COLORS.privacy}
-            tintTitle
-            onPress={handleAddHomePrivacyZone}
-            haptic="none"
-            showChevron={false}
-          />
-        </InsetGroupedSection>
-
-        {/* Preferences */}
-        <InsetGroupedSection title="Preferences">
-          <InsetRow
-            title="Appearance"
-            icon={
-              isDark ? (
-                <MoonIcon size={18} color="#FFFFFF" />
-              ) : (
-                <SunIcon size={18} color="#FFFFFF" />
-              )
-            }
-            iconBg={KIP_ICON_BADGE_COLORS.preferences}
-            rightAccessory={
-              <SegmentedControl
-                options={[
-                  { value: 'dark', label: 'Dark' },
-                  { value: 'light', label: 'Light' },
-                ]}
-                value={isDark ? 'dark' : 'light'}
-                onChange={(next) => updateSettings({ theme: next })}
-                style={styles.appearanceSegment}
-              />
-            }
-          />
-          <InsetRow
-            title="Units"
+            title="Distance Units"
             icon={<SettingsIcon size={18} color="#FFFFFF" />}
             iconBg={KIP_ICON_BADGE_COLORS.preferences}
             rightAccessory={
               <SegmentedControl
                 options={[
-                  { value: 'metric', label: 'Metric' },
-                  { value: 'imperial', label: 'Imperial' },
+                  { value: 'metric', label: 'km' },
+                  { value: 'imperial', label: 'mi' },
                 ]}
                 value={settings.units}
                 onChange={(next) => updateSettings({ units: next })}
@@ -542,12 +293,55 @@ export default function ProfileScreen() {
             }
           />
           <InsetRow
-            title="View Onboarding"
-            subtitle="Revisit permissions & offline guide"
-            icon={<CompassIcon size={18} color="#FFFFFF" />}
-            iconBg={KIP_ICON_BADGE_COLORS.explore}
-            onPress={() => router.push('/onboarding')}
-            showChevron
+            title="Local Alerts"
+            subtitle={notifPerm === 'granted' ? 'Enabled' : 'Tap to allow'}
+            icon={<BellIcon size={18} color="#FFFFFF" />}
+            iconBg={KIP_ICON_BADGE_COLORS.notifications}
+            onPress={() => void handleEnableNotifications()}
+            rightAccessory={
+              <KipBadge
+                label={notifPerm === 'granted' ? 'On' : 'Allow'}
+                tone={notifPerm === 'granted' ? 'success' : 'neutral'}
+              />
+            }
+          />
+          <InsetRow
+            title="Add 300m Privacy Zone"
+            subtitle={
+              privacyZones.length === 0
+                ? 'Mask home or work start/end points'
+                : `${privacyZones.length} active zone${privacyZones.length === 1 ? '' : 's'}`
+            }
+            icon={<PlusIcon size={18} color="#FFFFFF" />}
+            iconBg={KIP_ICON_BADGE_COLORS.privacy}
+            onPress={handleAddPrivacyZone}
+            showChevron={false}
+          />
+          {privacyZones.map((z) => (
+            <InsetRow
+              key={z.id}
+              title={z.name}
+              subtitle={`${z.centerLat.toFixed(3)}, ${z.centerLng.toFixed(3)}`}
+              icon={<ShieldIcon size={18} color="#FFFFFF" />}
+              iconBg={KIP_ICON_BADGE_COLORS.privacy}
+              rightAccessory={
+                <TactilePressable
+                  onPress={() => removePrivacyZone(z.id)}
+                  accessibilityLabel={`Delete ${z.name}`}
+                  contentStyle={styles.deleteBtn}
+                >
+                  <TrashIcon size={16} color={colors.danger} />
+                </TactilePressable>
+              }
+            />
+          ))}
+          <InsetRow
+            title="App Update"
+            subtitle={`KIP v${appVersion}`}
+            icon={<UpdateIcon size={18} color="#FFFFFF" />}
+            iconBg={KIP_ICON_BADGE_COLORS.updates}
+            onPress={() => setShowUpdateModal(true)}
+            rightAccessory={<KipBadge label="Check" tone="secondary" />}
           />
         </InsetGroupedSection>
       </ScrollView>
@@ -564,40 +358,12 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
     paddingHorizontal: KIP_SPACING.lg,
+    paddingBottom: KIP_SPACING.xl,
   },
-  identityCard: {
-    borderRadius: KIP_RADII.xl,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3.5,
-    padding: KIP_SPACING.section,
-  },
-  identityTop: {
+  rowActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: KIP_SPACING.md,
-  },
-  identityAvatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    borderWidth: KIP_BORDER_WIDTH,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  identityMeta: {
-    flex: 1,
-    minWidth: 0,
-  },
-  identityBadges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 6,
-    marginTop: 6,
-  },
-  zoneActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   deleteBtn: {
     width: 34,
@@ -606,10 +372,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  appearanceSegment: {
-    width: 148,
-  },
   unitsSegment: {
-    width: 162,
+    width: 124,
   },
 });

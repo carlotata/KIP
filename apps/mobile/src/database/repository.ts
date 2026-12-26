@@ -25,6 +25,9 @@ export interface HydratedKipData {
   privacyZones: PrivacyZone[];
   messages: ChatMessage[];
   settingsPatch: Partial<AppSettings> | null;
+  onboardingCompleted: boolean;
+  offlineRegionsJson: string | null;
+  offlineDestinationsJson: string | null;
 }
 
 function safeDb() {
@@ -59,7 +62,7 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
       .where(eq(messages.conversationId, 'default'))
       .orderBy(asc(messages.createdAt))
       .limit(100),
-    db.select().from(appSettings).where(eq(appSettings.key, 'app_settings')).limit(1),
+    db.select().from(appSettings).limit(20),
   ]);
 
   const mappedActivities: ActivityRecord[] = actRows.map((r) => ({
@@ -134,13 +137,20 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
   }));
 
   let settingsPatch: Partial<AppSettings> | null = null;
-  if (settingRows[0]?.valueJson) {
+  const appSettingsRow = settingRows.find((r) => r.key === 'app_settings');
+  if (appSettingsRow?.valueJson) {
     try {
-      settingsPatch = JSON.parse(settingRows[0].valueJson) as Partial<AppSettings>;
+      settingsPatch = JSON.parse(appSettingsRow.valueJson) as Partial<AppSettings>;
     } catch {
       settingsPatch = null;
     }
   }
+
+  const onboardingRow = settingRows.find((r) => r.key === 'onboarding_completed');
+  const onboardingCompleted = onboardingRow?.valueJson === 'true';
+
+  const regionsRow = settingRows.find((r) => r.key === 'offline_regions_v1');
+  const destRow = settingRows.find((r) => r.key === 'offline_destinations_v1');
 
   return {
     activities: completedActivities,
@@ -149,6 +159,9 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
     privacyZones: mappedZones,
     messages: mappedMessages,
     settingsPatch,
+    onboardingCompleted,
+    offlineRegionsJson: regionsRow?.valueJson ?? null,
+    offlineDestinationsJson: destRow?.valueJson ?? null,
   };
 }
 
@@ -356,6 +369,27 @@ export async function persistSettings(settings: AppSettings): Promise<void> {
       target: appSettings.key,
       set: {
         valueJson: JSON.stringify(settings),
+        updatedAt: now,
+      },
+    });
+}
+
+export async function persistKeyValue(key: string, valueJson: string): Promise<void> {
+  const db = safeDb();
+  if (!db) return;
+
+  const now = Date.now();
+  await db
+    .insert(appSettings)
+    .values({
+      key,
+      valueJson,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: appSettings.key,
+      set: {
+        valueJson,
         updatedAt: now,
       },
     });

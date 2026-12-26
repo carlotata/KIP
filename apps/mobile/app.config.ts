@@ -4,8 +4,8 @@ const config: ExpoConfig = {
   name: 'KIP',
   slug: 'kip-pathfinder',
   scheme: 'kip',
-  version: '0.2.2',
-  runtimeVersion: '0.2.2',
+  version: '0.2.3',
+  runtimeVersion: '0.2.3',
   updates: {
     enabled: true,
     checkAutomatically: 'ON_LOAD',
@@ -15,12 +15,12 @@ const config: ExpoConfig = {
       'https://kip-pathfinder.vercel.app/ota/manifest.json',
   },
   orientation: 'portrait',
-  userInterfaceStyle: 'automatic',
+  userInterfaceStyle: 'light',
   icon: './assets/kip/icon.png',
   splash: {
     image: './assets/kip/splash.png',
     resizeMode: 'contain',
-    backgroundColor: '#0D1311',
+    backgroundColor: '#EEF1EA',
   },
   ios: {
     supportsTablet: true,

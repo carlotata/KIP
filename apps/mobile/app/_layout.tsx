@@ -1,29 +1,39 @@
 import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Network from 'expo-network';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KipThemeProvider, useKipTheme } from '../src/theme/ThemeProvider';
 import { initializeKipDatabase } from '../src/database/client';
 import { hydrateStoreFromDatabase } from '../src/database/repository';
+import { hasAnyDownloadedOfflineMap } from '../src/features/offline-regions/localRadiusPack';
 import { useKipStore } from '../src/store/useKipStore';
 import { configureNotificationChannels } from '../src/services/notifications';
 
 function RootNavigator() {
-  const { colors, isDark } = useKipTheme();
+  const { colors } = useKipTheme();
+  const router = useRouter();
+  const segments = useSegments();
+
+  const hydrated = useKipStore((s) => s.hydrated);
+  const onboardingCompleted = useKipStore((s) => s.onboardingCompleted);
+  const offlineRegions = useKipStore((s) => s.offlineRegions);
   const hydrateFromDisk = useKipStore((s) => s.hydrateFromDisk);
+  const markHydrated = useKipStore((s) => s.markHydrated);
   const setIsOffline = useKipStore((s) => s.setIsOffline);
 
   useEffect(() => {
     void initializeKipDatabase()
       .then(() => hydrateStoreFromDatabase())
-      .then((hydrated) => {
-        if (hydrated) {
-          hydrateFromDisk(hydrated);
+      .then((data) => {
+        if (data) {
+          hydrateFromDisk(data);
+        } else {
+          markHydrated();
         }
       })
       .catch(() => {
-        // Handled gracefully in UI; local store remains responsive
+        markHydrated();
       });
 
     void configureNotificationChannels().catch(() => {});
@@ -43,25 +53,33 @@ function RootNavigator() {
     return () => {
       sub?.remove?.();
     };
-  }, [hydrateFromDisk, setIsOffline]);
+  }, [hydrateFromDisk, markHydrated, setIsOffline]);
+
+  const hasMapDownloaded = hasAnyDownloadedOfflineMap(offlineRegions);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const inOnboarding = segments[0] === 'onboarding';
+    if ((!onboardingCompleted || !hasMapDownloaded) && !inOnboarding) {
+      router.replace('/onboarding');
+    }
+  }, [hasMapDownloaded, hydrated, onboardingCompleted, router, segments]);
 
   return (
     <>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.background },
-          animation: 'default',
+          animation: 'fade',
         }}
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen
           name="onboarding"
           options={{
-            presentation: 'modal',
-            animation: 'slide_from_bottom',
-            gestureEnabled: true,
+            gestureEnabled: false,
           }}
         />
       </Stack>

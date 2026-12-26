@@ -1,9 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, useColorScheme, type ViewStyle } from 'react-native';
-import { useKipStore } from '../store/useKipStore';
+import { AccessibilityInfo, type ViewStyle } from 'react-native';
 import {
   getFloatingShadow,
-  KIP_DARK_COLORS,
   KIP_LIGHT_COLORS,
   type KipColorPalette,
 } from './tokens';
@@ -15,18 +13,20 @@ export interface ThemeContextValue {
   floatingShadow: ViewStyle;
 }
 
+/**
+ * KIP always runs in Daylight Trail-Map Mode (matching apps/web/styles.css :root).
+ * No dark/light toggle — warm paper (#EEF1EA) + tactile DMG cartridge shell (#E0E3D8).
+ */
 const DEFAULT_THEME: ThemeContextValue = {
-  colors: KIP_DARK_COLORS,
-  isDark: true,
+  colors: KIP_LIGHT_COLORS,
+  isDark: false,
   reduceMotion: false,
-  floatingShadow: getFloatingShadow(true),
+  floatingShadow: getFloatingShadow(false),
 };
 
 const ThemeContext = createContext<ThemeContextValue>(DEFAULT_THEME);
 
 export function KipThemeProvider({ children }: { children: React.ReactNode }) {
-  const systemScheme = useColorScheme();
-  const themeSetting = useKipStore((s) => s.settings.theme);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
@@ -57,18 +57,14 @@ export function KipThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const isDark =
-    themeSetting === 'dark' ||
-    (themeSetting === 'system' && systemScheme !== 'light');
-
   const value = useMemo<ThemeContextValue>(
     () => ({
-      colors: isDark ? KIP_DARK_COLORS : KIP_LIGHT_COLORS,
-      isDark,
+      colors: KIP_LIGHT_COLORS,
+      isDark: false,
       reduceMotion,
-      floatingShadow: getFloatingShadow(isDark),
+      floatingShadow: getFloatingShadow(false),
     }),
-    [isDark, reduceMotion],
+    [reduceMotion],
   );
 
   return (

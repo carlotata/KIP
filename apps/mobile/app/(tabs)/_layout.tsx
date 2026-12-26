@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
-import { KIP_BORDER_WIDTH, KIP_RADII, KIP_SPRING, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
+import { KIP_RADII, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
 import {
   MapIcon,
@@ -17,11 +17,15 @@ import {
 const PRIMARY_TABS = ['index', 'record', 'ai', 'profile'] as const;
 type PrimaryTabName = (typeof PRIMARY_TABS)[number];
 
+/**
+ * Matches the landing page's physical handheld mode switcher (MAP / TIMER / AI / PACKS)
+ * with zero floating overlap so mobile screens never clip behind the bottom bar.
+ */
 const TAB_LABELS: Record<PrimaryTabName, string> = {
-  index: 'Map',
-  record: 'Record',
-  ai: 'KIP',
-  profile: 'Profile',
+  index: 'MAP',
+  record: 'TIMER',
+  ai: 'GUIDE',
+  profile: 'MAPS',
 };
 
 function triggerTabHaptic() {
@@ -32,92 +36,45 @@ function triggerTabHaptic() {
   }
 }
 
-/**
- * Floating Liquid-Glass 4-Tab Navigation Dock with Spring-Animated Slider Pill.
- */
-function LiquidGlassTabBar({ state, navigation }: BottomTabBarProps) {
-  const { colors, isDark, floatingShadow } = useKipTheme();
+function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
+  const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
   const isRecording = useKipStore((s) => s.activeActivity?.status === 'recording');
-  const [barWidth, setBarWidth] = useState(0);
 
   const visibleRoutes = state.routes.filter((r) =>
     (PRIMARY_TABS as readonly string[]).includes(r.name),
   );
   const activeRouteName = state.routes[state.index]?.name;
-  const activeVisibleIdx = Math.max(
-    0,
-    visibleRoutes.findIndex((r) => r.name === activeRouteName),
-  );
 
-  const sliderX = useRef(new Animated.Value(0)).current;
-  const innerWidth = Math.max(0, barWidth - 12);
-  const slotWidth = visibleRoutes.length > 0 ? innerWidth / visibleRoutes.length : 0;
-
-  useEffect(() => {
-    if (slotWidth <= 0) return;
-    Animated.spring(sliderX, {
-      toValue: activeVisibleIdx * slotWidth,
-      ...KIP_SPRING.pressOut,
-    }).start();
-  }, [activeVisibleIdx, slotWidth, sliderX]);
-
-  const renderIcon = (name: PrimaryTabName, color: string, focused: boolean) => {
+  const renderIcon = (name: PrimaryTabName, color: string) => {
     switch (name) {
       case 'index':
-        return <MapIcon color={color} size={20} filled={focused} />;
+        return <MapIcon color={color} size={18} strokeWidth={2.1} />;
       case 'record':
-        return <RecordIcon color={color} size={20} filled={focused} />;
+        return <RecordIcon color={color} size={18} strokeWidth={2.1} />;
       case 'ai':
-        return <SparkleAiIcon color={color} size={20} filled={focused} />;
+        return <SparkleAiIcon color={color} size={18} strokeWidth={2.1} />;
       case 'profile':
-        return <UserIcon color={color} size={20} filled={focused} />;
+        return <UserIcon color={color} size={18} strokeWidth={2.1} />;
     }
   };
 
   return (
     <View
-      pointerEvents="box-none"
       style={[
-        styles.dockWrap,
-        { paddingBottom: Math.max(insets.bottom, 12) },
+        styles.dockOuter,
+        {
+          backgroundColor: colors.shell,
+          borderTopColor: colors.border,
+          paddingBottom: Math.max(insets.bottom, 10),
+        },
       ]}
     >
-      <View
-        onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-        style={[
-          styles.glassDock,
-          {
-            backgroundColor: isDark
-              ? 'rgba(20, 29, 25, 0.88)'
-              : 'rgba(247, 249, 244, 0.90)',
-            borderColor: isDark
-              ? 'rgba(180, 204, 192, 0.22)'
-              : 'rgba(19, 28, 24, 0.14)',
-          },
-          floatingShadow,
-        ]}
-      >
-        {/* Sliding Liquid-Glass Active Pill */}
-        {slotWidth > 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.sliderPill,
-              {
-                width: slotWidth,
-                backgroundColor: colors.primaryContainer,
-                borderColor: colors.border,
-                transform: [{ translateX: sliderX }],
-              },
-            ]}
-          />
-        ) : null}
-
+      <View style={styles.modePillsRow}>
         {visibleRoutes.map((route) => {
           const name = route.name as PrimaryTabName;
           const focused = activeRouteName === route.name;
-          const tint = focused ? colors.onPrimaryContainer : colors.textSecondary;
+          const fg = focused ? colors.onPrimary : colors.textSecondary;
 
           return (
             <Pressable
@@ -136,17 +93,24 @@ function LiquidGlassTabBar({ state, navigation }: BottomTabBarProps) {
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
               accessibilityLabel={`${TAB_LABELS[name]} tab`}
-              style={styles.tabSlot}
+              style={({ pressed }) => [
+                styles.modeBtn,
+                {
+                  backgroundColor: focused ? colors.primary : colors.surface,
+                  borderColor: focused ? colors.primaryShadow : colors.border,
+                  borderBottomColor: focused ? colors.primaryShadow : colors.shellShadow,
+                  transform: [{ translateY: pressed ? 1.5 : 0 }],
+                },
+              ]}
             >
               <View style={styles.iconWrap}>
-                {renderIcon(name, tint, focused)}
+                {renderIcon(name, fg)}
                 {name === 'record' && isRecording ? (
                   <View
                     style={[
                       styles.liveDot,
                       {
-                        backgroundColor: colors.danger,
-                        borderColor: colors.surface,
+                        backgroundColor: focused ? colors.onPrimary : colors.accent,
                       },
                     ]}
                   />
@@ -154,8 +118,8 @@ function LiquidGlassTabBar({ state, navigation }: BottomTabBarProps) {
               </View>
               <Text
                 style={[
-                  styles.tabLabel,
-                  { color: tint, fontWeight: focused ? '800' : '600' },
+                  styles.modeLabel,
+                  { color: fg },
                 ]}
                 numberOfLines={1}
               >
@@ -172,16 +136,15 @@ function LiquidGlassTabBar({ state, navigation }: BottomTabBarProps) {
 export default function TabsLayout() {
   return (
     <Tabs
-      tabBar={(props) => <LiquidGlassTabBar {...props} />}
+      tabBar={(props) => <CartridgeTabBar {...props} />}
       screenOptions={{
         headerShown: false,
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Map' }} />
-      <Tabs.Screen name="record" options={{ title: 'Record' }} />
-      <Tabs.Screen name="ai" options={{ title: 'KIP' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
-      {/* Secondary screens accessible directly from Map & Record without cluttering the 4-tab bar */}
+      <Tabs.Screen name="record" options={{ title: 'Timer' }} />
+      <Tabs.Screen name="ai" options={{ title: 'Guide' }} />
+      <Tabs.Screen name="profile" options={{ title: 'Maps & Setup' }} />
       <Tabs.Screen name="explore" options={{ href: null, title: 'Places' }} />
       <Tabs.Screen name="activities" options={{ href: null, title: 'History' }} />
     </Tabs>
@@ -189,38 +152,28 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  dockWrap: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 0,
-    alignItems: 'center',
-  },
-  glassDock: {
+  dockOuter: {
     width: '100%',
-    maxWidth: 420,
-    height: 64,
-    borderRadius: KIP_RADII.pill,
-    borderWidth: KIP_BORDER_WIDTH,
+    borderTopWidth: 1.5,
+    paddingTop: 10,
+    paddingHorizontal: 12,
+  },
+  modePillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 6,
+    gap: 8,
   },
-  sliderPill: {
-    position: 'absolute',
-    left: 6,
-    top: 6,
-    bottom: 6,
-    borderRadius: KIP_RADII.pill,
-    borderWidth: 1,
-  },
-  tabSlot: {
+  modeBtn: {
     flex: 1,
     minHeight: KIP_TOUCH_TARGET,
+    borderRadius: KIP_RADII.md,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    zIndex: 2,
+    gap: 6,
+    paddingHorizontal: 6,
   },
   iconWrap: {
     position: 'relative',
@@ -229,15 +182,15 @@ const styles = StyleSheet.create({
   },
   liveDot: {
     position: 'absolute',
-    top: -2,
-    right: -6,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1.5,
+    top: -3,
+    right: -4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
-  tabLabel: {
+  modeLabel: {
     fontSize: 11,
-    letterSpacing: 0.2,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
 });
