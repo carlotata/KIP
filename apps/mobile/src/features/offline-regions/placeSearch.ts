@@ -144,7 +144,6 @@ export async function searchPlacesOnline(params: {
     if (params.bbox) {
       const { minLng, minLat, maxLng, maxLat } = params.bbox;
       nomParams.set('viewbox', `${minLng},${maxLat},${maxLng},${minLat}`);
-      nomParams.set('bounded', '1');
     }
 
     const controller = new AbortController();

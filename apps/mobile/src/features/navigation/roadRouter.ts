@@ -129,23 +129,23 @@ export function parseOsrmRoute(
 }
 
 /**
- * Fetches a real street-following route via OSRM when online.
- * Returns null cleanly when offline or if the server times out (5s),
- * allowing the caller to fall back to the local offline routing graph.
+ * Fetches real street-following routes (including alternatives) via OSRM when online,
+ * sorted by shortest distance first.
  */
-export async function fetchRoadRoute(params: {
+export async function fetchRoadRoutes(params: {
   origin: Coordinates;
   destination: Coordinates;
   waypoints?: Coordinates[];
   profile: RoutingProfile;
   regionId: string;
   signal?: AbortSignal;
-}): Promise<RouteResult | null> {
+}): Promise<RouteResult[]> {
   const { origin, destination, waypoints, profile, regionId, signal } = params;
   const osrmProfile = mapProfileToOsrm(profile);
   const allStops = [origin, ...(waypoints ?? []), destination];
   const coords = allStops.map((c) => `${c.longitude},${c.latitude}`).join(';');
-  const url = `https://router.project-osrm.org/route/v1/${osrmProfile}/${coords}?overview=full&geometries=geojson&steps=true`;
+  const wantAlts = !waypoints || waypoints.length === 0;
+  const url = `https://router.project-osrm.org/route/v1/${osrmProfile}/${coords}?overview=full&geometries=geojson&steps=true${wantAlts ? '&alternatives=true' : ''}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
@@ -159,13 +159,39 @@ export async function fetchRoadRoute(params: {
       },
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = (await res.json()) as OsrmResponse;
-    if (data.code !== 'Ok') return null;
-    return parseOsrmRoute(data, profile, regionId);
+    if (data.code !== 'Ok' || !Array.isArray(data.routes)) return [];
+
+    const parsed: RouteResult[] = [];
+    for (let i = 0; i < data.routes.length; i++) {
+      const r = parseOsrmRoute(
+        { code: 'Ok', routes: [data.routes[i]!] },
+        profile,
+        regionId,
+      );
+      if (r) {
+        parsed.push({ ...r, id: `osrm_${Date.now()}_${i}` });
+      }
+    }
+    // Always sort by shortest distance first
+    parsed.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    return parsed.map((r, idx) => ({ ...r, isAlternative: idx > 0 }));
   } catch {
-    return null;
+    return [];
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function fetchRoadRoute(params: {
+  origin: Coordinates;
+  destination: Coordinates;
+  waypoints?: Coordinates[];
+  profile: RoutingProfile;
+  regionId: string;
+  signal?: AbortSignal;
+}): Promise<RouteResult | null> {
+  const routes = await fetchRoadRoutes(params);
+  return routes[0] ?? null;
 }

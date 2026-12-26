@@ -1,19 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import type { ActivityRecord } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_BORDER_WIDTH,
   KIP_RADII,
   KIP_SPACING,
   KIP_TABULAR_NUMS,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
-import { KipMascot } from '../../src/components/KipMascot';
-import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import {
   formatDistance,
   formatDuration,
@@ -26,15 +23,10 @@ import {
 } from '../../src/features/tracking/backgroundTracker';
 import { PauseIcon, PlayIcon, StopIcon } from '../../src/components/KipIcons';
 import { TactileButton, TactilePressable } from '../../src/components/KipUI';
-import { notifyActivitySaved } from '../../src/services/notifications';
 import { persistActivityPoint } from '../../src/database/repository';
 
-const KIP_FAVICON = require('../../assets/kip/favicon.png');
-
 /**
- * Journey Timer modeled after the landing page's Game Boy handheld Record screen.
- * Waits in READY state until the user taps Start on the Map (Location -> Destination)
- * or manually starts a free trip here.
+ * Clean, flat Journey Timer with zero nested containers.
  */
 export default function RecordScreen() {
   const { colors } = useKipTheme();
@@ -43,21 +35,23 @@ export default function RecordScreen() {
 
   const [elapsedMs, setElapsedMs] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [movingMs, setMovingMs] = useState(0);
   const [liveDistanceM, setLiveDistanceM] = useState(0);
+  const [movingMs, setMovingMs] = useState(0);
   const [liveAvgSpeedMps, setLiveAvgSpeedMps] = useState(0);
   const [liveElevationGain, setLiveElevationGain] = useState<number | null>(null);
   const [gpsNote, setGpsNote] = useState<string | null>(null);
 
   const activeActivity = useKipStore((s) => s.activeActivity);
-  const isNavigating = useKipStore((s) => s.isNavigating);
   const setActiveActivity = useKipStore((s) => s.setActiveActivity);
   const saveCompletedActivity = useKipStore((s) => s.saveCompletedActivity);
-  const activitiesCount = useKipStore((s) => s.activities.length);
+  const currentLocation = useKipStore((s) => s.currentLocation);
   const units = useKipStore((s) => s.settings.units);
   const defaultType = useKipStore((s) => s.settings.defaultActivityType);
   const defaultVisibility = useKipStore((s) => s.settings.defaultActivityVisibility);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
+  const activeDestinationName = useKipStore((s) => s.activeDestinationName);
+  const isNavigating = useKipStore((s) => s.isNavigating);
+  const activitiesCount = useKipStore((s) => s.activities.length);
 
   const startAutoSession = useCallback(async () => {
     const now = Date.now();
@@ -78,8 +72,8 @@ export default function RecordScreen() {
       maxSpeedMps: 0,
       elevationGainMeters: null,
       elevationLossMeters: null,
-      startLat: null,
-      startLng: null,
+      startLat: currentLocation?.latitude ?? null,
+      startLng: currentLocation?.longitude ?? null,
       endLat: null,
       endLng: null,
       destinationId: null,
@@ -97,8 +91,8 @@ export default function RecordScreen() {
     setLiveDistanceM(0);
     setLiveAvgSpeedMps(0);
     setLiveElevationGain(null);
-
     setGpsNote(null);
+
     try {
       await startBackgroundTrackingSession({
         activityId: id,
@@ -116,12 +110,10 @@ export default function RecordScreen() {
         },
       });
     } catch {
-      // The timer still runs, but no points are recorded without location.
-      setGpsNote('Location is off. Allow location for KIP to track your distance.');
+      setGpsNote('Location is off — timer is running without GPS distance.');
     }
-  }, [defaultType, defaultVisibility, setActiveActivity, userId]);
+  }, [currentLocation, defaultType, defaultVisibility, setActiveActivity, userId]);
 
-  // Reset displayed telemetry when idle (waiting for Start on Map or manual Start)
   useEffect(() => {
     if (!activeActivity) {
       setElapsedMs(0);
@@ -155,8 +147,8 @@ export default function RecordScreen() {
     };
 
     updateMetrics();
-    const timer = setInterval(updateMetrics, 1000);
-    return () => clearInterval(timer);
+    const id = setInterval(updateMetrics, 1000);
+    return () => clearInterval(id);
   }, [activeActivity]);
 
   const handleTogglePause = () => {
@@ -177,12 +169,10 @@ export default function RecordScreen() {
         updatedAt: now,
       });
     } else {
-      const adjustedStart = now - elapsedMs;
       processor?.resume(now);
       setActiveActivity({
         ...activeActivity,
         status: 'recording',
-        startedAt: adjustedStart,
         updatedAt: now,
       });
     }
@@ -195,6 +185,7 @@ export default function RecordScreen() {
       const now = Date.now();
       const processor = getActiveTrackProcessor();
       const metrics = processor?.getMetrics(now);
+      // Stop tracking cleanly without prompting for any permission
       await stopBackgroundTrackingSession().catch(() => {});
 
       const completed: ActivityRecord = {
@@ -208,20 +199,19 @@ export default function RecordScreen() {
         maxSpeedMps: metrics?.maxSpeedMps ?? liveAvgSpeedMps,
         elevationGainMeters: metrics?.elevationGainMeters ?? liveElevationGain,
         elevationLossMeters: metrics?.elevationLossMeters ?? null,
+        endLat: currentLocation?.latitude ?? activeActivity.endLat ?? null,
+        endLng: currentLocation?.longitude ?? activeActivity.endLng ?? null,
         updatedAt: now,
       };
 
       saveCompletedActivity(completed);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      void notifyActivitySaved(
-        completed.title,
-        formatDistance(completed.distanceMeters, units),
-      );
       setElapsedMs(0);
       setMovingMs(0);
       setLiveDistanceM(0);
       setLiveAvgSpeedMps(0);
       setLiveElevationGain(null);
+      setGpsNote(null);
     } finally {
       setSaving(false);
     }
@@ -248,259 +238,137 @@ export default function RecordScreen() {
         styles.container,
         {
           backgroundColor: colors.background,
-          paddingTop: Math.max(insets.top + 10, 18),
+          paddingTop: Math.max(insets.top + 12, 18),
+          paddingBottom: Math.max(insets.bottom, 16),
         },
       ]}
     >
-      <KipTopoBackdrop />
-
-      {/* Top Handheld Status Strip */}
-      <View style={styles.topRow}>
-        <View style={styles.brandCluster}>
-          <Image source={KIP_FAVICON} style={styles.topFavicon} />
-          <View
-            style={[
-              styles.liveChip,
-              {
-                backgroundColor: isRecording
-                  ? colors.primaryContainer
-                  : colors.tertiaryContainer,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.liveDot,
-                {
-                  backgroundColor: isRecording ? colors.primary : colors.accent,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                KIP_TYPOGRAPHY.caption,
-                {
-                  color: isRecording
-                    ? colors.onPrimaryContainer
-                    : colors.onTertiaryContainer,
-                },
-              ]}
-            >
-              {isIdle
-                ? 'READY'
-                : isRecording
-                  ? isNavigating
-                    ? 'NAVIGATING'
-                    : 'RECORDING'
-                  : 'PAUSED'}
-            </Text>
-          </View>
+      {/* Compact Header (uniform with Packs) */}
+      <View style={styles.headerRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[KIP_TYPOGRAPHY.title1, { color: colors.text }]}>
+            Record
+          </Text>
+          <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary, marginTop: 2 }]}>
+            {isIdle
+              ? 'Ready to track offline'
+              : isRecording
+                ? isNavigating && activeDestinationName
+                  ? `Navigating to ${activeDestinationName}`
+                  : 'Recording GPS trip…'
+                : 'Paused'}
+          </Text>
         </View>
-
         <TactilePressable
           onPress={() => router.push('/(tabs)/activities')}
           haptic="selection"
           accessibilityLabel="Open saved trip logs"
           contentStyle={[
-            styles.logsBtn,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              borderBottomColor: colors.shellShadow,
-            },
+            styles.logsChip,
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <Text
-            style={[
-              KIP_TYPOGRAPHY.footnote,
-              KIP_TABULAR_NUMS,
-              { color: colors.text, fontWeight: '800' },
-            ]}
-          >
+          <Text style={[KIP_TYPOGRAPHY.caption, KIP_TABULAR_NUMS, { color: colors.text }]}>
             Logs ({activitiesCount})
           </Text>
         </TactilePressable>
       </View>
 
-      {/* Handheld Lens Telemetry Card (Matches Landing Page Record Mock) */}
-      <View
-        style={[
-          styles.handheldLens,
-          {
-            backgroundColor: colors.shell,
-            borderColor: colors.border,
-            borderBottomColor: colors.shellShadow,
-          },
-        ]}
-      >
-        <View
+      {/* Hero Timer + Distance (flat, zero nested boxes) */}
+      <View style={styles.heroCenter}>
+        <Text
           style={[
-            styles.innerScreen,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-            },
+            styles.timerText,
+            KIP_TABULAR_NUMS,
+            { color: isRecording ? colors.primary : colors.text },
           ]}
         >
-          <KipMascot state={isRecording ? 'walking' : 'idle'} size={68} />
+          {formatDuration(elapsedMs)}
+        </Text>
+        <Text
+          style={[
+            KIP_TYPOGRAPHY.title1,
+            KIP_TABULAR_NUMS,
+            { color: colors.textSecondary, marginTop: KIP_SPACING.xs },
+          ]}
+        >
+          {formatDistance(liveDistanceM, units)}
+        </Text>
 
-          <Text
-            style={[styles.heroTimer, KIP_TABULAR_NUMS, { color: colors.text }]}
-            accessibilityLabel={`Elapsed time ${formatDuration(elapsedMs)}`}
-          >
-            {formatDuration(elapsedMs)}
-          </Text>
-
-          <Text
-            style={[
-              styles.heroDistance,
-              KIP_TABULAR_NUMS,
-              { color: colors.primary },
-            ]}
-          >
-            {formatDistance(liveDistanceM, units)}
-          </Text>
-
-          {isIdle ? (
-            <Text
-              style={[
-                KIP_TYPOGRAPHY.footnote,
-                { color: colors.textSecondary, textAlign: 'center' },
-              ]}
-            >
-              Pick a destination on the Map and tap Start, or start a free trip below.
+        {/* Single clean inline metrics row */}
+        <View style={[styles.metricsRow, { borderColor: colors.border }]}>
+          <View style={styles.metricCol}>
+            <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.textTertiary }]}>
+              Speed
             </Text>
-          ) : null}
-
-          {gpsNote ? (
-            <Text
-              style={[
-                KIP_TYPOGRAPHY.caption,
-                { color: colors.accent, textAlign: 'center' },
-              ]}
-            >
-              {gpsNote}
+            <Text style={[KIP_TYPOGRAPHY.headline, KIP_TABULAR_NUMS, { color: colors.text }]}>
+              {speedDisplay}
             </Text>
-          ) : null}
-
-          <View
-            style={[
-              styles.statsGrid,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={styles.statCell}>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.text, fontWeight: '800' },
-                ]}
-                numberOfLines={1}
-              >
-                {speedDisplay}
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  { color: colors.textSecondary, marginTop: 2 },
-                ]}
-              >
-                SPEED
-              </Text>
-            </View>
-
-            <View style={styles.statCell}>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.text, fontWeight: '800' },
-                ]}
-                numberOfLines={1}
-              >
-                {formatDuration(movingMs)}
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  { color: colors.textSecondary, marginTop: 2 },
-                ]}
-              >
-                MOVING
-              </Text>
-            </View>
-
-            <View style={styles.statCell}>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.subhead,
-                  KIP_TABULAR_NUMS,
-                  { color: colors.text, fontWeight: '800' },
-                ]}
-                numberOfLines={1}
-              >
-                {elevationDisplay}
-              </Text>
-              <Text
-                style={[
-                  KIP_TYPOGRAPHY.caption,
-                  { color: colors.textSecondary, marginTop: 2 },
-                ]}
-              >
-                ELEV
-              </Text>
-            </View>
+          </View>
+          <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
+          <View style={styles.metricCol}>
+            <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.textTertiary }]}>
+              Elevation
+            </Text>
+            <Text style={[KIP_TYPOGRAPHY.headline, KIP_TABULAR_NUMS, { color: colors.text }]}>
+              {elevationDisplay}
+            </Text>
+          </View>
+          <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
+          <View style={styles.metricCol}>
+            <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.textTertiary }]}>
+              Moving
+            </Text>
+            <Text style={[KIP_TYPOGRAPHY.headline, KIP_TABULAR_NUMS, { color: colors.text }]}>
+              {formatDuration(movingMs)}
+            </Text>
           </View>
         </View>
 
-        {/* Direct 2-Button Tactile Deck */}
+        {gpsNote ? (
+          <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.accent, marginTop: KIP_SPACING.md }]}>
+            {gpsNote}
+          </Text>
+        ) : null}
+      </View>
+
+      {/* Clean bottom controls */}
+      <View style={styles.controlsRow}>
         {isIdle ? (
-          <View style={styles.controlsRow}>
-            <TactileButton
-              label="Open Map"
-              variant="secondary"
-              size="lg"
-              onPress={() => router.push('/(tabs)')}
-              style={{ flex: 1 }}
-            />
-            <TactileButton
-              label="Start Trip"
-              variant="primary"
-              size="lg"
-              icon={<PlayIcon size={18} color={colors.onPrimary} />}
-              onPress={() => void startAutoSession()}
-              style={{ flex: 1.15 }}
-            />
-          </View>
+          <TactileButton
+            label="Start Trip"
+            variant="primary"
+            size="lg"
+            fullWidth
+            icon={<PlayIcon size={16} color={colors.onPrimary} />}
+            onPress={() => void startAutoSession()}
+          />
         ) : (
-          <View style={styles.controlsRow}>
+          <>
             <TactileButton
               label={isRecording ? 'Pause' : 'Resume'}
               variant="secondary"
               size="lg"
               icon={
                 isRecording ? (
-                  <PauseIcon size={18} color={colors.text} />
+                  <PauseIcon size={15} color={colors.text} />
                 ) : (
-                  <PlayIcon size={18} color={colors.text} />
+                  <PlayIcon size={15} color={colors.text} />
                 )
               }
               onPress={handleTogglePause}
               style={{ flex: 1 }}
             />
             <TactileButton
-              label="Save & Stop"
+              label={saving ? 'Saving…' : 'Save & Stop'}
               variant="primary"
               size="lg"
-              icon={<StopIcon size={16} color={colors.onPrimary} />}
+              loading={saving}
+              icon={<StopIcon size={14} color={colors.onPrimary} />}
               onPress={() => void handleSaveAndReset()}
-              style={{ flex: 1.15 }}
+              style={{ flex: 1.2 }}
             />
-          </View>
+          </>
         )}
       </View>
     </View>
@@ -511,93 +379,50 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: KIP_SPACING.lg,
-    paddingBottom: KIP_SPACING.md,
-    justifyContent: 'space-between',
   },
-  topRow: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: KIP_SPACING.md,
   },
-  brandCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  topFavicon: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-  },
-  liveChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 12,
+  logsChip: {
+    paddingHorizontal: KIP_SPACING.md,
     paddingVertical: 8,
-    borderRadius: KIP_RADII.sm,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: 1,
   },
-  liveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  logsBtn: {
-    minHeight: 38,
-    paddingHorizontal: 14,
-    borderRadius: KIP_RADII.sm,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 3,
+  heroCenter: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  handheldLens: {
-    flex: 1,
-    marginTop: KIP_SPACING.md,
-    borderRadius: KIP_RADII.xl,
-    borderWidth: KIP_BORDER_WIDTH,
-    borderBottomWidth: 4,
-    padding: KIP_SPACING.lg,
-    justifyContent: 'space-between',
-    gap: KIP_SPACING.lg,
+  timerText: {
+    fontSize: 56,
+    fontWeight: '700',
+    letterSpacing: -1.5,
   },
-  innerScreen: {
-    flex: 1,
-    borderRadius: KIP_RADII.lg,
-    borderWidth: KIP_BORDER_WIDTH,
-    padding: KIP_SPACING.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  heroTimer: {
-    fontSize: 52,
-    fontWeight: '800',
-    lineHeight: 58,
-    letterSpacing: -1.6,
-  },
-  heroDistance: {
-    fontSize: 24,
-    fontWeight: '800',
-    lineHeight: 30,
-    letterSpacing: -0.4,
-  },
-  statsGrid: {
-    width: '100%',
+  metricsRow: {
     flexDirection: 'row',
-    borderRadius: KIP_RADII.md,
-    borderWidth: 1.5,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    marginTop: 8,
+    alignItems: 'center',
+    width: '100%',
+    marginTop: KIP_SPACING.xl,
+    paddingVertical: KIP_SPACING.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  statCell: {
+  metricCol: {
     flex: 1,
     alignItems: 'center',
+    gap: 4,
+  },
+  metricDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 28,
   },
   controlsRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: KIP_SPACING.sm,
+    paddingBottom: KIP_SPACING.md,
   },
 });

@@ -46,7 +46,7 @@ import {
 import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
-import { fetchRoadRoute } from '../../src/features/navigation/roadRouter';
+import { fetchRoadRoutes } from '../../src/features/navigation/roadRouter';
 import { computeLiveNavProgress, haversineMeters } from '../../src/features/navigation/liveNavProgress';
 import { getOfflineDaylightInfo } from '../../src/features/navigation/sunTimes';
 import {
@@ -170,6 +170,9 @@ export default function MapScreen() {
   const [areaSearchQuery, setAreaSearchQuery] = useState('');
   const [areaSearchResults, setAreaSearchResults] = useState<PlaceSearchResult[]>([]);
   const [onlineCandidates, setOnlineCandidates] = useState<CandidateDestination[]>([]);
+  const [routeAlternatives, setRouteAlternatives] = useState<
+    NonNullable<typeof activeRoute>[]
+  >([]);
   const [routingBusy, setRoutingBusy] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const lastSpokenRef = useRef<string | null>(null);
@@ -343,22 +346,26 @@ export default function MapScreen() {
     }
   }, [isNavigating, liveNav, units, voiceEnabled]);
 
-  // Intercept Android hardware back to dismiss inline overlays before exiting
+  // Intercept Android hardware back to dismiss one overlay at a time (never undo everything at once)
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (downloadMode) {
-        setDownloadMode(false);
-        return true;
-      }
       if (inputFocused) {
         setInputFocused(false);
         Keyboard.dismiss();
         return true;
       }
+      if (pinMode) {
+        setPinMode(false);
+        return true;
+      }
+      if (downloadMode) {
+        setDownloadMode(false);
+        return true;
+      }
       return false;
     });
     return () => sub.remove();
-  }, [downloadMode, inputFocused]);
+  }, [downloadMode, inputFocused, pinMode]);
 
   // Live auto-running trip timer badge while navigating/recording
   useEffect(() => {
@@ -485,8 +492,8 @@ export default function MapScreen() {
       const activeProfile = options?.profileOverride ?? routingProfile;
       setRoutingBusy(true);
       try {
-        // 1. Try real road routing (OSRM) when online for true street-level turns (including multi-pin stops)
-        let best = await fetchRoadRoute({
+        // 1. Try real road routing (OSRM) with alternatives, sorted shortest-first
+        let routes = await fetchRoadRoutes({
           origin: effectiveOrigin,
           destination: destCoords,
           waypoints: waypoints.length > 0 ? waypoints : undefined,
@@ -495,22 +502,24 @@ export default function MapScreen() {
         });
 
         // 2. Seamlessly fall back to local offline routing graph when offline
-        if (!best) {
+        if (routes.length === 0) {
           const graph = await loadLocalRoutingGraphForRegion(covering);
           navServiceRef.current.registerLocalGraph(graph);
-          const routes = await navServiceRef.current.calculateOfflineRoutes({
+          routes = await navServiceRef.current.calculateOfflineRoutes({
             region: covering,
             origin: effectiveOrigin,
             destination: destCoords,
             profile: activeProfile,
           });
-          best = routes[0] ?? null;
+          routes.sort((a, b) => a.distanceMeters - b.distanceMeters);
         }
 
+        const best = routes[0] ?? null;
         if (!best) {
           setNotice('No path found between these points.');
           return;
         }
+        setRouteAlternatives(routes.slice(0, 3));
         if (!options?.preserveNavigation) {
           // Enter Google Maps-style Route Preview (do NOT start navigation or timer until Start is pressed)
           navServiceRef.current.stopNavigation();
@@ -821,6 +830,12 @@ export default function MapScreen() {
   };
 
   const handleMapTap = (coords: Coordinates) => {
+    // Tapping the map while search is open dismisses search cleanly
+    if (inputFocused) {
+      setInputFocused(false);
+      Keyboard.dismiss();
+      return;
+    }
     // Lock destination while navigating or in download mode
     if (downloadMode || isNavigating) return;
     // In Pin Mode, tapping the map adds a stop pin directly (even if a route is previewed)
@@ -946,7 +961,12 @@ export default function MapScreen() {
     navServiceRef.current.stopNavigation();
     setIsNavigating(false);
     setActiveRoute(null);
+    setRouteAlternatives([]);
+    setWaypoints([]);
+    setPinMode(false);
     setDestinationQuery('');
+    setInputFocused(false);
+    Keyboard.dismiss();
     setNotice(null);
     void Haptics.selectionAsync();
   };
@@ -1911,6 +1931,53 @@ export default function MapScreen() {
                   <CloseIcon size={20} color={colors.textSecondary} />
                 </TactilePressable>
               </View>
+
+              {/* Route alternatives selector when multiple routes exist */}
+              {routeAlternatives.length > 1 ? (
+                <View style={styles.modeSwitchRow}>
+                  {routeAlternatives.map((alt, idx) => {
+                    const selected = activeRoute?.id === alt.id;
+                    const mins = Math.max(1, Math.round(alt.durationSeconds / 60));
+                    return (
+                      <Pressable
+                        key={alt.id}
+                        onPress={() =>
+                          setActiveRoute(
+                            alt,
+                            activeDestinationName,
+                            activeDestinationCoords,
+                          )
+                        }
+                        style={[
+                          styles.modeSwitchPill,
+                          {
+                            backgroundColor: selected
+                              ? colors.primaryContainer
+                              : colors.background,
+                            borderColor: selected ? colors.primary : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            KIP_TYPOGRAPHY.footnote,
+                            KIP_TABULAR_NUMS,
+                            {
+                              color: selected
+                                ? colors.onPrimaryContainer
+                                : colors.textSecondary,
+                              fontWeight: selected ? '700' : '500',
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {idx === 0 ? 'Shortest' : `Alt ${idx + 1}`} · {mins}m
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
 
               {/* Travel mode switcher (Walk / Bike / Drive) */}
               <View style={styles.modeSwitchRow}>
