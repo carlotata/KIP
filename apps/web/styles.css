@@ -1201,17 +1201,19 @@ footer {
   }
   .nav-wrap {
     top: 0;
-    padding: 0;
+    padding: max(8px, env(safe-area-inset-top)) 10px 0;
   }
   .nav {
     width: 100%;
-    padding: max(10px, env(safe-area-inset-top)) 14px 10px 16px;
+    padding: 8px 10px 8px 12px;
     gap: 10px;
-    background: color-mix(in srgb, var(--surface) 90%, transparent);
-    border: 0;
-    border-bottom: 1px solid var(--border);
-    border-radius: 0;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+    background: color-mix(in srgb, var(--shell) 94%, transparent);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    box-shadow:
+      0 3px 0 var(--shell-shadow),
+      0 8px 18px rgba(0, 0, 0, 0.1),
+      inset 0 1.5px 0 var(--shell-highlight);
   }
   .brand img {
     width: 32px;
