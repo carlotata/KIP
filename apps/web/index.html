@@ -1103,12 +1103,7 @@
           requestAnimationFrame(tick);
         };
 
-        const applyData = (total, apkUrl) => {
-          if (apkUrl) {
-            document.querySelectorAll('a[href$=".apk"]').forEach((link) => {
-              link.setAttribute('href', apkUrl);
-            });
-          }
+        const applyData = (total) => {
           if (Number.isFinite(total)) {
             animateCount(total);
           }
@@ -1117,7 +1112,7 @@
         try {
           const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
           if (cached && typeof cached.total === 'number') {
-            applyData(cached.total, cached.apkUrl);
+            applyData(cached.total);
           }
         } catch {}
 
@@ -1128,17 +1123,13 @@
           if (!res.ok) return;
           const releases = await res.json();
           if (!Array.isArray(releases)) return;
-          const latestApk = releases
-            .flatMap((rel) => (Array.isArray(rel.assets) ? rel.assets : []))
-            .find((a) => typeof a?.browser_download_url === 'string' && a.name === 'KIP-Pathfinder.apk');
           const total = releases.reduce((sum, rel) => {
             const assets = Array.isArray(rel.assets) ? rel.assets : [];
             return sum + assets.reduce((aSum, a) => aSum + (Number(a.download_count) || 0), 0);
           }, 0);
-          const apkUrl = latestApk?.browser_download_url || null;
-          applyData(total, apkUrl);
+          applyData(total);
           try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify({ total, apkUrl, ts: Date.now() }));
+            localStorage.setItem(CACHE_KEY, JSON.stringify({ total, ts: Date.now() }));
           } catch {}
         } catch {}
       })();
