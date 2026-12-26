@@ -61,7 +61,7 @@ export interface AppReleaseInfo {
 }
 
 export function getCurrentAppVersion(): string {
-  return Constants.expoConfig?.version ?? '0.2.5';
+  return Constants.expoConfig?.version ?? '0.2.6';
 }
 
 function normalizeSemver(version: string): [number, number, number] {
