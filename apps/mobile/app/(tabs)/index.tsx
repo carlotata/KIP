@@ -220,6 +220,11 @@ export default function MapScreen() {
     coords: Coordinates;
   } | null>(null);
   const [savePlaceName, setSavePlaceName] = useState('');
+  const [pinpointMode, setPinpointMode] = useState(false);
+  const [pinpointCoords, setPinpointCoords] = useState<Coordinates | null>(null);
+  const [pinpointLinkInput, setPinpointLinkInput] = useState('');
+  const [pinpointPresetName, setPinpointPresetName] = useState('');
+  const [pinpointLinkBusy, setPinpointLinkBusy] = useState(false);
   const [liveTimerMs, setLiveTimerMs] = useState(0);
   const lastOffRouteAlertAtRef = useRef(0);
 
@@ -932,6 +937,110 @@ export default function MapScreen() {
     setNotice('Tap directly on the map inside your downloaded area to set your destination.');
   };
 
+  const resolveMapsLinkOrCoords = useCallback(
+    async (
+      rawInput: string,
+    ): Promise<{ coords: Coordinates; name: string | null } | null> => {
+      const raw = rawInput.trim();
+      if (!raw) return null;
+
+      const parsedCoords = parseCoordinateQuery(raw);
+      if (parsedCoords) {
+        return { coords: parsedCoords, name: null };
+      }
+
+      const directMapLink = parseGoogleMapsUrl(raw);
+      if (directMapLink) {
+        return directMapLink;
+      }
+
+      if (isShortGoogleMapsUrl(raw)) {
+        try {
+          const res = await fetch(raw, { redirect: 'follow' });
+          const resolved = parseGoogleMapsUrl(res.url);
+          if (resolved) return resolved;
+          setNotice('Could not extract coordinates from that Google Maps link.');
+          return null;
+        } catch {
+          setNotice('Connect to internet to expand short maps.app.goo.gl links.');
+          return null;
+        }
+      }
+
+      return null;
+    },
+    [],
+  );
+
+  const handleApplyPinpointLink = useCallback(async () => {
+    const raw = pinpointLinkInput.trim();
+    if (!raw) return;
+    setPinpointLinkBusy(true);
+    try {
+      const resolved = await resolveMapsLinkOrCoords(raw);
+      if (!resolved) {
+        if (!isShortGoogleMapsUrl(raw)) {
+          setNotice('Paste a valid Google Maps link or lat, lng coordinates.');
+        }
+        return;
+      }
+      setPinpointCoords(resolved.coords);
+      if (resolved.name && !pinpointPresetName) {
+        setPinpointPresetName(resolved.name);
+      }
+      setPinpointLinkInput('');
+      Keyboard.dismiss();
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setNotice('Pinpoint updated from link.');
+    } finally {
+      setPinpointLinkBusy(false);
+    }
+  }, [pinpointLinkInput, pinpointPresetName, resolveMapsLinkOrCoords]);
+
+  const searchLinkPreview = useMemo(() => {
+    const raw = destinationQuery.trim();
+    if (!raw) return null;
+    const direct = parseGoogleMapsUrl(raw);
+    if (direct) {
+      return {
+        kind: 'direct' as const,
+        name: direct.name ?? 'Google Maps Pin',
+        coords: direct.coords,
+      };
+    }
+    const coords = parseCoordinateQuery(raw);
+    if (coords) {
+      return {
+        kind: 'coords' as const,
+        name: 'Pinned Coordinates',
+        coords,
+      };
+    }
+    if (isShortGoogleMapsUrl(raw)) {
+      return {
+        kind: 'short' as const,
+        name: 'Short Google Maps Link',
+        coords: null,
+      };
+    }
+    return null;
+  }, [destinationQuery]);
+
+  const handleSearchLinkAsPinpoint = useCallback(async () => {
+    const raw = destinationQuery.trim();
+    if (!raw) return;
+    setRoutingBusy(true);
+    try {
+      const resolved = await resolveMapsLinkOrCoords(raw);
+      if (!resolved) return;
+      setInputFocused(false);
+      Keyboard.dismiss();
+      openSavePlaceModal(resolved.name ?? '', resolved.coords);
+    } finally {
+      setRoutingBusy(false);
+    }
+  }, [destinationQuery, openSavePlaceModal, resolveMapsLinkOrCoords]);
+
   const handleMapTap = (coords: Coordinates) => {
     // Tapping the map while search is open dismisses search cleanly
     if (inputFocused) {
@@ -939,54 +1048,10 @@ export default function MapScreen() {
       Keyboard.dismiss();
       return;
     }
-    // Lock destination while navigating or in download mode
-    if (downloadMode || isNavigating) return;
-    if (activeRoute) return;
-    if (!hasDownloadedMap) {
-      setNotice('Download your local map area first.');
-      return;
-    }
-    // Snap to nearest offline landmark within 250 m first (instant, 100% offline)
-    let nearestLandmark: { name: string; dist: number } | null = null;
-    for (const poi of offlineDestinations) {
-      const d = haversineMeters(coords, {
-        latitude: poi.latitude,
-        longitude: poi.longitude,
-      });
-      if (d <= 250 && (!nearestLandmark || d < nearestLandmark.dist)) {
-        nearestLandmark = { name: poi.name, dist: d };
-      }
-    }
-    const fallbackLabel =
-      nearestLandmark?.name ??
-      `Pin (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`;
-    void routeToDestination(coords, fallbackLabel);
-
-    // Auto-name via native reverse-geocode when online if no offline landmark matched
-    if (!nearestLandmark) {
-      void Location.reverseGeocodeAsync(coords)
-        .then((rows) => {
-          const hit = rows[0];
-          const areaName =
-            hit?.name || hit?.street || hit?.district || hit?.city || null;
-          if (areaName) {
-            const current = useKipStore.getState();
-            if (
-              current.activeRoute &&
-              current.activeDestinationCoords?.latitude === coords.latitude &&
-              current.activeDestinationCoords?.longitude === coords.longitude
-            ) {
-              setDestinationQuery(areaName);
-              setActiveRoute(
-                current.activeRoute,
-                areaName,
-                coords,
-                current.isNavigating,
-              );
-            }
-          }
-        })
-        .catch(() => {});
+    // Only + Pinpoint Mode allows placing a pinpoint by tapping the map
+    if (pinpointMode && !downloadMode && !isNavigating) {
+      setPinpointCoords(coords);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
 
@@ -1247,6 +1312,7 @@ export default function MapScreen() {
         onCenterChange={(c) => {
           mapCenterRef.current = c;
           if (downloadMode) setDragCenter(c);
+          if (pinpointMode) setPinpointCoords(c);
         }}
         onMapTap={handleMapTap}
         onSavedPlacePress={(place) =>
@@ -1260,6 +1326,10 @@ export default function MapScreen() {
       {downloadMode ? (
         <View pointerEvents="none" style={styles.reticleCenter}>
           <FrameAreaIcon size={28} color={colors.primary} strokeWidth={2.2} />
+        </View>
+      ) : pinpointMode ? (
+        <View pointerEvents="none" style={styles.reticleCenter}>
+          <PinIcon size={32} color={colors.primary} />
         </View>
       ) : null}
 
@@ -1406,6 +1476,125 @@ export default function MapScreen() {
                 loading={downloading}
                 onPress={() => void handleDownloadDraggedArea()}
                 style={{ flex: 1.3 }}
+              />
+            </View>
+          </View>
+        ) : pinpointMode ? (
+          <View
+            style={[
+              styles.floatingCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.dragHeaderRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[KIP_TYPOGRAPHY.headline, { color: colors.text }]}>
+                  Pinpoint Location
+                </Text>
+                <Text
+                  style={[
+                    KIP_TYPOGRAPHY.caption,
+                    KIP_TABULAR_NUMS,
+                    { color: colors.textSecondary, marginTop: 2 },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {pinpointCoords
+                    ? `Pan map or paste link · ${pinpointCoords.latitude.toFixed(5)}, ${pinpointCoords.longitude.toFixed(5)}`
+                    : 'Pan map or paste a Google Maps link'}
+                </Text>
+              </View>
+              <TactilePressable
+                onPress={() => {
+                  setPinpointMode(false);
+                  setPinpointLinkInput('');
+                  setPinpointPresetName('');
+                }}
+                accessibilityLabel="Exit Pinpoint Mode"
+                contentStyle={styles.iconHit}
+              >
+                <CloseIcon size={18} color={colors.textSecondary} />
+              </TactilePressable>
+            </View>
+            <View
+              style={[
+                styles.inlineSearchRow,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <PinIcon size={15} color={colors.primary} />
+              <TextInput
+                value={pinpointLinkInput}
+                onChangeText={setPinpointLinkInput}
+                onSubmitEditing={() => void handleApplyPinpointLink()}
+                returnKeyType="go"
+                placeholder="Paste Google Maps link or lat, lng"
+                placeholderTextColor={colors.textTertiary}
+                style={[KIP_TYPOGRAPHY.body, { flex: 1, color: colors.text }]}
+              />
+              {pinpointLinkInput.trim().length > 0 ? (
+                <TactileButton
+                  label={pinpointLinkBusy ? '...' : 'Apply'}
+                  variant="secondary"
+                  size="sm"
+                  loading={pinpointLinkBusy}
+                  onPress={() => void handleApplyPinpointLink()}
+                />
+              ) : null}
+            </View>
+            <View style={[styles.previewActionsRow, { marginTop: KIP_SPACING.xs }]}>
+              <TactileButton
+                label="My GPS"
+                variant="secondary"
+                size="sm"
+                onPress={() => {
+                  if (!effectiveOrigin) {
+                    setNotice('Waiting for GPS lock.');
+                    return;
+                  }
+                  setPinpointCoords(effectiveOrigin);
+                  setRecenterNonce((n) => n + 1);
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }}
+              />
+              <TactileButton
+                label="Route"
+                variant="secondary"
+                size="sm"
+                onPress={() => {
+                  const target = pinpointCoords ?? mapCenterRef.current ?? effectiveOrigin;
+                  if (!target) return;
+                  const label =
+                    pinpointPresetName ||
+                    `Pin (${target.latitude.toFixed(4)}, ${target.longitude.toFixed(4)})`;
+                  setPinpointMode(false);
+                  setPinpointLinkInput('');
+                  setPinpointPresetName('');
+                  void routeToDestination(target, label);
+                }}
+                style={{ flex: 1 }}
+              />
+              <TactileButton
+                label="Save"
+                variant="primary"
+                size="sm"
+                icon={<PinIcon size={14} color={colors.onPrimary} />}
+                onPress={() => {
+                  const target = pinpointCoords ?? mapCenterRef.current ?? effectiveOrigin;
+                  if (!target) return;
+                  const preset = pinpointPresetName;
+                  setPinpointMode(false);
+                  setPinpointLinkInput('');
+                  setPinpointPresetName('');
+                  openSavePlaceModal(preset, target);
+                }}
+                style={{ flex: 1 }}
               />
             </View>
           </View>
@@ -1557,13 +1746,40 @@ export default function MapScreen() {
                       }
                       onLongPress={() => {
                         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                        Alert.alert(place.name, 'Manage this saved place.', [
-                          { text: 'Cancel', style: 'cancel' },
+                        const placeCoords = {
+                          latitude: place.latitude,
+                          longitude: place.longitude,
+                        };
+                        Alert.alert(place.name, 'Manage this saved pinpoint.', [
+                          {
+                            text: 'Move Pinpoint',
+                            onPress: () => {
+                              setPinpointCoords(placeCoords);
+                              setPinpointPresetName(place.name);
+                              setPinpointLinkInput('');
+                              setPinpointMode(true);
+                            },
+                          },
+                          {
+                            text: 'Rename',
+                            onPress: () => openSavePlaceModal(place.name, placeCoords),
+                          },
+                          {
+                            text: 'Open in Google Maps',
+                            onPress: () => {
+                              void Linking.openURL(buildGoogleMapsUrl(placeCoords)).catch(
+                                () => {
+                                  setNotice('Could not open Google Maps on this device.');
+                                },
+                              );
+                            },
+                          },
                           {
                             text: 'Delete',
                             style: 'destructive',
                             onPress: () => removeSavedPlace(place.id),
                           },
+                          { text: 'Cancel', style: 'cancel' },
                         ]);
                       }}
                       style={({ pressed }) => [
@@ -1588,8 +1804,61 @@ export default function MapScreen() {
               </ScrollView>
             ) : null}
 
+            {/* Google Maps Link / Coordinates Quick Action Card */}
+            {inputFocused && searchLinkPreview && !activeRoute ? (
+              <View
+                style={[
+                  styles.suggestionsCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    padding: KIP_SPACING.md,
+                    gap: KIP_SPACING.sm,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: KIP_SPACING.sm }}>
+                  <PinIcon size={16} color={colors.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.text }]} numberOfLines={1}>
+                      {searchLinkPreview.name}
+                    </Text>
+                    <Text
+                      style={[
+                        KIP_TYPOGRAPHY.footnote,
+                        KIP_TABULAR_NUMS,
+                        { color: colors.textSecondary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {searchLinkPreview.coords
+                        ? `${searchLinkPreview.coords.latitude.toFixed(5)}, ${searchLinkPreview.coords.longitude.toFixed(5)}`
+                        : 'Expands short Google Maps link when online'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.previewActionsRow}>
+                  <TactileButton
+                    label="Route"
+                    variant="primary"
+                    size="sm"
+                    onPress={() => void handleSubmitDestinationText()}
+                    style={{ flex: 1 }}
+                  />
+                  <TactileButton
+                    label="Add Pinpoint"
+                    variant="secondary"
+                    size="sm"
+                    icon={<PinIcon size={14} color={colors.primary} />}
+                    onPress={() => void handleSearchLinkAsPinpoint()}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            ) : null}
+
             {/* Clean Elevated Suggestions Dropdown (Hairline Dividers, Zero Nested Boxes) */}
-            {inputFocused && candidates.length > 0 && !activeRoute ? (
+            {inputFocused && !searchLinkPreview && candidates.length > 0 && !activeRoute ? (
               <View
                 style={[
                   styles.suggestionsCard,
@@ -1711,19 +1980,24 @@ export default function MapScreen() {
             },
           ]}
         >
-          {!isNavigating ? (
+          {!isNavigating && !pinpointMode ? (
             <TactilePressable
               onPress={() => {
-                const targetCoords =
+                const startCoords =
                   activeDestinationCoords ?? mapCenterRef.current ?? effectiveOrigin;
-                if (!targetCoords) {
-                  setNotice('Waiting for GPS lock before saving a place.');
+                if (!startCoords) {
+                  setNotice('Waiting for GPS lock before opening Pinpoint Mode.');
                   return;
                 }
-                openSavePlaceModal(activeDestinationName ?? '', targetCoords);
+                setInputFocused(false);
+                Keyboard.dismiss();
+                setPinpointCoords(startCoords);
+                setPinpointPresetName(activeDestinationName ?? '');
+                setPinpointLinkInput('');
+                setPinpointMode(true);
               }}
               haptic="light"
-              accessibilityLabel="Save place on map"
+              accessibilityLabel="Open Pinpoint Mode"
               contentStyle={[
                 styles.mapFab,
                 {
