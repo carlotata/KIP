@@ -41,9 +41,9 @@ interface SuggestedPlaceCard {
 }
 
 const QUICK_QUESTIONS = [
-  'Nearest places around me',
-  'Nearest mall or coffee shop',
+  'Where am I?',
   'How far did I travel this week?',
+  'Save my current location as Spot',
 ];
 
 export default function KipAiScreen() {

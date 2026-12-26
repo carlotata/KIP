@@ -1441,8 +1441,8 @@ export default function MapScreen() {
               ) : null}
             </View>
 
-            {/* Quick Saved Places & Offline POI Category Chips */}
-            {!activeRoute && !inputFocused ? (
+            {/* Quick Saved Places Chips (only shown when user has saved places) */}
+            {!activeRoute && !inputFocused && savedPlaces.some((p) => !p.deletedAt) ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1456,7 +1456,7 @@ export default function MapScreen() {
                       lbl === 'home' ? 0 : lbl === 'work' ? 1 : 2;
                     return rank(a.label) - rank(b.label);
                   })
-                  .slice(0, 5)
+                  .slice(0, 6)
                   .map((place) => (
                     <Pressable
                       key={place.id}
@@ -1496,95 +1496,6 @@ export default function MapScreen() {
                       </Text>
                     </Pressable>
                   ))}
-                <Pressable
-                  onPress={() => {
-                    const gpsStr = currentLocation
-                      ? `${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}`
-                      : 'GPS unavailable';
-                    const nearestEmergency = currentLocation
-                      ? offlineDestinations
-                          .filter((d) =>
-                            /hospital|clinic|police|pharmacy|fire/i.test(
-                              `${d.name} ${d.category}`,
-                            ),
-                          )
-                          .map((d) => ({
-                            ...d,
-                            dist: haversineMeters(currentLocation, {
-                              latitude: d.latitude,
-                              longitude: d.longitude,
-                            }),
-                          }))
-                          .sort((a, b) => a.dist - b.dist)[0]
-                      : null;
-
-                    const summary = nearestEmergency
-                      ? `Your GPS: ${gpsStr}\nNearest help: ${nearestEmergency.name} (${formatDistance(nearestEmergency.dist, units)})`
-                      : `Your GPS: ${gpsStr}\nNo offline hospital/police indexed nearby.`;
-
-                    Alert.alert('Offline SOS', summary, [
-                      { text: 'Close', style: 'cancel' },
-                      {
-                        text: 'Share GPS',
-                        onPress: () => {
-                          void Share.share({
-                            message: `SOS — My current GPS location: ${gpsStr} (https://maps.google.com/?q=${gpsStr.replace(/\s+/g, '')})`,
-                          }).catch(() => {});
-                        },
-                      },
-                      ...(nearestEmergency
-                        ? [
-                            {
-                              text: 'Route to Help',
-                              onPress: () =>
-                                void routeToDestination(
-                                  {
-                                    latitude: nearestEmergency.latitude,
-                                    longitude: nearestEmergency.longitude,
-                                  },
-                                  nearestEmergency.name,
-                                ),
-                            },
-                          ]
-                        : []),
-                    ]);
-                  }}
-                  style={({ pressed }) => [
-                    styles.savedChip,
-                    {
-                      backgroundColor: pressed ? colors.danger : colors.surface,
-                      borderColor: colors.danger,
-                    },
-                  ]}
-                >
-                  <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.danger }]}>
-                    SOS
-                  </Text>
-                </Pressable>
-                {(['Food', 'Hospital', 'Gas', 'Park'] as const).map((cat) => (
-                  <Pressable
-                    key={cat}
-                    onPress={() => {
-                      setDestinationQuery(cat);
-                      setInputFocused(true);
-                    }}
-                    style={({ pressed }) => [
-                      styles.savedChip,
-                      {
-                        backgroundColor: pressed
-                          ? colors.surfacePressed
-                          : colors.surface,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}
-                    >
-                      {cat}
-                    </Text>
-                  </Pressable>
-                ))}
               </ScrollView>
             ) : null}
 

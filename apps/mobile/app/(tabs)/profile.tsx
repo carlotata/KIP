@@ -435,6 +435,7 @@ export default function ProfileScreen() {
             subtitle={notifPerm === 'granted' ? 'Enabled' : 'Tap to allow'}
             icon={<BellIcon size={16} color={colors.primary} />}
             onPress={() => void handleEnableNotifications()}
+            last
             accessory={
               <KipBadge
                 label={notifPerm === 'granted' ? 'On' : 'Allow'}
@@ -442,35 +443,6 @@ export default function ProfileScreen() {
               />
             }
           />
-          <SetupRow
-            title="Add 300 m privacy zone"
-            subtitle={
-              privacyZones.length === 0
-                ? 'Mask start/end near home or work'
-                : `${privacyZones.length} active zone${privacyZones.length === 1 ? '' : 's'}`
-            }
-            icon={<PlusIcon size={16} color={colors.primary} />}
-            onPress={handleAddPrivacyZone}
-            last={privacyZones.length === 0}
-          />
-          {privacyZones.map((z, index) => (
-            <SetupRow
-              key={z.id}
-              title={z.name}
-              subtitle={`${z.centerLat.toFixed(3)}, ${z.centerLng.toFixed(3)}`}
-              icon={<ShieldIcon size={16} color={colors.primary} />}
-              last={index === privacyZones.length - 1}
-              accessory={
-                <TactilePressable
-                  onPress={() => removePrivacyZone(z.id)}
-                  accessibilityLabel={`Delete ${z.name}`}
-                  contentStyle={styles.deleteBtn}
-                >
-                  <TrashIcon size={15} color={colors.danger} />
-                </TactilePressable>
-              }
-            />
-          ))}
         </SetupPanel>
 
         <SetupPanel kicker="LEGAL" title="Terms & Safety">
