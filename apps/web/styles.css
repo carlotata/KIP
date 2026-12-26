@@ -358,9 +358,15 @@ button:focus-visible {
   max-width: 52ch;
 }
 
-.footer-legal {
+.footer-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.footer-legal {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
 }
@@ -1429,7 +1435,12 @@ body.modal-open {
 }
 
 footer {
-  padding: 28px 0 max(48px, env(safe-area-inset-bottom));
+  margin-top: 24px;
+  padding: 24px 0 max(40px, env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top: 1.5px solid var(--border);
   color: var(--ink-muted);
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -1440,9 +1451,7 @@ footer {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  border-top: 1.5px solid var(--border);
-  padding-top: 20px;
+  gap: 12px 16px;
 }
 
 /* Authored Entrance Choreography (progressive-enhancement gated) */
@@ -1707,7 +1716,7 @@ footer {
     font-size: 13px;
   }
   .hero {
-    padding: 84px 0 36px;
+    padding: 96px 0 36px;
   }
   .hero-grid {
     gap: 24px;

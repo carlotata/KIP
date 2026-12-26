@@ -75,8 +75,8 @@ describe('KIP mobile 100% offline core subsystems', () => {
   });
 
   it('never treats an unfinished or empty MapLibre pack as ready', () => {
-    const activeAtFullPercent = {
-      state: 2,
+    const activeAndroidAtFullPercent = {
+      state: 1,
       percentage: 100,
       completedResourceCount: 50,
       completedResourceSize: 1000,
@@ -86,25 +86,41 @@ describe('KIP mobile 100% offline core subsystems', () => {
     };
 
     expect(isOfflinePackComplete(null)).toBe(false);
-    // Active at 100% is still not complete.
-    expect(isOfflinePackComplete(activeAtFullPercent)).toBe(false);
+    // Android Active (state 1) at 100% is still not complete.
+    expect(isOfflinePackComplete(activeAndroidAtFullPercent)).toBe(false);
+    // Android Complete (state 2) below 100% (or iOS Active) is not complete.
     expect(
       isOfflinePackComplete({
-        ...activeAtFullPercent,
+        ...activeAndroidAtFullPercent,
+        state: 2,
+        percentage: 99,
+      }),
+    ).toBe(false);
+    // Android Complete (state 2) at 100% with all resources IS complete.
+    expect(
+      isOfflinePackComplete({
+        ...activeAndroidAtFullPercent,
+        state: 2,
+        percentage: 100,
+      }),
+    ).toBe(true);
+    expect(
+      isOfflinePackComplete({
+        ...activeAndroidAtFullPercent,
         state: 3,
         completedResourceCount: 49,
       }),
     ).toBe(false);
     expect(
       isOfflinePackComplete({
-        ...activeAtFullPercent,
+        ...activeAndroidAtFullPercent,
         state: 3,
         requiredResourceCount: 0,
       }),
     ).toBe(false);
-    expect(isOfflinePackComplete({ ...activeAtFullPercent, state: 4 })).toBe(false);
-    expect(isOfflinePackComplete({ ...activeAtFullPercent, state: 3 })).toBe(true);
-    expect(offlinePackDownloadedBytes({ ...activeAtFullPercent, state: 3 })).toBe(1000);
+    expect(isOfflinePackComplete({ ...activeAndroidAtFullPercent, state: 4 })).toBe(false);
+    expect(isOfflinePackComplete({ ...activeAndroidAtFullPercent, state: 3 })).toBe(true);
+    expect(offlinePackDownloadedBytes({ ...activeAndroidAtFullPercent, state: 3 })).toBe(1000);
     expect(offlinePackDownloadedBytes(null)).toBe(0);
   });
 

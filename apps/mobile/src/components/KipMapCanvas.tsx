@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import MapLibreGL from '@maplibre/maplibre-react-native';
 import type { BoundingBox, Coordinates, RouteResult, SavedPlace } from '@kip/shared-types';
@@ -48,6 +48,7 @@ export function KipMapCanvas({
   onMapTap,
 }: KipMapCanvasProps) {
   const { colors } = useKipTheme();
+  const cameraRef = useRef<MapLibreGL.CameraRef>(null);
   const styleURL = offlineStyleUrl || MAP_STYLE_URL;
   const resolvedStyle = offlineStyle ?? styleURL;
 
@@ -57,10 +58,40 @@ export function KipMapCanvas({
       return [target.longitude, target.latitude];
     }
     return [0, 20];
-  }, [cameraCenter, currentLocation, recenterNonce]);
+  }, [cameraCenter, currentLocation]);
 
   const resolvedZoom =
     zoomLevel ?? (cameraCenter || currentLocation ? 13 : 2);
+
+  // Keep a ref to the latest center so recenterNonce / zoomLevel effects can
+  // fly the camera without re-triggering whenever the user drags or zooms.
+  const latestCenterRef = useRef<[number, number]>(resolvedCenter);
+  latestCenterRef.current = resolvedCenter;
+
+  const didMountRef = useRef(false);
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    cameraRef.current?.setCamera({
+      centerCoordinate: latestCenterRef.current,
+      zoomLevel: resolvedZoom,
+      animationMode: 'flyTo',
+      animationDuration: 600,
+    });
+  }, [recenterNonce]);
+
+  const prevZoomRef = useRef<number | undefined>(zoomLevel);
+  useEffect(() => {
+    if (zoomLevel == null || prevZoomRef.current === zoomLevel) return;
+    prevZoomRef.current = zoomLevel;
+    cameraRef.current?.setCamera({
+      zoomLevel,
+      animationMode: 'easeTo',
+      animationDuration: 350,
+    });
+  }, [zoomLevel]);
 
   const bboxGeoJson = useMemo(() => {
     if (!previewBbox) return null;
@@ -177,11 +208,11 @@ export function KipMapCanvas({
         onPress={handlePress}
       >
         <MapLibreGL.Camera
-          key={`cam-${recenterNonce}`}
-          zoomLevel={resolvedZoom}
-          centerCoordinate={resolvedCenter}
-          animationMode="flyTo"
-          animationDuration={600}
+          ref={cameraRef}
+          defaultSettings={{
+            centerCoordinate: resolvedCenter,
+            zoomLevel: resolvedZoom,
+          }}
         />
 
         <MapLibreGL.UserLocation visible showsUserHeadingIndicator />

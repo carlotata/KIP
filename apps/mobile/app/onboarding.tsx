@@ -379,7 +379,7 @@ export default function OnboardingScreen() {
         <TactileButton
           label={
             downloading
-              ? `Downloading Local Map (${downloadPct}%)...`
+              ? 'Continue in Background'
               : consent
                 ? `Download ${radiusKm} km Map & Start`
                 : 'Accept the terms to download'
@@ -387,26 +387,25 @@ export default function OnboardingScreen() {
           variant="primary"
           size="lg"
           fullWidth
-          loading={downloading}
-          disabled={!consent}
-          icon={<DownloadIcon size={18} color={colors.onPrimary} />}
-          onPress={() => void handleDownloadAndStart()}
-        />
-
-        {downloading ? (
-          <TactileButton
-            label="Continue in Background"
-            variant="secondary"
-            size="md"
-            fullWidth
-            onPress={() => {
-              // The map download is the onboarding step. Let the user enter
-              // now; the gate shows progress until the region is saved.
+          disabled={!downloading && !consent}
+          icon={
+            downloading ? (
+              <CheckCircleIcon size={18} color={colors.onPrimary} />
+            ) : (
+              <DownloadIcon size={18} color={colors.onPrimary} />
+            )
+          }
+          onPress={() => {
+            if (downloading) {
+              // The map download is already running in the background. Let the
+              // user enter now; the map screen tracks progress until saved.
               completeOnboarding();
               router.replace('/(tabs)');
-            }}
-          />
-        ) : null}
+              return;
+            }
+            void handleDownloadAndStart();
+          }}
+        />
 
         {hasMapReady && !downloading ? (
           <TactileButton
