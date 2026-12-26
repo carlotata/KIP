@@ -332,7 +332,10 @@ export default function KipAiScreen() {
         onPress={() => inputRef.current?.focus()}
         style={[
           styles.composerWrap,
-          { backgroundColor: colors.background },
+          {
+            backgroundColor: colors.background,
+            paddingBottom: Math.max(insets.bottom, 12),
+          },
         ]}
       >
         <View
@@ -403,8 +406,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   modelsBtn: {
-    minHeight: 34,
-    paddingHorizontal: 10,
+    minHeight: KIP_TOUCH_TARGET,
+    paddingHorizontal: 12,
     borderRadius: KIP_RADII.sm,
     borderWidth: KIP_BORDER_WIDTH,
     borderBottomWidth: 2.5,
@@ -507,8 +510,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   sendBtn: {
-    width: 40,
-    height: 40,
+    width: KIP_TOUCH_TARGET,
+    height: KIP_TOUCH_TARGET,
     borderRadius: KIP_RADII.sm,
     alignItems: 'center',
     justifyContent: 'center',

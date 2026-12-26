@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   Image,
   Keyboard,
   Pressable,
@@ -200,6 +201,23 @@ export default function MapScreen() {
   useEffect(() => {
     void acquireCurrentLocation();
   }, [acquireCurrentLocation]);
+
+  // Intercept Android hardware back to dismiss inline overlays before exiting
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (downloadMode) {
+        setDownloadMode(false);
+        return true;
+      }
+      if (inputFocused) {
+        setInputFocused(false);
+        Keyboard.dismiss();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [downloadMode, inputFocused]);
 
   // Live auto-running trip timer badge while navigating/recording
   useEffect(() => {

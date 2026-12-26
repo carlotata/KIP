@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useKipTheme } from '../src/theme/ThemeProvider';
@@ -40,6 +40,13 @@ export default function LegalScreen() {
   const offlineRegions = useKipStore((s) => s.offlineRegions);
 
   const sections = useMemo(() => getLegalSections(doc), [doc]);
+
+  // Prevent Android hardware back from bypassing the mandatory terms gate
+  useEffect(() => {
+    if (!gate) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [gate]);
 
   const handleAgree = () => {
     acceptLegalTerms();

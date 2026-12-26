@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
@@ -65,6 +65,7 @@ export default function OnboardingScreen() {
   const [countryCode, setCountryCode] = useState<string>('LOCAL');
   const [locating, setLocating] = useState(false);
   const [gpsLocked, setGpsLocked] = useState(false);
+  const [permissionDenied, setPermissionDenied] = useState(false);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   // The download starts only after the user accepts the terms.
@@ -108,10 +109,12 @@ export default function OnboardingScreen() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
+        setPermissionDenied(true);
         setAreaName('Drag map to your local area');
-        setStatusMsg('Drag the map to frame your city or neighborhood, then download.');
+        setStatusMsg('Location permission denied. Drag the map to frame your area or open Settings.');
         return;
       }
+      setPermissionDenied(false);
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
@@ -359,9 +362,23 @@ export default function OnboardingScreen() {
         />
 
         {displayStatus ? (
-          <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.accent }]}>
-            {displayStatus}
-          </Text>
+          <View style={styles.statusRow}>
+            <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.accent, flex: 1 }]}>
+              {displayStatus}
+            </Text>
+            {permissionDenied ? (
+              <Pressable
+                onPress={() => void Linking.openSettings()}
+                accessibilityRole="button"
+                accessibilityLabel="Open device settings to enable location"
+                style={[styles.settingsLinkBtn, { borderColor: colors.border }]}
+              >
+                <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary, fontWeight: '800' }]}>
+                  Settings
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
 
         <TactilePressable
@@ -534,9 +551,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  consentRow: {
+  statusRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: 8,
+  },
+  settingsLinkBtn: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: KIP_BORDER_WIDTH,
+    justifyContent: 'center',
+  },
+  consentRow: {
+    minHeight: KIP_TOUCH_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
   consentBox: {
