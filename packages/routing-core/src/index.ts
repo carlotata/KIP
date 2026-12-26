@@ -211,7 +211,18 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
     destination: Coordinates,
     options: RouteCalculationOptions,
   ): Promise<RouteResult[]> {
-    const { profile, maxAlternatives = 1, maxSnapDistanceMeters = 1500 } = options;
+    const { profile, maxAlternatives = 1 } = options;
+    // Scale default snap distance with the graph's cell spacing so larger
+    // downloaded radius packs (e.g. 20-50 km) never fail with SNAP_TOO_FAR
+    // for valid points inside the downloaded bbox.
+    const bboxDiagonalMeters = haversineDistanceMeters(
+      { latitude: this.graph.bbox.minLat, longitude: this.graph.bbox.minLng },
+      { latitude: this.graph.bbox.maxLat, longitude: this.graph.bbox.maxLng },
+    );
+    const gridSteps = Math.max(2, Math.sqrt(Math.max(4, this.graph.nodes.length)) - 1);
+    const adaptiveSnapMeters = Math.ceil((bboxDiagonalMeters / gridSteps) * 1.1);
+    const maxSnapDistanceMeters =
+      options.maxSnapDistanceMeters ?? Math.max(1500, adaptiveSnapMeters);
 
     if (!this.graph.supportedProfiles.includes(profile)) {
       throw new OfflineRoutingError(

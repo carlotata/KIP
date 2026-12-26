@@ -5,6 +5,7 @@ import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Coordinates } from '@kip/shared-types';
+import { haversineDistanceMeters } from '@kip/activity-core';
 import {
   CheckCircleIcon,
   DownloadIcon,
@@ -63,6 +64,7 @@ export default function OnboardingScreen() {
   const [areaName, setAreaName] = useState<string>('Locating your area...');
   const [countryCode, setCountryCode] = useState<string>('LOCAL');
   const [locating, setLocating] = useState(false);
+  const [gpsLocked, setGpsLocked] = useState(false);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   // The download starts only after the user accepts the terms.
@@ -119,6 +121,7 @@ export default function OnboardingScreen() {
       };
       setCurrentLocation(coords, pos.coords.accuracy ?? 15);
       setTargetCenter(coords);
+      setGpsLocked(true);
       setRecenterNonce((n) => n + 1);
       await refreshLabel(coords);
     } catch {
@@ -146,10 +149,20 @@ export default function OnboardingScreen() {
 
   const handleMapDragged = useCallback(
     (nextCenter: Coordinates) => {
+      // Pinch-zooming out/in nudges the viewport center slightly. When GPS is
+      // locked, ignore tiny shifts (< 250m) so zooming out keeps the GPS lock.
+      if (
+        gpsLocked &&
+        currentLocation &&
+        haversineDistanceMeters(currentLocation, nextCenter) < 250
+      ) {
+        return;
+      }
+      setGpsLocked(false);
       setTargetCenter(nextCenter);
       void refreshLabel(nextCenter);
     },
-    [refreshLabel],
+    [currentLocation, gpsLocked, refreshLabel],
   );
 
   const handleDownloadAndStart = async () => {
