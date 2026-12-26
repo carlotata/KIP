@@ -82,6 +82,7 @@ export interface KipAppState {
     route: RouteResult | null,
     destinationName?: string | null,
     destinationCoords?: Coordinates | null,
+    preserveNavigating?: boolean,
   ) => void;
   setIsNavigating: (isNavigating: boolean) => void;
   pendingDestination: { name: string; coords: Coordinates } | null;
@@ -269,8 +270,11 @@ export const useKipStore = create<KipAppState>((set) => ({
       };
     }),
   setActiveActivity: (activeActivity) => {
+    const prev = useKipStore.getState().activeActivity;
     if (activeActivity) {
       void persistActivity(activeActivity).catch(() => {});
+    } else if (prev) {
+      void softDeleteActivity(prev.id).catch(() => {});
     }
     set({ activeActivity });
   },
@@ -289,13 +293,18 @@ export const useKipStore = create<KipAppState>((set) => ({
         activities: s.activities.filter((a) => a.id !== activityId),
       };
     }),
-  setActiveRoute: (activeRoute, destinationName = null, destinationCoords = null) =>
-    set({
+  setActiveRoute: (
+    activeRoute,
+    destinationName = null,
+    destinationCoords = null,
+    preserveNavigating = false,
+  ) =>
+    set((s) => ({
       activeRoute,
       activeDestinationName: activeRoute ? destinationName : null,
       activeDestinationCoords: activeRoute ? destinationCoords : null,
-      isNavigating: activeRoute ? false : false,
-    }),
+      isNavigating: activeRoute ? (preserveNavigating ? s.isNavigating : false) : false,
+    })),
   setIsNavigating: (isNavigating) => set({ isNavigating }),
   appendMessage: (msg) =>
     set((s) => {

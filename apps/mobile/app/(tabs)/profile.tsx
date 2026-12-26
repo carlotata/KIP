@@ -31,6 +31,7 @@ import { KipBadge, SegmentedControl, TactilePressable } from '../../src/componen
 import { KipLensHeader, SetupPanel, SetupRow } from '../../src/components/KipPanels';
 import {
   cancelGgufDownload,
+  deleteGgufModel,
   downloadGgufModel,
   getSharedLocalAiEngine,
   scanInstalledModels,
@@ -97,9 +98,14 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     void scanInstalledModels(aiModels).then(async (scanned) => {
-      setAiModels(scanned);
+      // Never clobber an active in-progress download when returning to this tab
+      const merged = scanned.map((m) => {
+        const live = useKipStore.getState().aiModels.find((x) => x.id === m.id);
+        return live?.status === 'downloading' ? live : m;
+      });
+      setAiModels(merged);
       // Auto-load the single model if already downloaded on disk
-      const installed = scanned.find((m) => m.status === 'installed' && m.localPath);
+      const installed = merged.find((m) => m.status === 'installed' && m.localPath);
       if (installed) {
         try {
           await getSharedLocalAiEngine().loadModel(installed);
@@ -135,9 +141,39 @@ export default function ProfileScreen() {
     }
 
     if (model.status === 'loaded') {
-      await getSharedLocalAiEngine().unload();
-      updateAiModel(model.id, { status: 'installed' });
-      setLoadedAiModel(null);
+      Alert.alert(
+        model.name,
+        'Choose an action for this on-device AI model.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Unload',
+            onPress: () => {
+              void (async () => {
+                await getSharedLocalAiEngine().unload();
+                updateAiModel(model.id, { status: 'installed' });
+                setLoadedAiModel(null);
+              })();
+            },
+          },
+          {
+            text: 'Delete (Free ~2 GB)',
+            style: 'destructive',
+            onPress: () => {
+              void (async () => {
+                await deleteGgufModel(model);
+                updateAiModel(model.id, {
+                  status: 'available',
+                  localPath: null,
+                  downloadedBytes: 0,
+                });
+                setLoadedAiModel(null);
+                setAiStatusNote('Model deleted from device.');
+              })();
+            },
+          },
+        ],
+      );
       return;
     }
 
@@ -221,13 +257,20 @@ export default function ProfileScreen() {
   };
 
   const handleAddPrivacyZone = () => {
+    if (!currentLocation) {
+      Alert.alert(
+        'GPS Lock Required',
+        'Open the Map tab and wait for your GPS location before adding a privacy zone.',
+      );
+      return;
+    }
     const now = Date.now();
     addPrivacyZone({
       id: `pz_${now}`,
       userId: null,
       name: `Zone ${privacyZones.length + 1}`,
-      centerLat: currentLocation?.latitude ?? 0,
-      centerLng: currentLocation?.longitude ?? 0,
+      centerLat: currentLocation.latitude,
+      centerLng: currentLocation.longitude,
       radiusMeters: 300,
       enabled: true,
       createdAt: now,

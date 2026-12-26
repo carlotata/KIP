@@ -61,7 +61,7 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
       .select()
       .from(messages)
       .where(eq(messages.conversationId, 'default'))
-      .orderBy(asc(messages.createdAt))
+      .orderBy(desc(messages.createdAt))
       .limit(100),
     db.select().from(appSettings),
   ]);
@@ -127,7 +127,7 @@ export async function hydrateStoreFromDatabase(): Promise<HydratedKipData | null
     updatedAt: z.updatedAt,
   }));
 
-  const mappedMessages: ChatMessage[] = msgRows.map((m) => {
+  const mappedMessages: ChatMessage[] = [...msgRows].reverse().map((m) => {
     let toolCallsUsed: ChatMessage['toolCallsUsed'] = [];
     try {
       const parsed = JSON.parse(m.toolCallsJson || '[]');
@@ -234,7 +234,7 @@ export async function persistActivity(
         endLng: activity.endLng,
         arrivedAtDestination: activity.arrivedAtDestination,
         routePolyline: activity.routePolyline,
-        trackerSnapshotJson: trackerSnapshotJson ?? null,
+        ...(trackerSnapshotJson !== undefined ? { trackerSnapshotJson } : {}),
         notes: activity.notes,
         updatedAt: activity.updatedAt,
         deletedAt: activity.deletedAt,

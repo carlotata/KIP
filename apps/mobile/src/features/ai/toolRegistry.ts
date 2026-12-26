@@ -20,6 +20,9 @@ export function stripHiddenChainOfThought(rawOutput: string): string {
   return rawOutput
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '')
+    // Also strip unclosed <think> / <reasoning> tags when generation hits maxTokens mid-thought
+    .replace(/<think>[\s\S]*$/gi, '')
+    .replace(/<reasoning>[\s\S]*$/gi, '')
     .trim();
 }
 

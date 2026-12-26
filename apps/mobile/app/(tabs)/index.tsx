@@ -373,11 +373,15 @@ export default function MapScreen() {
       if (activeActivity && activeActivity.status === 'recording') return;
       const now = Date.now();
       const actId = `act_${now}`;
+      const mappedActivityType =
+        routingProfile === 'cycling' || routingProfile === 'driving'
+          ? 'cycling'
+          : 'walking';
       const record: ActivityRecord = {
         id: actId,
         userId,
         title: `To ${destLabel}`,
-        type: 'walking',
+        type: mappedActivityType,
         status: 'recording',
         visibility: defaultVisibility,
         startedAt: now,
@@ -426,7 +430,11 @@ export default function MapScreen() {
   );
 
   const routeToDestination = useCallback(
-    async (destCoords: Coordinates, destName: string) => {
+    async (
+      destCoords: Coordinates,
+      destName: string,
+      options?: { preserveNavigation?: boolean },
+    ) => {
       setNotice(null);
 
       // Strict Gate: Never route unless user downloaded a local offline map first
@@ -483,12 +491,14 @@ export default function MapScreen() {
           setNotice('No path found between these points.');
           return;
         }
-        // Enter Google Maps-style Route Preview (do NOT start navigation or timer until Start is pressed)
-        navServiceRef.current.stopNavigation();
+        if (!options?.preserveNavigation) {
+          // Enter Google Maps-style Route Preview (do NOT start navigation or timer until Start is pressed)
+          navServiceRef.current.stopNavigation();
+        }
         setDestinationQuery(destName);
         setInputFocused(false);
         Keyboard.dismiss();
-        setActiveRoute(best, destName, destCoords);
+        setActiveRoute(best, destName, destCoords, Boolean(options?.preserveNavigation));
         void Haptics.selectionAsync();
       } catch (err) {
         setNotice(
@@ -716,6 +726,7 @@ export default function MapScreen() {
     void routeToDestination(
       activeDestinationCoords,
       activeDestinationName ?? 'Destination',
+      { preserveNavigation: true },
     );
   }, [
     activeDestinationCoords,
@@ -1636,18 +1647,41 @@ export default function MapScreen() {
                 onPress={() => {
                   const destName = activeDestinationName ?? 'Destination';
                   const destCoords = activeDestinationCoords;
-                  const totalDist = activeRoute.distanceMeters;
+                  const plannedDist = activeRoute.distanceMeters;
                   const elapsed = Math.max(liveTimerMs, 1000);
+                  const proc = getActiveTrackProcessor();
+                  const metrics = proc ? proc.getMetrics(Date.now()) : null;
+                  const actualDist =
+                    metrics && metrics.distanceMeters > 0
+                      ? metrics.distanceMeters
+                      : plannedDist;
                   const alreadySaved = savedPlaces.some(
                     (p) =>
                       !p.deletedAt &&
                       p.name.toLowerCase() === destName.toLowerCase(),
                   );
+                  if (activeActivity) {
+                    const now = Date.now();
+                    saveCompletedActivity({
+                      ...activeActivity,
+                      status: 'completed',
+                      endedAt: now,
+                      distanceMeters: actualDist,
+                      elapsedDurationMs: metrics?.elapsedDurationMs ?? elapsed,
+                      movingDurationMs: metrics?.movingDurationMs ?? elapsed,
+                      averageSpeedMps: metrics?.averageSpeedMps ?? 0,
+                      maxSpeedMps: metrics?.maxSpeedMps ?? 0,
+                      endLat: currentLocation?.latitude ?? destCoords?.latitude ?? null,
+                      endLng: currentLocation?.longitude ?? destCoords?.longitude ?? null,
+                      updatedAt: now,
+                    });
+                  }
+                  void stopBackgroundTrackingSession().catch(() => {});
                   handleClearRoute();
                   setTripSummary({
                     destinationName: destName,
                     destinationCoords: destCoords,
-                    distanceMeters: totalDist,
+                    distanceMeters: actualDist,
                     durationMs: elapsed,
                     saved: alreadySaved,
                   });

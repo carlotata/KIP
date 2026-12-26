@@ -163,9 +163,14 @@ export default function ExploreScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return;
     }
+    if (!currentLocation) {
+      setGpsStatusMsg('Waiting for GPS lock. Tap "Use Current GPS" first.');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      return;
+    }
     const now = Date.now();
-    const lat = currentLocation?.latitude ?? 14.5995;
-    const lng = currentLocation?.longitude ?? 120.9842;
+    const lat = currentLocation.latitude;
+    const lng = currentLocation.longitude;
     addSavedPlace({
       id: `place_${now}`,
       userId,
@@ -173,9 +178,7 @@ export default function ExploreScreen() {
       label: newLabel,
       latitude: lat,
       longitude: lng,
-      address: currentLocation
-        ? `Captured at ${lat.toFixed(5)}, ${lng.toFixed(5)}`
-        : 'Manual offline pin',
+      address: `Captured at ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
       notes: null,
       createdAt: now,
       updatedAt: now,

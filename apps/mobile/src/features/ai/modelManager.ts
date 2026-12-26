@@ -32,7 +32,8 @@ export async function scanInstalledModels(models: AIModelSpec[]): Promise<AIMode
       const path = getModelLocalPath(m.id);
       try {
         const info = await FileSystem.getInfoAsync(path);
-        if (info.exists && !info.isDirectory && (info.size ?? 0) > 10_000_000) {
+        const minValidBytes = Math.max(10_000_000, Math.floor(m.fileSizeBytes * 0.9));
+        if (info.exists && !info.isDirectory && (info.size ?? 0) >= minValidBytes) {
           return {
             ...m,
             localPath: path,
@@ -53,6 +54,9 @@ export async function downloadGgufModel(
   model: AIModelSpec,
   onProgress: (downloadedBytes: number, totalBytes: number) => void,
 ): Promise<{ ok: boolean; localPath?: string; error?: string }> {
+  if (activeDownloads.has(model.id)) {
+    return { ok: false, error: 'Download is already in progress.' };
+  }
   await ensureModelsDir();
   const targetPath = getModelLocalPath(model.id);
 
@@ -77,6 +81,7 @@ export async function downloadGgufModel(
     }
     return { ok: true, localPath: res.uri };
   } catch (err) {
+    await FileSystem.deleteAsync(targetPath, { idempotent: true }).catch(() => {});
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Download interrupted.',

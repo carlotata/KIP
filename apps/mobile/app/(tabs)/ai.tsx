@@ -262,8 +262,35 @@ export default function KipAiScreen() {
           return;
         }
 
+        // Fast-path local place search: skip LLM inference when local places match
+        const matchedPlaces = findMatchingLocalPlaces(text);
+        if (matchedPlaces.length > 0) {
+          const msgId = `m_a_${Date.now()}`;
+          setPlaceCardsByMsgId((prev) => ({ ...prev, [msgId]: matchedPlaces }));
+          appendMessage({
+            id: msgId,
+            conversationId: 'default',
+            role: 'assistant',
+            content: `Found ${matchedPlaces.length} local ${matchedPlaces.length === 1 ? 'place' : 'places'} in your offline map. Tap Route to navigate:`,
+            toolCallsUsed: [],
+            modelId: loadedAiModelId,
+            createdAt: Date.now(),
+          });
+          return;
+        }
+
+        const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const weekActivities = activities.filter(
+          (a) => !a.deletedAt && a.startedAt >= weekAgo,
+        );
+        const weekDistanceMeters = Math.round(
+          weekActivities.reduce((sum, a) => sum + a.distanceMeters, 0),
+        );
+
         const contextSummary = JSON.stringify({
-          activitiesCount: activities.length,
+          activitiesCount: activities.filter((a) => !a.deletedAt).length,
+          thisWeekTrips: weekActivities.length,
+          thisWeekDistanceKm: Number((weekDistanceMeters / 1000).toFixed(2)),
           downloadedMaps: offlineRegions
             .filter((r) => r.navigationReady)
             .map((r) => r.name),
@@ -275,22 +302,19 @@ export default function KipAiScreen() {
           authorizedContextSummary: contextSummary,
         });
 
-        const matchedPlaces = findMatchingLocalPlaces(text);
-        const msgId = `m_a_${Date.now()}`;
-        if (matchedPlaces.length > 0) {
-          setPlaceCardsByMsgId((prev) => ({ ...prev, [msgId]: matchedPlaces }));
+        // Do not append an empty/cancelled reply if the user tapped Stop
+        if (!response.ok && !response.content) {
+          return;
         }
 
+        const msgId = `m_a_${Date.now()}`;
         appendMessage({
           id: msgId,
           conversationId: 'default',
           role: 'assistant',
-          content:
-            matchedPlaces.length > 0
-              ? `Found ${matchedPlaces.length} local ${matchedPlaces.length === 1 ? 'place' : 'places'} in your offline map. Tap Route to navigate:`
-              : response.recoveryAction
-                ? `${response.content}\n\n${response.recoveryAction}`
-                : response.content,
+          content: response.recoveryAction
+            ? `${response.content}\n\n${response.recoveryAction}`
+            : response.content,
           toolCallsUsed: [],
           modelId: response.modelId,
           createdAt: Date.now(),
@@ -300,14 +324,18 @@ export default function KipAiScreen() {
       }
     },
     [
-      activities.length,
+      activities,
+      addSavedPlace,
       appendMessage,
+      currentLocation,
       findMatchingLocalPlaces,
       input,
       loadedAiModelId,
       messages,
       offlineRegions,
+      router,
       thinking,
+      userId,
     ],
   );
 

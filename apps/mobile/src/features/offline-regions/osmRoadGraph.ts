@@ -93,7 +93,10 @@ export function parseOsmRoadGraph(
     const highway = way.tags?.highway ?? 'unclassified';
     const profiles = profilesForHighway(highway);
     const streetName = way.tags?.name?.trim() || null;
-    const isOneWay = way.tags?.oneway === 'yes' || highway === 'motorway';
+    const onewayTag = way.tags?.oneway;
+    const isReverseOneWay = onewayTag === '-1';
+    const isForwardOneWay = onewayTag === 'yes' || highway === 'motorway';
+    const canWalk = profiles.includes('walking');
 
     for (let i = 0; i < way.nodes.length - 1; i++) {
       const fromId = way.nodes[i];
@@ -121,16 +124,29 @@ export function parseOsmRoadGraph(
         ),
       );
 
-      edges.push({
-        id: `e_${edgeSeq++}`,
-        from: `n_${fromId}`,
-        to: `n_${toId}`,
-        distanceMeters: dist,
-        streetName,
-        allowedProfiles: profiles,
-      });
+      // Forward direction (fromId -> toId)
+      if (!isReverseOneWay) {
+        edges.push({
+          id: `e_${edgeSeq++}`,
+          from: `n_${fromId}`,
+          to: `n_${toId}`,
+          distanceMeters: dist,
+          streetName,
+          allowedProfiles: profiles,
+        });
+      } else if (canWalk) {
+        edges.push({
+          id: `e_${edgeSeq++}`,
+          from: `n_${fromId}`,
+          to: `n_${toId}`,
+          distanceMeters: dist,
+          streetName,
+          allowedProfiles: ['walking'],
+        });
+      }
 
-      if (!isOneWay) {
+      // Reverse direction (toId -> fromId)
+      if (!isForwardOneWay) {
         edges.push({
           id: `e_${edgeSeq++}`,
           from: `n_${toId}`,
@@ -138,6 +154,15 @@ export function parseOsmRoadGraph(
           distanceMeters: dist,
           streetName,
           allowedProfiles: profiles,
+        });
+      } else if (canWalk && highway !== 'motorway') {
+        edges.push({
+          id: `e_${edgeSeq++}`,
+          from: `n_${toId}`,
+          to: `n_${fromId}`,
+          distanceMeters: dist,
+          streetName,
+          allowedProfiles: ['walking'],
         });
       }
     }

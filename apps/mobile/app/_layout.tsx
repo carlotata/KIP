@@ -59,7 +59,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   useEffect(() => {
     void initializeKipDatabase()
       .then(() => hydrateStoreFromDatabase())
-      .then((data) => {
+      .then(async (data) => {
+        // Recover any interrupted map pack BEFORE marking hydrated so we don't bounce to /onboarding
+        await recoverPendingMapPack().catch(() => {});
         if (data) {
           hydrateFromDisk(data);
         } else {
@@ -68,10 +70,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       })
       .catch(() => {
         markHydrated();
-      })
-      // If the app was killed during a map download, save the pack now.
-      .then(() => recoverPendingMapPack())
-      .catch(() => {});
+      });
 
     void configureNotificationChannels().catch(() => {});
 

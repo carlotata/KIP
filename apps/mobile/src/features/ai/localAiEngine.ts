@@ -60,6 +60,12 @@ export class KipLocalAIEngine {
         `Model "${model.name}" is not installed locally. Download it in Maps & Setup → Offline AI Models before loading.`,
       );
     }
+    if (this.status === 'loading') {
+      return;
+    }
+    if (this.loadedModel?.id === model.id && this.context && this.status === 'ready') {
+      return;
+    }
 
     await this.unload();
     this.status = 'loading';
@@ -141,6 +147,14 @@ export class KipLocalAIEngine {
       );
 
       this.status = 'ready';
+      if (this.cancelled) {
+        return {
+          ok: false,
+          content: '',
+          modelId: this.loadedModel.id,
+          status: 'ready',
+        };
+      }
       const cleaned = stripHiddenChainOfThought(result.text || rawAccumulated);
       return {
         ok: true,

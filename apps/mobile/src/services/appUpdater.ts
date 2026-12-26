@@ -117,7 +117,7 @@ export async function checkForAppUpdate(options?: {
   );
 
   if (hasUpdate && options?.notifyIfAvailable) {
-    void notifyAppUpdateAvailable(latestVersion);
+    void notifyAppUpdateAvailable(latestVersion).catch(() => {});
   }
 
   return {
@@ -203,7 +203,14 @@ export async function downloadAndInstallApkUpdate(
     return { ok: true };
   }
 
-  const targetUri = `${FileSystem.cacheDirectory ?? ''}kip-update.apk`;
+  if (!FileSystem.cacheDirectory) {
+    return { ok: false, error: 'Device cache storage is unavailable.' };
+  }
+
+  // Cancel any in-flight APK download before starting a new one
+  await cancelApkUpdateDownload();
+
+  const targetUri = `${FileSystem.cacheDirectory}kip-update.apk`;
   try {
     // Delete any stale cached APK before downloading the new one
     await FileSystem.deleteAsync(targetUri, { idempotent: true });

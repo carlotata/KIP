@@ -121,6 +121,14 @@ export async function startBackgroundTrackingSession(params: {
   restoredSnapshot?: SerializedTrackState;
   sink: TrackingPersistenceSink;
 }): Promise<{ backgroundActive: boolean }> {
+  const perms = await requestLocationPermissions(true);
+  if (!perms.foregroundGranted) {
+    throw new Error('Location permission is required to record GPS activities.');
+  }
+
+  // Clear any prior foreground watcher before registering the new session
+  stopForegroundWatch();
+
   const processor = new GpsTrackProcessor(
     params.activityType,
     params.startedAt,
@@ -133,11 +141,6 @@ export async function startBackgroundTrackingSession(params: {
     processor,
     sink: params.sink,
   };
-
-  const perms = await requestLocationPermissions(true);
-  if (!perms.foregroundGranted) {
-    throw new Error('Location permission is required to record GPS activities.');
-  }
 
   if (perms.backgroundGranted) {
     try {

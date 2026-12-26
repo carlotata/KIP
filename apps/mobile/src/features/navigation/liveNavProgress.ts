@@ -62,26 +62,51 @@ export function computeLiveNavProgress(
     };
   }
 
-  // Find closest vertex on the route polyline
-  let closestIdx = 0;
-  let closestDist = Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const pt = pts[i];
-    if (!pt) continue;
-    const d = haversineMeters(currentLocation, pt);
-    if (d < closestDist) {
-      closestDist = d;
-      closestIdx = i;
+  // Project currentLocation onto the closest route segment (not just vertices)
+  // so long straight road segments never report false off-route distances.
+  let bestSegIdx = 0;
+  let bestDistToSeg = Infinity;
+  let bestProjectedPt: Coordinates = pts[0]!;
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (!a || !b) continue;
+    const cosLat = Math.cos(((a.latitude + b.latitude) / 2) * (Math.PI / 180));
+    const ax = a.longitude * cosLat;
+    const ay = a.latitude;
+    const bx = b.longitude * cosLat;
+    const by = b.latitude;
+    const px = currentLocation.longitude * cosLat;
+    const py = currentLocation.latitude;
+
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t =
+      lenSq > 0
+        ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq))
+        : 0;
+    const proj: Coordinates = {
+      latitude: a.latitude + t * (b.latitude - a.latitude),
+      longitude: a.longitude + t * (b.longitude - a.longitude),
+    };
+    const d = haversineMeters(currentLocation, proj);
+    if (d < bestDistToSeg) {
+      bestDistToSeg = d;
+      bestSegIdx = i;
+      bestProjectedPt = proj;
     }
   }
 
-  // Sum remaining polyline distance from closestIdx to destination
-  let remaining = closestDist;
-  for (let i = closestIdx; i < pts.length - 1; i++) {
+  // Remaining distance from the projected point along the rest of the route
+  let remaining = haversineMeters(bestProjectedPt, pts[bestSegIdx + 1]!);
+  for (let i = bestSegIdx + 1; i < pts.length - 1; i++) {
     const a = pts[i];
     const b = pts[i + 1];
     if (a && b) remaining += haversineMeters(a, b);
   }
+  const closestDist = bestDistToSeg;
 
   const ratio =
     route.distanceMeters > 0

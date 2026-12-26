@@ -33,5 +33,7 @@ export function hydrateRegionStatus(region: OfflineRegion): OfflineRegion {
   return {
     ...region,
     ...readiness,
+    // Preserve searchReady when local radius packs populate offlineDestinations directly
+    searchReady: readiness.searchReady || Boolean(region.searchReady),
   };
 }

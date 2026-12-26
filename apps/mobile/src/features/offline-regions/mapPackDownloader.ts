@@ -324,6 +324,12 @@ export async function removeOfflineMapPack(region: OfflineRegion): Promise<void>
       // Ignore if pack wasn't stored in native MapLibre cache
     }
   }
+  // Clean up persisted local routing graph JSON so deleted packs don't leak disk space
+  try {
+    await FileSystem.deleteAsync(getLocalGraphFilePath(region.id), { idempotent: true });
+  } catch {
+    // Ignore if graph file doesn't exist
+  }
 }
 
 async function cacheMapLibrePackForBbox(
@@ -417,11 +423,12 @@ async function cacheMapLibrePackForBbox(
         },
         (_pack, status) => {
           lastStatus = status;
+          if (settled) return;
           if (status?.percentage != null) {
             onProgress?.(status.percentage);
           }
           // Progress arrived, so the download is alive. Restart the stall timer.
-          if (!settled) armStallTimeout();
+          armStallTimeout();
           if (isOfflinePackComplete(status)) {
             finish({
               ok: true,
