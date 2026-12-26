@@ -220,7 +220,6 @@ export default function MapScreen() {
     coords: Coordinates;
   } | null>(null);
   const [savePlaceName, setSavePlaceName] = useState('');
-  const [savePlaceLabel, setSavePlaceLabel] = useState<'home' | 'work' | 'custom'>('custom');
   const [liveTimerMs, setLiveTimerMs] = useState(0);
   const lastOffRouteAlertAtRef = useRef(0);
 
@@ -832,35 +831,40 @@ export default function MapScreen() {
   ]);
 
   const openSavePlaceModal = useCallback((defaultName: string, coords: Coordinates) => {
-    const cleanDefault = defaultName.startsWith('Pin (') ? '' : defaultName;
-    setSavePlaceName(cleanDefault);
-    setSavePlaceLabel('custom');
-    setSaveModalTarget({ defaultName, coords });
+    const trimmed = defaultName.trim();
+    const isGeneric =
+      !trimmed ||
+      trimmed === 'Saved Place' ||
+      trimmed === 'Saved Pin' ||
+      trimmed.startsWith('Pin (');
+    setSavePlaceName(isGeneric ? '' : trimmed);
+    setSaveModalTarget({ defaultName: isGeneric ? '' : trimmed, coords });
   }, []);
 
   const confirmSavePlace = useCallback(() => {
     if (!saveModalTarget) return;
-    const finalName =
-      savePlaceName.trim() ||
-      (savePlaceLabel === 'home'
-        ? 'Home'
-        : savePlaceLabel === 'work'
-          ? 'Work'
-          : saveModalTarget.defaultName);
-    const exists = savedPlaces.some(
-      (p) => !p.deletedAt && p.name.toLowerCase() === finalName.toLowerCase(),
-    );
-    if (exists) {
-      setNotice(`${finalName} is already saved.`);
-      setSaveModalTarget(null);
+    const finalName = savePlaceName.trim();
+    if (!finalName) {
+      setNotice('Type a name for this location.');
       return;
     }
+    const lower = finalName.toLowerCase();
+    const inferredLabel: 'home' | 'work' | 'custom' =
+      lower === 'home' ? 'home' : lower === 'work' ? 'work' : 'custom';
+
+    const existing = savedPlaces.find(
+      (p) => !p.deletedAt && p.name.toLowerCase() === lower,
+    );
+    if (existing) {
+      removeSavedPlace(existing.id);
+    }
+
     const now = Date.now();
     addSavedPlace({
       id: `place_${now}`,
       userId,
       name: finalName,
-      label: savePlaceLabel,
+      label: inferredLabel,
       latitude: saveModalTarget.coords.latitude,
       longitude: saveModalTarget.coords.longitude,
       address: null,
@@ -870,9 +874,9 @@ export default function MapScreen() {
       deletedAt: null,
     });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setNotice(`Saved "${finalName}" to Places.`);
+    setNotice(existing ? `Updated "${finalName}" location.` : `Saved "${finalName}".`);
     setSaveModalTarget(null);
-  }, [addSavedPlace, saveModalTarget, savePlaceLabel, savePlaceName, savedPlaces, userId]);
+  }, [addSavedPlace, removeSavedPlace, saveModalTarget, savePlaceName, savedPlaces, userId]);
 
   const handleSubmitDestinationText = async () => {
     if (!hasDownloadedMap) {
@@ -1710,15 +1714,13 @@ export default function MapScreen() {
           {!isNavigating ? (
             <TactilePressable
               onPress={() => {
-                const targetCoords = activeDestinationCoords ?? effectiveOrigin;
+                const targetCoords =
+                  activeDestinationCoords ?? mapCenterRef.current ?? effectiveOrigin;
                 if (!targetCoords) {
                   setNotice('Waiting for GPS lock before saving a place.');
                   return;
                 }
-                openSavePlaceModal(
-                  activeDestinationName ?? 'Saved Place',
-                  targetCoords,
-                );
+                openSavePlaceModal(activeDestinationName ?? '', targetCoords);
               }}
               haptic="light"
               accessibilityLabel="Save place on map"
@@ -2096,11 +2098,24 @@ export default function MapScreen() {
             >
               Name this location
             </Text>
+            {saveModalTarget ? (
+              <Text
+                style={[
+                  KIP_TYPOGRAPHY.caption,
+                  KIP_TABULAR_NUMS,
+                  { color: colors.textSecondary, marginTop: 2 },
+                ]}
+              >
+                {saveModalTarget.coords.latitude.toFixed(5)},{' '}
+                {saveModalTarget.coords.longitude.toFixed(5)}
+              </Text>
+            ) : null}
             <TextInput
               value={savePlaceName}
               onChangeText={setSavePlaceName}
-              placeholder="e.g. Home, Work, Gym, Parked Car"
+              placeholder="Type a name (e.g. Home, Work, Gym)"
               placeholderTextColor={colors.textTertiary}
+              autoFocus
               returnKeyType="done"
               onSubmitEditing={confirmSavePlace}
               style={[
@@ -2114,40 +2129,6 @@ export default function MapScreen() {
                 },
               ]}
             />
-            <View style={[styles.wrapActionsRow, { marginTop: KIP_SPACING.sm }]}>
-              {(['home', 'work', 'custom'] as const).map((lbl) => (
-                <Pressable
-                  key={lbl}
-                  onPress={() => {
-                    setSavePlaceLabel(lbl);
-                    if (!savePlaceName.trim() && lbl !== 'custom') {
-                      setSavePlaceName(lbl === 'home' ? 'Home' : 'Work');
-                    }
-                  }}
-                  style={[
-                    styles.savedChip,
-                    {
-                      backgroundColor:
-                        savePlaceLabel === lbl ? colors.primary : colors.background,
-                      borderColor:
-                        savePlaceLabel === lbl ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      KIP_TYPOGRAPHY.footnote,
-                      {
-                        color:
-                          savePlaceLabel === lbl ? colors.onPrimary : colors.text,
-                      },
-                    ]}
-                  >
-                    {lbl === 'home' ? 'Home' : lbl === 'work' ? 'Work' : 'Favorite'}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
             <View style={[styles.wrapActionsRow, { marginTop: KIP_SPACING.lg }]}>
               <TactileButton
                 label="Cancel"
