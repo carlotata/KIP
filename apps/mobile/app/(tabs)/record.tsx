@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import type { ActivityRecord } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
@@ -33,6 +33,9 @@ export default function RecordScreen() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<{ autostart?: string }>();
+  const autoStart = Array.isArray(params.autostart) ? params.autostart[0] : params.autostart;
+  const autoStartHandledRef = useRef(false);
 
   const [elapsedMs, setElapsedMs] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -114,6 +117,23 @@ export default function RecordScreen() {
       setGpsNote('Location is off — timer is running without GPS distance.');
     }
   }, [currentLocation, defaultType, defaultVisibility, setActiveActivity, userId]);
+
+  // Home-screen widget "Start Trip" opens kip://record?autostart=1.
+  // Start one trip, then clear the flag so a later stop does not restart it.
+  useEffect(() => {
+    if (autoStart !== '1') {
+      autoStartHandledRef.current = false;
+      return;
+    }
+    if (activeActivity || autoStartHandledRef.current) return;
+    autoStartHandledRef.current = true;
+    void startAutoSession();
+    try {
+      router.setParams({ autostart: '' });
+    } catch {
+      // Ignore on routers that cannot update params.
+    }
+  }, [activeActivity, autoStart, router, startAutoSession]);
 
   useEffect(() => {
     if (!activeActivity) {
