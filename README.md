@@ -4,7 +4,7 @@
 
 KIP is a **100% offline** Android pathfinder with a Daylight Trail-Map and tactile DMG cartridge look. It gives you worldwide offline maps with any radius from **1 km to 500 km**, direct **Current Location -> Destination** routing, an auto-running GPS trip timer, an on-device GGUF AI guide, and private local trip history. There are no accounts and no cloud servers.
 
-Current version: **v1.0.29**
+Current version: **v1.0.30**
 
 ## What KIP Does
 
@@ -94,6 +94,10 @@ pnpm ota:export     # Export self-hosted OTA update bundle to apps/web/ota/
 Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, Framework Preset: `Other`). It links directly to the latest Android arm64 APK in GitHub Releases. The Android APK workflow (`.github/workflows/android-apk.yml`) runs on every push that changes `apps/mobile/**` or `packages/**`.
 
 ## Update History
+
+### v1.0.30
+- Bottom tab bar is a floating rounded pill overlay again. It has no opaque strip, so the Map tab no longer shows an extra container.
+- Tab screens keep bottom space clear for the pill, and the startup skeleton shows the same pill.
 
 ### v1.0.29
 - Swipe between Map, Timer, Guide, and Packs pages with a full-page slide. Bottom navigation taps also slide the page.
