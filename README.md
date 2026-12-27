@@ -4,7 +4,7 @@
 
 KIP is a **100% offline** Android pathfinder with a Daylight Trail-Map and tactile DMG cartridge look. It gives you worldwide offline maps with any radius from **1 km to 500 km**, direct **Current Location -> Destination** routing, an auto-running GPS trip timer, an on-device GGUF AI guide, and private local trip history. There are no accounts and no cloud servers.
 
-Current version: **v1.0.31**
+Current version: **v1.0.32**
 
 ## What KIP Does
 
@@ -28,7 +28,7 @@ Current version: **v1.0.31**
 ### Guide tab
 - Offline on-device AI chat powered by `llama.rn` with one curated 3B GGUF model.
 - The model loads automatically on start and after download. It stays active; there is no Unload button.
-- Animated KIP sprite mascot in the header, empty state, and thinking bubble.
+- Animated KIP K-Arrow brand emblem in the header, empty state, and thinking bubble.
 - Replies stream token by token for faster answers.
 - The model gets your local context: GPS and accuracy, saved pins, active destination, active route, active trip, nearby places, recent trips, units, and downloaded maps.
 - Built-in local tools: "Where am I?", "Save my current location as Home", "Start timer", "How far did I travel this week?", "My saved places", and nearest local place cards with a Route button.
@@ -96,6 +96,10 @@ Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, 
 
 ## Update History
 
+### v1.0.32
+- Guide uses the branded KIP K-Arrow emblem again instead of the sprite atlas.
+- Follow-up suggestion chips under the Guide chat now show their text; the message list no longer squeezes the chip row.
+
 ### v1.0.31
 - Added an Android home-screen widget with **Start Trip** and **Open Map** quick actions, created by the `withKipWidget` Expo config plugin.
 - Start Trip opens the Timer page and starts one trip through the `kip://record?autostart=1` deep link.
@@ -116,7 +120,7 @@ Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, 
 - Custom skeleton loader covers startup and route gating; no page flashes before it.
 - Location permission is asked once.
 - Background map download survives backgrounding, saves a pack finished while paused, and restarts interrupted downloads on next start.
-- Guide uses an animated sprite mascot, always shows follow-up options, and uses a ⋮ menu with **Delete all messages**.
+- Guide uses the animated KIP K-Arrow brand emblem, always shows follow-up options, and uses a ⋮ menu with **Delete all messages**.
 - The Map 3-dot menu is a true overlay.
 - Clearer local notification text; added map ready, map failed, and AI model ready alerts.
 
