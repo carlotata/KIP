@@ -25,7 +25,7 @@ import {
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
 import { formatDistance, useKipStore } from '../../src/store/useKipStore';
-import { KipSprite } from '../../src/components/KipSprite';
+import { KipMascot } from '../../src/components/KipMascot';
 import {
   autoLoadInstalledModel,
   getSharedLocalAiEngine,
@@ -586,7 +586,7 @@ export default function KipAiScreen() {
         >
           {!isUser ? (
             <View style={styles.aiBubbleHead}>
-              <KipSprite state="idle" size={20} />
+              <KipMascot state="idle" size={20} />
               <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>KIP</Text>
             </View>
           ) : null}
@@ -707,13 +707,7 @@ export default function KipAiScreen() {
         ]}
       >
         <View style={styles.compactHeader}>
-          <KipSprite
-            state={thinking ? 'thinking' : 'idle'}
-            size={34}
-            framed
-            backgroundColor={colors.surface}
-            borderColor={colors.border}
-          />
+          <KipMascot state={thinking ? 'thinking' : 'idle'} size={30} />
           <View style={styles.headerTitleCol}>
             <Text
               style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
@@ -754,6 +748,7 @@ export default function KipAiScreen() {
         data={messages}
         keyExtractor={(m) => m.id}
         renderItem={renderMessageItem}
+        style={styles.chatFlatList}
         contentContainerStyle={styles.chatList}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -770,7 +765,7 @@ export default function KipAiScreen() {
                 { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              <KipSprite state="thinking" size={30} />
+              <KipMascot state="thinking" size={28} />
               <View style={{ flex: 1 }}>
                 {localThinking ? (
                   <Text style={[KIP_TYPOGRAPHY.body, { color: colors.text }]}>
@@ -794,7 +789,7 @@ export default function KipAiScreen() {
         }
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <KipSprite state="idle" size={96} />
+            <KipMascot state="idle" size={72} />
             <View style={[styles.quickKicker, { marginTop: KIP_SPACING.sm }]}>
               <Kicker>01 / QUICK ASKS</Kicker>
             </View>
@@ -832,6 +827,7 @@ export default function KipAiScreen() {
       {messages.length > 0 && !thinking ? (
         <ScrollView
           horizontal
+          style={styles.followUpsScroll}
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.followUpsRow}
@@ -994,6 +990,14 @@ const styles = StyleSheet.create({
   },
   quickKicker: {
     alignSelf: 'center',
+  },
+  chatFlatList: {
+    flex: 1,
+    minHeight: 0,
+  },
+  followUpsScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
   chatList: {
     paddingHorizontal: KIP_SPACING.lg,
