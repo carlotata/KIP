@@ -4,7 +4,7 @@
 
 KIP is a **100% offline** Android pathfinder with a Daylight Trail-Map and tactile DMG cartridge look. It gives you worldwide offline maps with any radius from **1 km to 500 km**, direct **Current Location -> Destination** routing, an auto-running GPS trip timer, an on-device GGUF AI guide, and private local trip history. There are no accounts and no cloud servers.
 
-Current version: **v1.0.30**
+Current version: **v1.0.31**
 
 ## What KIP Does
 
@@ -43,6 +43,7 @@ Current version: **v1.0.30**
 - Plain trail-paper background, same as the Timer tab.
 
 ### App-wide
+- **Home-screen widget (Android):** a KIP quick-action widget with **Start Trip** and **Open Map** buttons. The widget files are added by the `withKipWidget` Expo config plugin, so they survive a prebuild.
 - **Swipe pages:** slide left or right on the Timer, Guide, and Packs pages to move between tabs. On the Map tab, swipe from the right edge toward the left to open the Timer page, so the map can still be dragged freely. Tapping the bottom navigation also slides the whole page, while the tab bar stays fixed.
 - **Custom loader:** the KIP skeleton loader stays on top until the database, fonts, map pack check, and installed AI model state are ready and the first route is settled. No page shows before the loader.
 - **Location permission asked once:** KIP reuses an existing grant and does not ask again after a denial. Users can change it in device Settings.
@@ -94,6 +95,10 @@ pnpm ota:export     # Export self-hosted OTA update bundle to apps/web/ota/
 Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, Framework Preset: `Other`). It links directly to the latest Android arm64 APK in GitHub Releases. The Android APK workflow (`.github/workflows/android-apk.yml`) runs on every push that changes `apps/mobile/**` or `packages/**`.
 
 ## Update History
+
+### v1.0.31
+- Added an Android home-screen widget with **Start Trip** and **Open Map** quick actions, created by the `withKipWidget` Expo config plugin.
+- Start Trip opens the Timer page and starts one trip through the `kip://record?autostart=1` deep link.
 
 ### v1.0.30
 - Bottom tab bar is a floating rounded pill overlay again. It has no opaque strip, so the Map tab no longer shows an extra container.
