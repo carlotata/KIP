@@ -55,6 +55,7 @@ import {
   KIP_TYPOGRAPHY,
 } from '../src/theme/tokens';
 import { useKipStore } from '../src/store/useKipStore';
+import { ensureForegroundLocationPermission } from '../src/features/tracking/locationPermissions';
 
 const KIP_FAVICON = require('../assets/kip/favicon.png');
 const FALLBACK_WORLD_CENTER: Coordinates = {
@@ -84,6 +85,7 @@ export default function OnboardingScreen() {
   const [gpsLocked, setGpsLocked] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [recenterNonce, setRecenterNonce] = useState(0);
+  const [fitRadiusNonce, setFitRadiusNonce] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
@@ -133,11 +135,11 @@ export default function OnboardingScreen() {
     setLocating(true);
     setStatusMsg(null);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
+      const granted = await ensureForegroundLocationPermission();
+      if (!granted) {
         setPermissionDenied(true);
         setAreaName('Drag map to your local area');
-        setStatusMsg('Location permission denied. Drag the map to frame your area or open Settings.');
+        setStatusMsg('Location is off. Drag the map to frame your area, or open Settings to allow it.');
         return;
       }
       setPermissionDenied(false);
@@ -197,7 +199,6 @@ export default function OnboardingScreen() {
     [radiusKm],
   );
 
-  const zoomForRadius = getPreviewZoomForRadius(radiusKm);
 
   const handleMapDragged = useCallback(
     (nextCenter: Coordinates) => {
@@ -418,8 +419,8 @@ export default function OnboardingScreen() {
             <KipMapCanvas
               currentLocation={currentLocation}
               cameraCenter={targetCenter}
-              zoomLevel={zoomForRadius}
               previewBbox={previewBbox}
+              fitBboxKey={`${radiusKm}:${fitRadiusNonce}`}
               recenterNonce={recenterNonce}
               onCenterChange={handleMapDragged}
             />
@@ -489,15 +490,26 @@ export default function OnboardingScreen() {
           <Text style={[KIP_TYPOGRAPHY.subhead, { color: colors.text, fontWeight: '700' }]}>
             Download Radius
           </Text>
-          <Text
-            style={[
-              KIP_TYPOGRAPHY.footnote,
-              KIP_TABULAR_NUMS,
-              { color: colors.primary, fontWeight: '800' },
-            ]}
-          >
-            {radiusKm} km · {sizeEstimate.labelMb}
-          </Text>
+          <View style={styles.radiusHeaderRight}>
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.footnote,
+                KIP_TABULAR_NUMS,
+                { color: colors.primary, fontWeight: '800' },
+              ]}
+            >
+              {radiusKm} km · {sizeEstimate.labelMb}
+            </Text>
+            <Pressable
+              onPress={() => setFitRadiusNonce((n) => n + 1)}
+              accessibilityRole="button"
+              accessibilityLabel="Zoom out to show the whole radius"
+              style={[styles.fitRadiusBtn, { borderColor: colors.border }]}
+            >
+              <FrameAreaIcon size={13} color={colors.primary} />
+              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.text }]}>FIT</Text>
+            </Pressable>
+          </View>
         </View>
 
         <KipRadiusSlider
@@ -702,6 +714,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  radiusHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fitRadiusBtn: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: KIP_BORDER_WIDTH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   statusRow: {
     flexDirection: 'row',

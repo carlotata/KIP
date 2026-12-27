@@ -102,22 +102,18 @@ export function KipAppSkeleton() {
         </View>
       </View>
 
-      {/* Bottom docked 4-tab navigation shell */}
+      {/* Bottom docked 4-tab navigation bar (matches the real tab bar) */}
       <View
         style={[
           styles.dockOuter,
           {
-            backgroundColor: colors.background,
+            backgroundColor: colors.shell,
+            borderTopColor: colors.border,
             paddingBottom: Math.max(insets.bottom, 8),
           },
         ]}
       >
-        <View
-          style={[
-            styles.navShell,
-            { backgroundColor: colors.shell, borderColor: colors.border },
-          ]}
-        >
+        <View style={styles.navRow}>
           {[0, 1, 2, 3].map((idx) => (
             <Animated.View
               key={idx}
@@ -190,16 +186,14 @@ const styles = StyleSheet.create({
   },
   dockOuter: {
     width: '100%',
+    borderTopWidth: 1,
     paddingTop: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
-  navShell: {
+  navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    padding: 4,
-    borderRadius: 15,
-    borderWidth: 1,
   },
   tabBone: {
     flex: 1,

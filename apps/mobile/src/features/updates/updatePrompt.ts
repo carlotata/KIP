@@ -7,8 +7,15 @@ import {
 
 interface UpdatePromptState {
   visible: boolean;
+  /** True as soon as a newer OTA or APK release is found. */
+  available: boolean;
+  /** Version string for the badge, or "instant" for an OTA update. */
+  latestVersion: string | null;
+  checked: boolean;
   open: () => void;
   close: () => void;
+  setAvailable: (version: string | null, isInstant?: boolean) => void;
+  setChecked: (checked: boolean) => void;
 }
 
 /**
@@ -17,8 +24,17 @@ interface UpdatePromptState {
  */
 export const useUpdatePrompt = create<UpdatePromptState>((set) => ({
   visible: false,
+  available: false,
+  latestVersion: null,
+  checked: false,
   open: () => set({ visible: true }),
   close: () => set({ visible: false }),
+  setAvailable: (version, isInstant = false) =>
+    set({
+      available: Boolean(version),
+      latestVersion: version ? (isInstant ? 'instant' : version) : null,
+    }),
+  setChecked: (checked) => set({ checked }),
 }));
 
 const SNOOZE_KEY = 'update_snooze_until_v1';
@@ -30,28 +46,37 @@ export async function snoozeUpdatePrompt(): Promise<void> {
 }
 
 /**
- * Checks once per app start. It runs after the app is usable, so it never
- * blocks the map. If a release or instant update exists, the popup opens on
- * top of whatever screen the user is on. It stays quiet when the user hit
- * Later in the last 24 hours, and when the device is offline.
+ * Checks for a release. The "Update" badge turns on as soon as an update is
+ * found, even when the popup is snoozed for the day. The popup opens on top
+ * of the current screen unless the user hit Later in the last 24 hours.
  */
 export async function maybeOpenUpdatePrompt(): Promise<void> {
   if (__DEV__) return;
   try {
-    const snoozedUntil = Number(await readKeyValue(SNOOZE_KEY));
-    if (Number.isFinite(snoozedUntil) && snoozedUntil > Date.now()) return;
-
+    const stored = useUpdatePrompt.getState();
     const ota = await checkForOtaUpdate();
     if (ota.isAvailable) {
-      useUpdatePrompt.getState().open();
+      stored.setAvailable('instant', true);
+      if (!(await isSnoozed())) stored.open();
+      stored.setChecked(true);
       return;
     }
 
     const release = await checkForAppUpdate({ notifyIfAvailable: true });
     if (release.hasUpdate) {
-      useUpdatePrompt.getState().open();
+      stored.setAvailable(release.latestVersion);
+      if (!(await isSnoozed())) stored.open();
+    } else {
+      stored.setAvailable(null);
     }
+    stored.setChecked(true);
   } catch {
     // Offline or GitHub is unreachable. Try again on the next start.
+    useUpdatePrompt.getState().setChecked(true);
   }
+}
+
+async function isSnoozed(): Promise<boolean> {
+  const snoozedUntil = Number(await readKeyValue(SNOOZE_KEY).catch(() => null));
+  return Number.isFinite(snoozedUntil) && snoozedUntil > Date.now();
 }

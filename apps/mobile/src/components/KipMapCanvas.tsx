@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MapLibreGL from '@maplibre/maplibre-react-native';
 import type { BoundingBox, Coordinates, RouteResult, SavedPlace } from '@kip/shared-types';
 import { useKipTheme } from '../theme/ThemeProvider';
-import { BriefcaseIcon, FlagIcon, HomeIcon, PinIcon } from './KipIcons';
+import { BriefcaseIcon, FlagIcon, HomeIcon, NavigationIcon, PinIcon } from './KipIcons';
 import { MAP_STYLE_URL } from '../config/mapStyle';
 
 // OpenFreeMap vector tiles require no proprietary token
@@ -18,6 +18,11 @@ export interface KipMapCanvasProps {
   activeRoute?: RouteResult | null;
   /** Optional bounding box drawn live on the map when framing a radius download. */
   previewBbox?: BoundingBox | null;
+  /**
+   * Change this key (for example the radius or a Fit tap) to zoom the camera so
+   * the whole previewBbox (radius circle) is visible on screen.
+   */
+  fitBboxKey?: string | number | null;
   /** Optional initial/explicit camera target coordinates. */
   cameraCenter?: Coordinates | null;
   zoomLevel?: number;
@@ -49,6 +54,7 @@ export function KipMapCanvas({
   savedPlaces = [],
   activeRoute = null,
   previewBbox = null,
+  fitBboxKey = null,
   cameraCenter = null,
   zoomLevel,
   recenterNonce = 0,
@@ -144,6 +150,26 @@ export function KipMapCanvas({
       animationDuration: 350,
     });
   }, [zoomLevel]);
+
+  // Auto zoom out so the user sees the whole chosen radius, not just its center.
+  // Fits only when the key changes (slider move or Fit tap), so dragging the
+  // map does not fight the camera.
+  const prevFitKeyRef = useRef<string | number | null>(null);
+  useEffect(() => {
+    if (fitBboxKey == null || !previewBbox) {
+      prevFitKeyRef.current = null;
+      return;
+    }
+    if (prevFitKeyRef.current === fitBboxKey) return;
+    prevFitKeyRef.current = fitBboxKey;
+    const { minLng, minLat, maxLng, maxLat } = previewBbox;
+    cameraRef.current?.fitBounds(
+      [maxLng, maxLat],
+      [minLng, minLat],
+      [56, 56, 56, 56],
+      450,
+    );
+  }, [fitBboxKey, previewBbox]);
 
   const bboxGeoJson = useMemo(() => {
     if (!previewBbox) return null;
@@ -291,7 +317,27 @@ export function KipMapCanvas({
           followPitch={50}
         />
 
-        <MapLibreGL.UserLocation visible showsUserHeadingIndicator />
+        <MapLibreGL.UserLocation visible={!currentLocation} showsUserHeadingIndicator />
+
+        {/* Custom KIP GPS pin so the user's position is distinct from saved pins */}
+        {currentLocation ? (
+          <MapLibreGL.MarkerView
+            coordinate={[currentLocation.longitude, currentLocation.latitude]}
+            anchor={{ x: 0.5, y: 0.5 }}
+            allowOverlap
+          >
+            <View style={styles.gpsHalo} pointerEvents="none">
+              <View
+                style={[
+                  styles.gpsPin,
+                  { backgroundColor: colors.primary, borderColor: '#FFFFFF' },
+                ]}
+              >
+                <NavigationIcon size={14} color={colors.onPrimary} strokeWidth={2.4} />
+              </View>
+            </View>
+          </MapLibreGL.MarkerView>
+        ) : null}
 
         {bboxGeoJson ? (
           <MapLibreGL.ShapeSource id="kip-download-bbox" shape={bboxGeoJson}>
@@ -417,6 +463,27 @@ const styles = StyleSheet.create({
   },
   map: {
     flex: 1,
+  },
+  gpsHalo: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(11, 110, 79, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gpsPin: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 4,
   },
   savedMarker: {
     width: 26,

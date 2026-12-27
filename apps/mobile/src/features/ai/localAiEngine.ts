@@ -32,12 +32,11 @@ export interface LocalInferenceResponse {
 }
 
 const KIP_SYSTEM_PROMPT =
-  'You are KIP (Knowledgeable Intelligent Pathfinder), an offline GPS and travel assistant running locally on the user\'s phone. ' +
-  'STRICT GROUNDING RULES:\n' +
-  '1. ONLY state places, coordinates, distances, and trip stats that explicitly appear in the Authorized Local Context below.\n' +
-  '2. NEVER invent, guess, or recall from memory any place names, malls, restaurants, addresses, routes, or numbers.\n' +
-  '3. If the answer is not in the Authorized Local Context, reply briefly: "I don\'t have that in your offline map data yet. Try searching on the Map tab."\n' +
-  '4. Keep replies concise (1-3 sentences).';
+  'You are KIP, an offline GPS assistant on the user\'s phone. ' +
+  'Use ONLY the Authorized Local Context below. Never invent places, addresses, routes, or numbers. ' +
+  'The context includes the user\'s GPS position, saved pins, current destination, routes, and trips. ' +
+  'If the answer is not in the context, reply: "I don\'t have that in your offline map data yet. Try searching on the Map tab." ' +
+  'Keep replies short: 1-2 sentences.';
 
 /**
  * On-device GGUF inference engine powered by llama.rn (llama.cpp).
@@ -82,7 +81,8 @@ export class KipLocalAIEngine {
         const llama = await import('llama.rn');
         this.context = (await llama.initLlama({
           model: model.localPath,
-          n_ctx: Math.min(model.contextLength, 4096),
+          // Smaller context loads faster and leaves more RAM for tokens.
+          n_ctx: Math.min(model.contextLength, 2048),
           n_gpu_layers: 0,
         })) as unknown as LlamaContextLike;
       }
@@ -129,7 +129,8 @@ export class KipLocalAIEngine {
           role: 'system',
           content: `${KIP_SYSTEM_PROMPT}\n\nAuthorized Local Context:\n${params.authorizedContextSummary}`,
         },
-        ...params.history.slice(-8).map((m) => ({
+        // Only the last 2 turns are needed for short offline answers.
+        ...params.history.slice(-4).map((m) => ({
           role: m.role,
           content: m.content,
         })),
@@ -139,7 +140,7 @@ export class KipLocalAIEngine {
       const result = await this.context.completion(
         {
           messages,
-          n_predict: params.maxTokens ?? 256,
+          n_predict: params.maxTokens ?? 128,
           temperature: 0.1,
           stop: ['</s>', '<|im_end|>', '<|eot_id|>'],
         },

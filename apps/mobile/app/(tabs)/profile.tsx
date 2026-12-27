@@ -1,53 +1,49 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AIModelSpec, AIModelStatus } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
-  KIP_BORDER_WIDTH,
   KIP_RADII,
   KIP_SPACING,
   KIP_TABULAR_NUMS,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
 import { useKipStore } from '../../src/store/useKipStore';
-import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import { KipDialogModal, type KipDialogAction } from '../../src/components/KipUI';
-import { KipMascot } from '../../src/components/KipMascot';
 import {
   BellIcon,
   CpuIcon,
   DownloadIcon,
   FrameAreaIcon,
-  PinIcon,
-  PlusIcon,
   SettingsIcon,
   ShieldIcon,
   TrashIcon,
   UpdateIcon,
 } from '../../src/components/KipIcons';
 import { KipBadge, SegmentedControl, TactilePressable } from '../../src/components/KipUI';
-import { KipLensHeader, SetupPanel, SetupRow } from '../../src/components/KipPanels';
+import { SetupPanel, SetupRow } from '../../src/components/KipPanels';
 import {
+  autoLoadInstalledModel,
   cancelGgufDownload,
   deleteGgufModel,
   downloadGgufModel,
   getSharedLocalAiEngine,
-  scanInstalledModels,
 } from '../../src/features/ai/modelManager';
 import { removeOfflineMapPack } from '../../src/features/offline-regions/mapPackDownloader';
-import { useUpdatePrompt } from '../../src/features/updates/updatePrompt';
+import {
+  maybeOpenUpdatePrompt,
+  useUpdatePrompt,
+} from '../../src/features/updates/updatePrompt';
 import {
   getNotificationPermissionStatus,
-  notifyDownloadVerified,
+  notifyModelDownloadReady,
   requestNotificationPermission,
   type NotificationPermState,
 } from '../../src/services/notifications';
 import { getCurrentAppVersion } from '../../src/services/appUpdater';
-
-const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
 function formatModelStatus(status: AIModelStatus): {
   label: string;
@@ -55,9 +51,8 @@ function formatModelStatus(status: AIModelStatus): {
 } {
   switch (status) {
     case 'loaded':
-      return { label: 'Loaded', tone: 'success' };
     case 'installed':
-      return { label: 'Ready', tone: 'success' };
+      return { label: 'Active', tone: 'success' };
     case 'downloading':
       return { label: 'Downloading', tone: 'accent' };
     case 'verifying':
@@ -73,8 +68,8 @@ function formatModelStatus(status: AIModelStatus): {
 }
 
 /**
- * Packs & setup screen, built like the landing page: a dark handheld bezel,
- * mono kickers (01 / MAPS), and flat cartridge panels with a 3px base shadow.
+ * Packs & setup screen. Plain trail-paper background like the Timer tab:
+ * no guide-line backdrop, compact header, flat cartridge panels.
  */
 export default function ProfileScreen() {
   const { colors } = useKipTheme();
@@ -99,31 +94,33 @@ export default function ProfileScreen() {
   const removeOfflineRegion = useKipStore((s) => s.removeOfflineRegion);
   const privacyZones = useKipStore((s) => s.privacyZones);
   const addPrivacyZone = useKipStore((s) => s.addPrivacyZone);
-  const removePrivacyZone = useKipStore((s) => s.removePrivacyZone);
   const currentLocation = useKipStore((s) => s.currentLocation);
   const openUpdatePrompt = useUpdatePrompt((s) => s.open);
+  const updateAvailable = useUpdatePrompt((s) => s.available);
+  const updateVersion = useUpdatePrompt((s) => s.latestVersion);
+  const updateChecked = useUpdatePrompt((s) => s.checked);
 
   useEffect(() => {
-    void scanInstalledModels(aiModels).then(async (scanned) => {
-      // Never clobber an active in-progress download when returning to this tab
-      const merged = scanned.map((m) => {
-        const live = useKipStore.getState().aiModels.find((x) => x.id === m.id);
-        return live?.status === 'downloading' ? live : m;
+    void (async () => {
+      // Keep any active download state while refreshing the model list.
+      const live = useKipStore.getState().aiModels;
+      const result = await autoLoadInstalledModel(live).catch(() => null);
+      if (!result) return;
+      const merged = result.models.map((m) => {
+        const current = useKipStore.getState().aiModels.find((x) => x.id === m.id);
+        return current?.status === 'downloading' ? current : m;
       });
       setAiModels(merged);
-      // Auto-load the single model if already downloaded on disk
-      const installed = merged.find((m) => m.status === 'installed' && m.localPath);
-      if (installed) {
-        try {
-          await getSharedLocalAiEngine().loadModel(installed);
-          updateAiModel(installed.id, { status: 'loaded' });
-          setLoadedAiModel(installed.id);
-        } catch {
-          // Keep as installed if memory is tight
-        }
+      if (result.loadedId) {
+        updateAiModel(result.loadedId, { status: 'loaded' });
+        setLoadedAiModel(result.loadedId);
       }
-    });
+    })();
     void getNotificationPermissionStatus().then(setNotifPerm);
+    // Check for updates as soon as this tab opens, so the Update chip is current.
+    if (!useUpdatePrompt.getState().checked) {
+      void maybeOpenUpdatePrompt();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -147,25 +144,16 @@ export default function ProfileScreen() {
       return;
     }
 
-    if (model.status === 'loaded') {
+    // The installed model is always active. There is no Unload/Deactivate
+    // action; the only choice is to delete it to free space.
+    if (model.status === 'loaded' || model.status === 'installed') {
       setDialogConfig({
         kicker: 'ON-DEVICE AI',
         title: model.name,
-        message: 'Choose an action for this on-device AI model.',
+        message: 'This model is active and loads automatically. Delete it only to free space.',
         actions: [
           {
-            label: 'Unload',
-            variant: 'secondary',
-            onPress: () => {
-              void (async () => {
-                await getSharedLocalAiEngine().unload();
-                updateAiModel(model.id, { status: 'installed' });
-                setLoadedAiModel(null);
-              })();
-            },
-          },
-          {
-            label: 'Delete (Free ~2 GB)',
+            label: 'Delete Model (Free Space)',
             variant: 'destructive',
             onPress: () => {
               void (async () => {
@@ -186,24 +174,6 @@ export default function ProfileScreen() {
       return;
     }
 
-    if (model.status === 'installed') {
-      try {
-        setAiStatusNote(`Loading ${model.name}...`);
-        await getSharedLocalAiEngine().loadModel(model);
-        for (const other of aiModels) {
-          if (other.id !== model.id && other.status === 'loaded') {
-            updateAiModel(other.id, { status: 'installed' });
-          }
-        }
-        updateAiModel(model.id, { status: 'loaded' });
-        setLoadedAiModel(model.id);
-        setAiStatusNote(`${model.name} active.`);
-      } catch (err) {
-        setAiStatusNote(err instanceof Error ? err.message : 'Unable to load model.');
-      }
-      return;
-    }
-
     updateAiModel(model.id, { status: 'downloading', downloadedBytes: 0 });
     const res = await downloadGgufModel(model, (written) => {
       updateAiModel(model.id, { downloadedBytes: written });
@@ -220,19 +190,19 @@ export default function ProfileScreen() {
         localPath: res.localPath,
         downloadedBytes: model.fileSizeBytes,
       });
-      void notifyDownloadVerified(model.name);
-      // Auto-load immediately once download completes
+      void notifyModelDownloadReady(model.name);
+      // Auto-load immediately once download completes.
       try {
         setAiStatusNote(`Loading ${model.name}...`);
         await getSharedLocalAiEngine().loadModel(downloadedModel);
         updateAiModel(model.id, { status: 'loaded' });
         setLoadedAiModel(model.id);
-        setAiStatusNote(`${model.name} is ready.`);
+        setAiStatusNote(`${model.name} is active.`);
       } catch (err) {
         setAiStatusNote(
           err instanceof Error
             ? `Downloaded, but could not auto-load: ${err.message}`
-            : 'Downloaded. Tap to load.',
+            : 'Downloaded. It will load automatically on the next start.',
         );
       }
     } else {
@@ -306,9 +276,16 @@ export default function ProfileScreen() {
       .reduce((sum, m) => sum + (m.fileSizeBytes || 0), 0) / 1_000_000_000
   ).toFixed(1);
 
+  const updateLabel = updateAvailable
+    ? updateVersion === 'instant'
+      ? 'Update ready'
+      : updateVersion
+        ? `Update v${updateVersion}`
+        : 'Update'
+    : 'Update';
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <KipTopoBackdrop />
       <ScrollView
         style={styles.container}
         contentContainerStyle={[
@@ -319,8 +296,9 @@ export default function ProfileScreen() {
           },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Compact, uncluttered header */}
+        {/* Compact header, same rhythm as the Timer tab */}
         <View style={styles.compactHeader}>
           <View style={{ flex: 1 }}>
             <Text style={[KIP_TYPOGRAPHY.title1, { color: colors.text }]}>
@@ -338,18 +316,36 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <TactilePressable
-            onPress={openUpdatePrompt}
+            onPress={() => {
+              if (!updateChecked) void maybeOpenUpdatePrompt();
+              openUpdatePrompt();
+            }}
             haptic="light"
-            accessibilityLabel="Check for app updates"
+            accessibilityLabel={
+              updateAvailable ? `Install ${updateLabel}` : 'Check for app updates'
+            }
             contentStyle={[
               styles.updateChip,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              {
+                backgroundColor: updateAvailable
+                  ? colors.primaryContainer
+                  : colors.surface,
+                borderColor: updateAvailable ? colors.primary : colors.border,
+              },
             ]}
           >
             <UpdateIcon size={15} color={colors.primary} />
-            <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.text }]}>
-              Update
+            <Text
+              style={[
+                KIP_TYPOGRAPHY.caption,
+                { color: updateAvailable ? colors.onPrimaryContainer : colors.text },
+              ]}
+            >
+              {updateLabel}
             </Text>
+            {updateAvailable ? (
+              <View style={[styles.updateDot, { backgroundColor: colors.accent }]} />
+            ) : null}
           </TactilePressable>
         </View>
 
@@ -406,17 +402,15 @@ export default function ProfileScreen() {
               m.status === 'downloading' && m.fileSizeBytes > 0
                 ? Math.min(99, Math.round((m.downloadedBytes / m.fileSizeBytes) * 100))
                 : null;
-            const badgeLabel =
-              pct !== null
-                ? `${pct}%`
-                : m.status === 'installed'
-                  ? 'Load'
-                  : badge.label;
+            const badgeLabel = pct !== null ? `${pct}%` : badge.label;
+            const active = m.status === 'loaded' || m.status === 'installed';
             return (
               <SetupRow
                 key={m.id}
                 title={m.name}
-                subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · Auto-loads after download`}
+                subtitle={`${(m.fileSizeBytes / 1_000_000).toFixed(0)} MB · ${
+                  active ? 'Always active · loads on start' : 'Auto-loads after download'
+                }`}
                 icon={<CpuIcon size={16} color={colors.primary} />}
                 last={index === aiModels.length - 1}
                 onPress={() => void handleModelPress(m)}
@@ -487,7 +481,6 @@ export default function ProfileScreen() {
   );
 }
 
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
@@ -510,11 +503,10 @@ const styles = StyleSheet.create({
     borderRadius: KIP_RADII.pill,
     borderWidth: 1,
   },
-  brandFavicon: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
-    opacity: 0.85,
+  updateDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   rowAccessory: {
     flexDirection: 'row',

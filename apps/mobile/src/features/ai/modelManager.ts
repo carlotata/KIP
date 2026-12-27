@@ -6,6 +6,12 @@ const MODELS_DIR = `${FileSystem.documentDirectory ?? ''}kip_models/`;
 
 const sharedEngine = new KipLocalAIEngine();
 const activeDownloads = new Map<string, FileSystem.DownloadResumable>();
+let autoLoadPromise: Promise<AutoLoadResult> | null = null;
+
+export interface AutoLoadResult {
+  models: AIModelSpec[];
+  loadedId: string | null;
+}
 
 export function getSharedLocalAiEngine(): KipLocalAIEngine {
   return sharedEngine;
@@ -48,6 +54,40 @@ export async function scanInstalledModels(models: AIModelSpec[]): Promise<AIMode
     }),
   );
   return results;
+}
+
+/**
+ * The single installed model is always active. If it is on disk but not in
+ * memory, load it now. Repeated calls share one load job.
+ */
+export async function autoLoadInstalledModel(
+  models: AIModelSpec[],
+  alreadyScanned?: AIModelSpec[],
+): Promise<AutoLoadResult> {
+  if (autoLoadPromise) return autoLoadPromise;
+  autoLoadPromise = (async (): Promise<AutoLoadResult> => {
+    const scanned = alreadyScanned ?? (await scanInstalledModels(models));
+    const installed = scanned.find((m) => (m.status === 'installed' || m.status === 'loaded') && m.localPath);
+    if (installed) {
+      try {
+        await sharedEngine.loadModel(installed);
+      } catch {
+        // Keep it installed; the Guide tab retries when the user opens it.
+      }
+    }
+    const loadedId = sharedEngine.getStatus().loadedModel?.id ?? null;
+    const resolved = scanned.map((m): AIModelSpec => {
+      if (loadedId && m.id === loadedId) return { ...m, status: 'loaded' };
+      if (m.status === 'loaded') return { ...m, status: 'installed' };
+      return m;
+    });
+    return { models: resolved, loadedId };
+  })();
+  try {
+    return await autoLoadPromise;
+  } finally {
+    autoLoadPromise = null;
+  }
 }
 
 export async function downloadGgufModel(

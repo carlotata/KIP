@@ -1,6 +1,15 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Tabs } from 'expo-router';
+import React, { useCallback, useMemo, useRef } from 'react';
+import {
+  Animated,
+  Easing,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { Tabs, useRouter, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +25,17 @@ import {
 
 const PRIMARY_TABS = ['index', 'record', 'ai', 'profile'] as const;
 type PrimaryTabName = (typeof PRIMARY_TABS)[number];
+
+const TAB_ROUTES: Record<PrimaryTabName, '/(tabs)' | '/(tabs)/record' | '/(tabs)/ai' | '/(tabs)/profile'> = {
+  index: '/(tabs)',
+  record: '/(tabs)/record',
+  ai: '/(tabs)/ai',
+  profile: '/(tabs)/profile',
+};
+
+const SWIPE_MIN_X = 16;
+/** Distance in px from the right edge that starts a swipe on the Map tab. */
+const MAP_EDGE_ZONE = 24;
 
 /**
  * Matches the landing page's physical handheld mode switcher (MAP / TIMER / AI / PACKS)
@@ -64,20 +84,13 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
       style={[
         styles.dockOuter,
         {
-          backgroundColor: colors.background,
+          backgroundColor: colors.shell,
+          borderTopColor: colors.border,
           paddingBottom: Math.max(insets.bottom, 8),
         },
       ]}
     >
-      <View
-        style={[
-          styles.navShell,
-          {
-            backgroundColor: colors.shell,
-            borderColor: colors.border,
-          },
-        ]}
-      >
+      <View style={styles.navRow}>
         {visibleRoutes.map((route) => {
           const name = route.name as PrimaryTabName;
           const focused = activeRouteName === route.name;
@@ -140,35 +153,146 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
 }
 
 export default function TabsLayout() {
+  const { colors } = useKipTheme();
+  const router = useRouter();
+  const segments = useSegments();
+  const { width } = useWindowDimensions();
+  // Horizontal drag offset applied to the active scene while the finger moves.
+  const swipeX = useRef(new Animated.Value(0)).current;
+  const widthRef = useRef(width);
+  widthRef.current = width;
+
+  const segmentTab = (segments as string[])[1];
+  const currentTab: PrimaryTabName =
+    segmentTab && (PRIMARY_TABS as readonly string[]).includes(segmentTab)
+      ? (segmentTab as PrimaryTabName)
+      : 'index';
+  const currentTabRef = useRef<PrimaryTabName>(currentTab);
+  currentTabRef.current = currentTab;
+
+  const springBack = useCallback(() => {
+    Animated.spring(swipeX, {
+      toValue: 0,
+      tension: 320,
+      friction: 24,
+      useNativeDriver: true,
+    }).start();
+  }, [swipeX]);
+
+  // Swipe left/right to move to the next or previous page, like a pager.
+  // The Map tab keeps horizontal panning; a swipe there starts at the right edge.
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_evt, gesture) => {
+          if (Math.abs(gesture.dx) < SWIPE_MIN_X) return false;
+          if (Math.abs(gesture.dx) < Math.abs(gesture.dy) * 1.4) return false;
+          const idx = PRIMARY_TABS.indexOf(currentTabRef.current);
+          const goesNext = gesture.dx < 0;
+          if (goesNext && idx >= PRIMARY_TABS.length - 1) return false;
+          if (!goesNext && idx <= 0) return false;
+
+          if (currentTabRef.current === 'index') {
+            // Only from the right edge and only toward the Timer page, so the
+            // map can still be dragged freely in every direction.
+            if (!goesNext) return false;
+            const pageX = _evt.nativeEvent.pageX;
+            if (pageX < widthRef.current - MAP_EDGE_ZONE) return false;
+          }
+          return true;
+        },
+        onPanResponderMove: (_evt, gesture) => {
+          // Light resistance so the page follows the finger smoothly.
+          swipeX.setValue(gesture.dx * 0.55);
+        },
+        onPanResponderRelease: (_evt, gesture) => {
+          const distance = Math.abs(gesture.dx);
+          const fast = Math.abs(gesture.vx) > 0.45;
+          const threshold = Math.min(72, widthRef.current * 0.16);
+          if (distance > threshold || (fast && distance > 24)) {
+            const idx = PRIMARY_TABS.indexOf(currentTabRef.current);
+            const nextIdx = gesture.dx < 0 ? idx + 1 : idx - 1;
+            const nextTab = PRIMARY_TABS[nextIdx];
+            swipeX.setValue(0);
+            if (nextTab) {
+              void Haptics.selectionAsync().catch(() => {});
+              router.navigate(TAB_ROUTES[nextTab]);
+              return;
+            }
+          }
+          springBack();
+        },
+        onPanResponderTerminate: springBack,
+        onPanResponderTerminationRequest: () => false,
+      }),
+    [router, springBack, swipeX],
+  );
+
+  // Tap and swipe both slide the whole page. The tab bar stays fixed.
+  const sceneStyleInterpolator = useCallback(
+    ({ current }: { current: { progress: Animated.Value } }) => ({
+      sceneStyle: {
+        transform: [
+          {
+            translateX: Animated.add(
+              current.progress.interpolate({
+                inputRange: [-1, 0, 1],
+                outputRange: [-width, 0, width],
+              }),
+              swipeX,
+            ),
+          },
+        ],
+      },
+    }),
+    [swipeX, width],
+  );
+
   return (
-    <Tabs
-      tabBar={(props) => <CartridgeTabBar {...props} />}
-      screenOptions={{
-        headerShown: false,
-      }}
+    <View
+      style={[styles.tabsRoot, { backgroundColor: colors.background }]}
+      {...panResponder.panHandlers}
     >
-      <Tabs.Screen name="index" options={{ title: 'Map' }} />
-      <Tabs.Screen name="record" options={{ title: 'Timer' }} />
-      <Tabs.Screen name="ai" options={{ title: 'Guide' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Packs & Setup' }} />
-      <Tabs.Screen name="activities" options={{ href: null, title: 'History' }} />
-    </Tabs>
+      <Tabs
+        tabBar={(props) => <CartridgeTabBar {...props} />}
+        screenOptions={{
+          headerShown: false,
+          animation: 'shift',
+          transitionSpec: {
+            animation: 'timing',
+            config: {
+              duration: 240,
+              easing: Easing.out(Easing.cubic),
+            },
+          },
+          sceneStyleInterpolator,
+        }}
+      >
+        <Tabs.Screen name="index" options={{ title: 'Map' }} />
+        <Tabs.Screen name="record" options={{ title: 'Timer' }} />
+        <Tabs.Screen name="ai" options={{ title: 'Guide' }} />
+        <Tabs.Screen name="profile" options={{ title: 'Packs & Setup' }} />
+        <Tabs.Screen name="activities" options={{ href: null, title: 'History' }} />
+      </Tabs>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  tabsRoot: {
+    flex: 1,
+    overflow: 'hidden',
+  },
   dockOuter: {
     width: '100%',
+    borderTopWidth: KIP_HAIRLINE,
     paddingTop: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
-  navShell: {
+  navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    padding: 4,
-    borderRadius: 15,
-    borderWidth: 1,
   },
   modeBtn: {
     flex: 1,

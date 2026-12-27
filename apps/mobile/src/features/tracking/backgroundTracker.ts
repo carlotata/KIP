@@ -2,6 +2,10 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import type { ActivityType, GpsSample } from '@kip/shared-types';
 import { GpsTrackProcessor, type SerializedTrackState } from '@kip/activity-core';
+import {
+  ensureBackgroundLocationPermission,
+  ensureForegroundLocationPermission,
+} from './locationPermissions';
 
 export const KIP_BACKGROUND_LOCATION_TASK = 'KIP_BACKGROUND_GPS_TRACKING_TASK';
 
@@ -89,12 +93,13 @@ export interface LocationPermissionStatus {
 export async function requestLocationPermissions(
   requestBackground: boolean,
 ): Promise<LocationPermissionStatus> {
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (fg.status !== 'granted') {
+  // These helpers only show the OS prompt once; a granted permission is reused.
+  const foregroundGranted = await ensureForegroundLocationPermission();
+  if (!foregroundGranted) {
     return {
       foregroundGranted: false,
       backgroundGranted: false,
-      canAskAgain: fg.canAskAgain,
+      canAskAgain: false,
     };
   }
 
@@ -102,15 +107,15 @@ export async function requestLocationPermissions(
     return {
       foregroundGranted: true,
       backgroundGranted: false,
-      canAskAgain: fg.canAskAgain,
+      canAskAgain: false,
     };
   }
 
-  const bg = await Location.requestBackgroundPermissionsAsync();
+  const backgroundGranted = await ensureBackgroundLocationPermission();
   return {
     foregroundGranted: true,
-    backgroundGranted: bg.status === 'granted',
-    canAskAgain: bg.canAskAgain,
+    backgroundGranted,
+    canAskAgain: false,
   };
 }
 

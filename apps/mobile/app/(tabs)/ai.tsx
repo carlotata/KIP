@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -22,11 +23,14 @@ import {
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
-import { KipTopoBackdrop } from '../../src/components/KipTopoBackdrop';
 import { formatDistance, useKipStore } from '../../src/store/useKipStore';
-import { KipMascot } from '../../src/components/KipMascot';
-import { getSharedLocalAiEngine } from '../../src/features/ai/modelManager';
+import { KipSprite } from '../../src/components/KipSprite';
+import {
+  autoLoadInstalledModel,
+  getSharedLocalAiEngine,
+} from '../../src/features/ai/modelManager';
 import { haversineMeters } from '../../src/features/navigation/liveNavProgress';
+import { hasForegroundLocationPermission } from '../../src/features/tracking/locationPermissions';
 import { ArrowUpIcon, MapIcon, PinIcon, StopIcon } from '../../src/components/KipIcons';
 import { KipDialogModal, TactilePressable } from '../../src/components/KipUI';
 import { Kicker } from '../../src/components/KipPanels';
@@ -45,6 +49,12 @@ const QUICK_QUESTIONS = [
   'Save my current location as Spot',
 ];
 
+const FOLLOW_UP_QUESTIONS = [
+  'Where am I?',
+  'My saved places',
+  'How far did I travel this week?',
+];
+
 export default function KipAiScreen() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
@@ -55,8 +65,9 @@ export default function KipAiScreen() {
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [thinkingDots, setThinkingDots] = useState('.');
+  const [streamingText, setStreamingText] = useState<string | null>(null);
 
-  // Subtle animated thinking dots while KIP is generating locally
+  // Subtle animated thinking dots while KIP is preparing a local answer.
   useEffect(() => {
     if (!thinking) {
       setThinkingDots('.');
@@ -72,28 +83,57 @@ export default function KipAiScreen() {
   const appendMessage = useKipStore((s) => s.appendMessage);
   const clearMessages = useKipStore((s) => s.clearMessages);
   const loadedAiModelId = useKipStore((s) => s.loadedAiModelId);
+  const aiModels = useKipStore((s) => s.aiModels);
+  const setAiModels = useKipStore((s) => s.setAiModels);
+  const updateAiModel = useKipStore((s) => s.updateAiModel);
+  const setLoadedAiModel = useKipStore((s) => s.setLoadedAiModel);
   const activities = useKipStore((s) => s.activities);
+  const activeActivity = useKipStore((s) => s.activeActivity);
   const offlineRegions = useKipStore((s) => s.offlineRegions);
   const offlineDestinations = useKipStore((s) => s.offlineDestinations);
   const savedPlaces = useKipStore((s) => s.savedPlaces);
   const addSavedPlace = useKipStore((s) => s.addSavedPlace);
   const userId = useKipStore((s) => (s.user.isGuest ? null : s.user.id));
   const currentLocation = useKipStore((s) => s.currentLocation);
+  const gpsAccuracyMeters = useKipStore((s) => s.gpsAccuracyMeters);
   const setCurrentLocation = useKipStore((s) => s.setCurrentLocation);
   const units = useKipStore((s) => s.settings.units);
+  const activeDestinationName = useKipStore((s) => s.activeDestinationName);
+  const activeDestinationCoords = useKipStore((s) => s.activeDestinationCoords);
+  const activeRoute = useKipStore((s) => s.activeRoute);
+  const isNavigating = useKipStore((s) => s.isNavigating);
   const setPendingDestination = useKipStore((s) => s.setPendingDestination);
   const [clearChatModalOpen, setClearChatModalOpen] = useState(false);
   const [placeCardsByMsgId, setPlaceCardsByMsgId] = useState<
     Record<string, SuggestedPlaceCard[]>
   >({});
 
-  // Ensure Guide has a GPS fix for accurate nearest-place sorting
+  // The installed model is always active. Load it now if it is on disk and
+  // not yet in memory, so the first question is answered right away.
+  useEffect(() => {
+    let cancelled = false;
+    void autoLoadInstalledModel(useKipStore.getState().aiModels)
+      .then((res) => {
+        if (cancelled) return;
+        setAiModels(res.models);
+        if (res.loadedId) {
+          updateAiModel(res.loadedId, { status: 'loaded' });
+          setLoadedAiModel(res.loadedId);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [setAiModels, setLoadedAiModel, updateAiModel]);
+
+  // Ensure Guide has a GPS fix for accurate nearest-place sorting.
   useEffect(() => {
     if (currentLocation) return;
     let cancelled = false;
-    void Location.getForegroundPermissionsAsync()
-      .then(({ status }) => {
-        if (cancelled || status !== 'granted') return null;
+    void hasForegroundLocationPermission()
+      .then((granted) => {
+        if (cancelled || !granted) return null;
         return Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
@@ -144,6 +184,9 @@ export default function KipAiScreen() {
               'show',
               'places',
               'where',
+              'saved',
+              'pins',
+              'pinpoints',
             ].includes(w),
         );
 
@@ -219,7 +262,19 @@ export default function KipAiScreen() {
         const saveMatch = text.match(
           /^save\s+(?:my\s+)?(?:current\s+location|location|here|spot)?\s*(?:as\s+)?(.+)$/i,
         );
-        if (saveMatch && currentLocation) {
+        if (saveMatch) {
+          if (!currentLocation) {
+            appendMessage({
+              id: `m_a_${Date.now()}`,
+              conversationId: 'default',
+              role: 'assistant',
+              content: 'GPS has not locked yet. Open the Map tab to get your location, then try again.',
+              toolCallsUsed: [],
+              modelId: loadedAiModelId,
+              createdAt: Date.now(),
+            });
+            return;
+          }
           const placeName = saveMatch[1]?.trim() || 'Saved Spot';
           const nowTs = Date.now();
           addSavedPlace({
@@ -262,10 +317,33 @@ export default function KipAiScreen() {
           return;
         }
 
+        // Deterministic grounded tool: list saved pins/places (0% hallucination)
+        if (/\b(saved places?|saved pins?|saved pinpoints?|my pins?|my places?|my pinpoints?)\b/i.test(text)) {
+          const pins = savedPlaces.filter((p) => !p.deletedAt);
+          appendMessage({
+            id: `m_a_${Date.now()}`,
+            conversationId: 'default',
+            role: 'assistant',
+            content:
+              pins.length > 0
+                ? `You have ${pins.length} saved ${pins.length === 1 ? 'place' : 'places'}: ${pins
+                    .slice(0, 6)
+                    .map((p) => `${p.name} (${p.latitude.toFixed(4)}, ${p.longitude.toFixed(4)})`)
+                    .join('; ')}${pins.length > 6 ? ', and more.' : '.'}`
+                : 'You have no saved places yet. Use + on the Map or say "Save my current location as Home".',
+            toolCallsUsed: [],
+            modelId: loadedAiModelId,
+            createdAt: Date.now(),
+          });
+          return;
+        }
+
         // Deterministic grounded tool: "Where am I?" / "My location" (0% hallucination)
         if (/\b(where am i|my location|current location|my gps|coordinates)\b/i.test(text)) {
           const gpsLine = currentLocation
-            ? `Your current GPS is ${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}.`
+            ? `Your current GPS is ${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}${
+                gpsAccuracyMeters != null ? ` (±${Math.round(gpsAccuracyMeters)} m)` : ''
+              }.`
             : 'GPS has not locked yet. Open the Map tab to acquire your location.';
           const nearest = currentLocation
             ? offlineDestinations
@@ -357,27 +435,88 @@ export default function KipAiScreen() {
               .slice(0, 6)
           : [];
 
+        // The model gets everything the user tracks: GPS, saved pins, active
+        // destination, current route, and trip stats.
         const contextSummary = JSON.stringify({
           currentGps: currentLocation
             ? {
                 latitude: currentLocation.latitude,
                 longitude: currentLocation.longitude,
+                accuracyMeters: gpsAccuracyMeters != null ? Math.round(gpsAccuracyMeters) : null,
+              }
+            : null,
+          savedPlaces: savedPlaces
+            .filter((p) => !p.deletedAt)
+            .slice(0, 12)
+            .map((p) => ({
+              name: p.name,
+              kind: p.label,
+              latitude: Number(p.latitude.toFixed(5)),
+              longitude: Number(p.longitude.toFixed(5)),
+            })),
+          activeDestination: activeDestinationCoords
+            ? {
+                name: activeDestinationName ?? 'Destination',
+                latitude: Number(activeDestinationCoords.latitude.toFixed(5)),
+                longitude: Number(activeDestinationCoords.longitude.toFixed(5)),
+                navigating: isNavigating,
+                remainingDistanceMeters: activeRoute?.distanceMeters ?? null,
+                remainingMinutes: activeRoute
+                  ? Math.max(1, Math.round(activeRoute.durationSeconds / 60))
+                  : null,
+              }
+            : null,
+          activeTrip: activeActivity
+            ? {
+                status: activeActivity.status,
+                title: activeActivity.title,
+                type: activeActivity.type,
+                startedAt: activeActivity.startedAt,
+                distanceMeters: activeActivity.distanceMeters,
               }
             : null,
           nearbyLandmarks,
           activitiesCount: activities.filter((a) => !a.deletedAt).length,
+          recentTrips: activities
+            .filter((a) => !a.deletedAt)
+            .slice(0, 5)
+            .map((a) => ({
+              title: a.title,
+              type: a.type,
+              distanceKm: Number((a.distanceMeters / 1000).toFixed(2)),
+              elapsedMinutes: Math.round(a.elapsedDurationMs / 60000),
+            })),
           thisWeekTrips: weekActivities.length,
           thisWeekDistanceKm: Number((weekDistanceMeters / 1000).toFixed(2)),
+          units,
           downloadedMaps: offlineRegions
             .filter((r) => r.navigationReady)
             .map((r) => r.name),
         });
 
+        // Make sure the installed model is loaded before answering.
+        if (engineRef.current.getStatus().status !== 'ready') {
+          const res = await autoLoadInstalledModel(useKipStore.getState().aiModels).catch(
+            () => null,
+          );
+          if (res) {
+            setAiModels(res.models);
+            if (res.loadedId) {
+              updateAiModel(res.loadedId, { status: 'loaded' });
+              setLoadedAiModel(res.loadedId);
+            }
+          }
+        }
+
+        setStreamingText('');
         const response = await engineRef.current.generateReply({
           history: messages,
           userPrompt: text,
           authorizedContextSummary: contextSummary,
+          maxTokens: 128,
+          onToken: (visible) => setStreamingText(visible),
         });
+        setStreamingText(null);
 
         // Do not append an empty/cancelled reply if the user tapped Stop
         if (!response.ok && !response.content) {
@@ -397,21 +536,34 @@ export default function KipAiScreen() {
           createdAt: Date.now(),
         });
       } finally {
+        setStreamingText(null);
         setThinking(false);
       }
     },
     [
       activities,
+      activeActivity,
+      activeDestinationCoords,
+      activeDestinationName,
+      activeRoute,
       addSavedPlace,
       appendMessage,
       currentLocation,
       findMatchingLocalPlaces,
+      gpsAccuracyMeters,
       input,
+      isNavigating,
       loadedAiModelId,
       messages,
+      offlineDestinations,
       offlineRegions,
       router,
+      savedPlaces,
+      setAiModels,
+      setLoadedAiModel,
       thinking,
+      units,
+      updateAiModel,
       userId,
     ],
   );
@@ -424,19 +576,19 @@ export default function KipAiScreen() {
           style={[
             styles.bubble,
             isUser
-              ? [
-                  styles.bubbleUser,
-                  { backgroundColor: colors.primary },
-                ]
+              ? [styles.bubbleUser, { backgroundColor: colors.primary }]
               : [
                   styles.bubbleAi,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
+                  { backgroundColor: colors.surface, borderColor: colors.border },
                 ],
           ]}
         >
+          {!isUser ? (
+            <View style={styles.aiBubbleHead}>
+              <KipSprite state="idle" size={20} />
+              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>KIP</Text>
+            </View>
+          ) : null}
           <Text
             style={[
               KIP_TYPOGRAPHY.body,
@@ -452,10 +604,7 @@ export default function KipAiScreen() {
                   key={place.id}
                   style={[
                     styles.placeCard,
-                    {
-                      backgroundColor: colors.background,
-                      borderColor: colors.border,
-                    },
+                    { backgroundColor: colors.background, borderColor: colors.border },
                   ]}
                 >
                   <PinIcon size={15} color={colors.primary} />
@@ -489,14 +638,9 @@ export default function KipAiScreen() {
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={`Route to ${place.name}`}
-                    style={[
-                      styles.placeRouteBtn,
-                      { backgroundColor: colors.primary },
-                    ]}
+                    style={[styles.placeRouteBtn, { backgroundColor: colors.primary }]}
                   >
-                    <Text
-                      style={[KIP_TYPOGRAPHY.caption, { color: colors.onPrimary }]}
-                    >
+                    <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.onPrimary }]}>
                       ROUTE
                     </Text>
                   </Pressable>
@@ -518,9 +662,7 @@ export default function KipAiScreen() {
               ]}
             >
               <MapIcon size={14} color={colors.primary} />
-              <Text
-                style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}
-              >
+              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
                 ROUTE ON MAP
               </Text>
             </Pressable>
@@ -545,15 +687,15 @@ export default function KipAiScreen() {
     ],
   );
 
+  const localThinking = Boolean(streamingText && streamingText.length > 0);
+
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
     >
-      <KipTopoBackdrop />
-
-      {/* Clean single-row editorial header (1 intelligent offline model) */}
+      {/* Clean single-row editorial header (plain trail-paper background) */}
       <View
         style={[
           styles.headerWrap,
@@ -564,7 +706,13 @@ export default function KipAiScreen() {
         ]}
       >
         <View style={styles.compactHeader}>
-          <KipMascot state={thinking ? 'thinking' : 'idle'} size={30} />
+          <KipSprite
+            state={thinking ? 'thinking' : 'idle'}
+            size={34}
+            framed
+            backgroundColor={colors.surface}
+            borderColor={colors.border}
+          />
           <View style={styles.headerTitleCol}>
             <Text
               style={[KIP_TYPOGRAPHY.title2, { color: colors.text }]}
@@ -579,7 +727,7 @@ export default function KipAiScreen() {
               {thinking
                 ? `THINKING${thinkingDots}`
                 : loadedAiModelId
-                  ? 'OFFLINE · MODEL READY'
+                  ? 'OFFLINE · MODEL ACTIVE'
                   : 'OFFLINE · INTELLIGENT GUIDE'}
             </Text>
           </View>
@@ -588,18 +736,13 @@ export default function KipAiScreen() {
               onPress={() => setClearChatModalOpen(true)}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Clear local chat history"
+              accessibilityLabel="Chat options"
               style={[
                 styles.clearChatBtn,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
+                { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
-                CLEAR
-              </Text>
+              <Text style={[styles.menuDots, { color: colors.textSecondary }]}>⋮</Text>
             </Pressable>
           ) : null}
         </View>
@@ -623,34 +766,35 @@ export default function KipAiScreen() {
             <View
               style={[
                 styles.thinkingBubble,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
+                { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              <KipMascot state="thinking" size={28} />
+              <KipSprite state="thinking" size={30} />
               <View style={{ flex: 1 }}>
-                <Text
-                  style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}
-                >
-                  THINKING{thinkingDots}
-                </Text>
-                <Text
-                  style={[
-                    KIP_TYPOGRAPHY.footnote,
-                    { color: colors.textSecondary },
-                  ]}
-                >
-                  Processing privately on your device
-                </Text>
+                {localThinking ? (
+                  <Text style={[KIP_TYPOGRAPHY.body, { color: colors.text }]}>
+                    {streamingText}
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={[KIP_TYPOGRAPHY.caption, { color: colors.primary }]}>
+                      THINKING{thinkingDots}
+                    </Text>
+                    <Text
+                      style={[KIP_TYPOGRAPHY.footnote, { color: colors.textSecondary }]}
+                    >
+                      Processing privately on your device
+                    </Text>
+                  </>
+                )}
               </View>
             </View>
           ) : null
         }
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <View style={styles.quickKicker}>
+            <KipSprite state="idle" size={96} />
+            <View style={[styles.quickKicker, { marginTop: KIP_SPACING.sm }]}>
               <Kicker>01 / QUICK ASKS</Kicker>
             </View>
 
@@ -662,9 +806,7 @@ export default function KipAiScreen() {
                   style={({ pressed }) => [
                     styles.quickChip,
                     {
-                      backgroundColor: pressed
-                        ? colors.surfacePressed
-                        : colors.surface,
+                      backgroundColor: pressed ? colors.surfacePressed : colors.surface,
                       borderColor: colors.border,
                       borderBottomColor: colors.shellShadow,
                     },
@@ -685,6 +827,34 @@ export default function KipAiScreen() {
         }
       />
 
+      {/* Always-available follow-up options after a chat has started */}
+      {messages.length > 0 && !thinking ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.followUpsRow}
+        >
+          {FOLLOW_UP_QUESTIONS.map((q) => (
+            <Pressable
+              key={q}
+              onPress={() => void handleSend(q)}
+              style={({ pressed }) => [
+                styles.followUpChip,
+                {
+                  backgroundColor: pressed ? colors.surfacePressed : colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text style={[KIP_TYPOGRAPHY.footnote, { color: colors.text }]} numberOfLines={1}>
+                {q}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+
       {/* Clean Non-Overlapping Bottom Input Dock */}
       <Pressable
         onPress={() => inputRef.current?.focus()}
@@ -699,10 +869,7 @@ export default function KipAiScreen() {
         <View
           style={[
             styles.composerBox,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-            },
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
           <TextInput
@@ -749,12 +916,12 @@ export default function KipAiScreen() {
       <KipDialogModal
         visible={clearChatModalOpen}
         kicker="KIP GUIDE"
-        title="Clear chat history?"
-        message="This deletes your local KIP Guide messages on this device."
+        title="Delete all chat messages?"
+        message="This deletes every KIP Guide message and saved place card on this device. It cannot be undone."
         onClose={() => setClearChatModalOpen(false)}
         actions={[
           {
-            label: 'Clear',
+            label: 'Delete all messages',
             variant: 'destructive',
             onPress: () => {
               clearMessages();
@@ -812,22 +979,20 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   clearChatBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    width: 40,
+    height: 40,
     borderRadius: KIP_RADII.sm,
     borderWidth: KIP_BORDER_WIDTH,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuDots: {
+    fontSize: 22,
+    lineHeight: 24,
+    fontWeight: '700',
   },
   quickKicker: {
-    alignSelf: 'flex-start',
-  },
-  modelsBtn: {
-    minHeight: KIP_TOUCH_TARGET,
-    paddingHorizontal: 12,
-    borderRadius: KIP_RADII.sm,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+    alignSelf: 'center',
   },
   chatList: {
     paddingHorizontal: KIP_SPACING.lg,
@@ -837,7 +1002,7 @@ const styles = StyleSheet.create({
   },
   emptyBox: {
     alignItems: 'center',
-    paddingTop: KIP_SPACING.sm,
+    paddingTop: KIP_SPACING.lg,
   },
   thinkingBubble: {
     marginTop: 8,
@@ -863,6 +1028,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     justifyContent: 'center',
   },
+  followUpsRow: {
+    gap: 8,
+    paddingHorizontal: KIP_SPACING.lg,
+    paddingTop: 8,
+    paddingBottom: 2,
+  },
+  followUpChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: KIP_RADII.pill,
+    borderWidth: KIP_BORDER_WIDTH,
+  },
   bubble: {
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -878,29 +1055,11 @@ const styles = StyleSheet.create({
     borderWidth: KIP_BORDER_WIDTH,
     borderBottomLeftRadius: 4,
   },
-  thinkingBar: {
-    marginHorizontal: KIP_SPACING.lg,
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: KIP_RADII.md,
-    borderWidth: KIP_BORDER_WIDTH,
+  aiBubbleHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  thinkingLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stopBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: KIP_RADII.sm,
+    gap: 6,
+    marginBottom: 4,
   },
   composerWrap: {
     paddingHorizontal: KIP_SPACING.lg,

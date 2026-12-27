@@ -83,6 +83,7 @@ import {
   notifyOffRoute,
 } from '../../src/services/notifications';
 import { persistActivityPoint } from '../../src/database/repository';
+import { ensureForegroundLocationPermission } from '../../src/features/tracking/locationPermissions';
 
 const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
@@ -223,6 +224,7 @@ export default function MapScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [recenterNonce, setRecenterNonce] = useState(0);
   const [resetHeadingNonce, setResetHeadingNonce] = useState(0);
+  const [fitRadiusNonce, setFitRadiusNonce] = useState(0);
 
   // Auto-dismiss transient notices after 3.5s so they never linger on screen
   useEffect(() => {
@@ -328,8 +330,9 @@ export default function MapScreen() {
   const acquireCurrentLocation = useCallback(async () => {
     setLocating(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') return;
+      // Only asks the OS once; if location is already on, it just reads it.
+      const granted = await ensureForegroundLocationPermission();
+      if (!granted) return;
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
@@ -355,9 +358,9 @@ export default function MapScreen() {
     if (!isNavigating) return;
     let cancelled = false;
     let sub: Location.LocationSubscription | null = null;
-    void Location.requestForegroundPermissionsAsync()
-      .then(({ status }) => {
-        if (cancelled || status !== 'granted') return null;
+    void ensureForegroundLocationPermission()
+      .then((granted) => {
+        if (cancelled || !granted) return null;
         return Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.BestForNavigation,
@@ -1354,23 +1357,13 @@ export default function MapScreen() {
         savedPlaces={savedPlaces}
         activeRoute={activeRoute}
         previewBbox={previewBbox}
+        fitBboxKey={downloadMode ? `${radiusKm}:${fitRadiusNonce}` : null}
         cameraCenter={
           downloadMode
             ? activeDragTarget
             : pinpointMode && pinpointCoords
               ? pinpointCoords
               : effectiveOrigin
-        }
-        zoomLevel={
-          downloadMode
-            ? Math.max(
-                3.5,
-                Math.min(
-                  13.2,
-                  Number((Math.log2(40_000 / Math.max(1, radiusKm * 3.2))).toFixed(1)),
-                ),
-              )
-            : undefined
         }
         recenterNonce={recenterNonce}
         resetHeadingNonce={resetHeadingNonce}
@@ -1532,6 +1525,13 @@ export default function MapScreen() {
               >
                 {radiusKm} km · {sizeEst.labelMb}
               </Text>
+              <TactileButton
+                label="Fit"
+                variant="secondary"
+                size="sm"
+                accessibilityLabel="Zoom out to show the whole radius"
+                onPress={() => setFitRadiusNonce((n) => n + 1)}
+              />
               <TactileButton
                 label={
                   downloading
@@ -1815,16 +1815,15 @@ export default function MapScreen() {
               </TactilePressable>
             </View>
 
-            {/* 3-Dot Vertical Options Dropdown */}
+            {/* 3-Dot Vertical Options Dropdown (true overlay, does not shift layout) */}
             {searchMenuOpen ? (
               <View
                 style={[
                   styles.suggestionsCard,
+                  styles.searchMenuOverlay,
                   {
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
-                    alignSelf: 'flex-end',
-                    width: 220,
                   },
                 ]}
               >
@@ -2971,6 +2970,15 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  searchMenuOverlay: {
+    position: 'absolute',
+    top: 56,
+    right: 0,
+    width: 220,
+    marginTop: 0,
+    zIndex: 60,
+    elevation: 14,
   },
   suggestionsCard: {
     marginTop: KIP_SPACING.sm,

@@ -2,7 +2,54 @@
 
 > **FIND YOUR WAY. KEEP YOUR JOURNEY.**
 
-KIP is a **100% offline** Android pathfinder with Daylight Trail-Map & tactile DMG cartridge UI/UX: worldwide draggable radius offline maps (`5 / 15 / 30 km`), direct `Current Location -> Destination` A* street routing, an auto-running GPS trip timer, and a private on-device GGUF AI guide. Zero accounts, zero cloud servers.
+KIP is a **100% offline** Android pathfinder with a Daylight Trail-Map and tactile DMG cartridge look. It gives you worldwide offline maps with any radius from **1 km to 500 km**, direct **Current Location -> Destination** routing, an auto-running GPS trip timer, an on-device GGUF AI guide, and private local trip history. There are no accounts and no cloud servers.
+
+Current version: **v1.0.29**
+
+## What KIP Does
+
+### Map tab
+- Full-bleed MapLibre vector map with a floating search pill.
+- Search by place name, coordinates, or pasted Google Maps links (full links and short `maps.app.goo.gl` links).
+- Tap the map inside your downloaded area to set a destination, or paste a link to drop a pinpoint.
+- **+ Pinpoint Mode** with a reticle, link paste, and saved pinpoint management.
+- **Download Area** mode: drag the map, pick any radius from 1 km to 500 km, see the live radius box and size estimate, and tap **FIT** to zoom out and see the whole radius.
+- Route preview sheet with route alternatives, Start, Save, and Open in Google Maps.
+- Active turn-by-turn navigation: 3D pitched camera, turn banner, voice guidance on/off, live ETA, live timer, off-route recalc, and arrival alert.
+- Your GPS position has its own KIP arrow pin.
+- The 3-dot menu is a true overlay and does not move the saved pin chips.
+
+### Record (Timer) tab
+- Auto-starting GPS trip timer with elapsed time, distance, speed, elevation, and moving time.
+- Start, Pause, Resume, Save and Stop.
+- Background location task keeps recording while the screen is off.
+- Trip history with details and GPX export.
+
+### Guide tab
+- Offline on-device AI chat powered by `llama.rn` with one curated 3B GGUF model.
+- The model loads automatically on start and after download. It stays active; there is no Unload button.
+- Animated KIP sprite mascot in the header, empty state, and thinking bubble.
+- Replies stream token by token for faster answers.
+- The model gets your local context: GPS and accuracy, saved pins, active destination, active route, active trip, nearby places, recent trips, units, and downloaded maps.
+- Built-in local tools: "Where am I?", "Save my current location as Home", "Start timer", "How far did I travel this week?", "My saved places", and nearest local place cards with a Route button.
+- Follow-up chips stay above the input after a chat starts. Every reply keeps a "Route on Map" option.
+- The ⋮ menu opens a clear "Delete all messages" action.
+
+### Packs (Setup) tab
+- Downloaded offline map areas with Ready/Incomplete status and Delete.
+- Offline AI model download with progress, auto-load, and Delete (no deactivate).
+- Distance units (km / mi), local notification permission, Legal and Safety links.
+- Update chip turns into **Update vX** with a dot as soon as a newer release is found. The update popup asks once per day.
+- Plain trail-paper background, same as the Timer tab.
+
+### App-wide
+- **Swipe pages:** slide left or right on the Timer, Guide, and Packs pages to move between tabs. On the Map tab, swipe from the right edge toward the left to open the Timer page, so the map can still be dragged freely. Tapping the bottom navigation also slides the whole page, while the tab bar stays fixed.
+- **Custom loader:** the KIP skeleton loader stays on top until the database, fonts, map pack check, and installed AI model state are ready and the first route is settled. No page shows before the loader.
+- **Location permission asked once:** KIP reuses an existing grant and does not ask again after a denial. Users can change it in device Settings.
+- **Background map download:** the native map pack keeps downloading when the app is in the background. On return, KIP saves a pack that finished while the app was paused. An interrupted download restarts on the next start with the same center and radius.
+- **Local notifications:** arrival, off-route warning, offline map ready, offline map failed, offline AI ready, and app update available. Notification text is plain and states what happened and what to do next.
+- **Update flow:** instant OTA check first, then GitHub Releases APK self-update. The Update button reacts as soon as a release is found.
+- **Always light theme:** warm trail-paper background (`#EEF1EA`), DMG cartridge shell (`#E0E3D8`), emerald primary (`#0B6E4F`), terracotta accent (`#C4581A`).
 
 ## Repository Structure
 
@@ -37,13 +84,51 @@ pnpm install        # Install all workspace dependencies
 pnpm build          # Build shared packages
 pnpm typecheck      # Typecheck entire monorepo
 pnpm test           # Run all unit tests
+pnpm mobile:start   # Start the Expo dev server
 pnpm mobile:android # Build & run native Android dev build
 pnpm ota:export     # Export self-hosted OTA update bundle to apps/web/ota/
 ```
 
 ## Landing Page & OTA Host (`apps/web`)
 
-Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, Framework Preset: `Other`), linking directly to the latest Android arm64 APK in GitHub Releases.
+Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, Framework Preset: `Other`). It links directly to the latest Android arm64 APK in GitHub Releases. The Android APK workflow (`.github/workflows/android-apk.yml`) runs on every push that changes `apps/mobile/**` or `packages/**`.
+
+## Update History
+
+### v1.0.29
+- Swipe between Map, Timer, Guide, and Packs pages with a full-page slide. Bottom navigation taps also slide the page.
+- Packs and Guide use the plain Timer-style background; removed the guide-line backdrop.
+- Footer navigation is one full-width bar on every page.
+- AI model always loads automatically and stays active (no Unload button); Guide gets full local context (pins, GPS, destination, route, trips).
+- Faster Guide replies: streaming tokens, shorter prompt, last 2 turns, 2048 context, 128-token cap.
+- Update chip shows **Update vX** as soon as an update is found, even when the popup is snoozed.
+- Radius preview zooms out to show the whole radius, with a FIT button in onboarding and download mode.
+- GPS gets its own KIP arrow pin.
+- Custom skeleton loader covers startup and route gating; no page flashes before it.
+- Location permission is asked once.
+- Background map download survives backgrounding, saves a pack finished while paused, and restarts interrupted downloads on next start.
+- Guide uses an animated sprite mascot, always shows follow-up options, and uses a ⋮ menu with **Delete all messages**.
+- The Map 3-dot menu is a true overlay.
+- Clearer local notification text; added map ready, map failed, and AI model ready alerts.
+
+### v1.0.28
+- Shared `KipDialogModal` replaces Android `Alert.alert`.
+- 3-dot search menu on Map.
+- Long-press pinpoint modal fix and chip width cap.
+
+### v1.0.27
+- Clamped notice toast width, split long place names into title + subtitle, tap-to-expand route header.
+
+### v1.0.26 – v1.0.24
+- Auto-locate and fly camera to pasted Google Maps links (including short links via HTML `og:image`).
+- Dedicated **+ Pinpoint Mode** with reticle, Google Maps link paste, Add Pinpoint from search, and saved pinpoint management.
+
+### v1.0.23 – v1.0.19
+- Free-text Save Place modal with saved-name update.
+- Open in Google Maps button; improved Photon + Nominatim search ranking and offline token matching.
+- Google Maps link paste; collapsed Legal rows in Packs.
+- Removed SOS/POI category chips and Privacy Zones from Packs; grounded Guide prompts.
+- Direct Point A to Point B routing; replaced Pin FAB with +; auto-name tapped destinations.
 
 ## Documentation
 

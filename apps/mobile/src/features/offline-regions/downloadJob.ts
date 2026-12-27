@@ -1,10 +1,24 @@
 import { create } from 'zustand';
+import MapLibreGL from '@maplibre/maplibre-react-native';
 import type { Coordinates, OfflineRegion } from '@kip/shared-types';
 import { useKipStore } from '../../store/useKipStore';
 import { getMapPackName } from '../../config/mapStyle';
-import { discardOfflinePack, downloadLocalRadiusMapPack } from './mapPackDownloader';
+import {
+  discardOfflinePack,
+  downloadLocalRadiusMapPack,
+  finishPendingMapPack,
+} from './mapPackDownloader';
 import { createLocalAreaRegionDraft } from './localRadiusPack';
-import { clearPendingMapPack, recordPendingMapPack } from './pendingPack';
+import {
+  clearPendingMapPack,
+  readPendingMapPackJob,
+  recordPendingMapPack,
+} from './pendingPack';
+import { isOfflinePackComplete } from './mapPackStatus';
+import {
+  notifyMapDownloadFailed,
+  notifyMapDownloadReady,
+} from '../../services/notifications';
 
 export type DownloadJobStatus = 'idle' | 'downloading' | 'done' | 'error';
 
@@ -40,6 +54,7 @@ let runningJob: Promise<OfflineRegion | null> | null = null;
 let runningPackName: string | null = null;
 let runningAbort: AbortController | null = null;
 let cancelRequested = false;
+let reconcileInFlight = false;
 
 /** After this much time with no progress, the tile says why it may look stuck. */
 const SLOW_NOTICE_MS = 45_000;
@@ -67,6 +82,7 @@ export const useDownloadJob = create<DownloadJobState>((set) => ({
     });
 
     cancelRequested = false;
+    reconcileInFlight = false;
     const abort = new AbortController();
     runningAbort = abort;
 
@@ -82,7 +98,7 @@ export const useDownloadJob = create<DownloadJobState>((set) => ({
     runningJob = (async () => {
       try {
         // Save a marker first. If Android kills the app during the download,
-        // the next app start can finish saving the region.
+        // the next app start can finish or restart it.
         const draft = createLocalAreaRegionDraft({
           center: params.center,
           radiusKm: params.radiusKm,
@@ -140,6 +156,7 @@ export const useDownloadJob = create<DownloadJobState>((set) => ({
           notice: null,
           cancelling: false,
         });
+        void notifyMapDownloadReady(result.region.name).catch(() => {});
         return result.region;
       } catch (err) {
         if (cancelRequested) {
@@ -153,15 +170,20 @@ export const useDownloadJob = create<DownloadJobState>((set) => ({
           });
           return null;
         }
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Map download failed. Check your connection and try again.';
         set({
           status: 'error',
           cancelling: false,
           notice: null,
-          error:
-            err instanceof Error
-              ? err.message
-              : 'Map download failed. Check your connection and try again.',
+          error: message,
         });
+        void notifyMapDownloadFailed(
+          params.areaName ?? params.label ?? 'Offline map',
+          message,
+        ).catch(() => {});
         return null;
       } finally {
         if (noticeTimer) clearTimeout(noticeTimer);
@@ -170,6 +192,7 @@ export const useDownloadJob = create<DownloadJobState>((set) => ({
         runningPackName = null;
         runningAbort = null;
         cancelRequested = false;
+        reconcileInFlight = false;
       }
     })();
 
@@ -200,3 +223,61 @@ export const useDownloadJob = create<DownloadJobState>((set) => ({
     });
   },
 }));
+
+/**
+ * Runs when the app returns to the foreground. While the app is in the
+ * background, Android can pause the JS thread. The native MapLibre pack keeps
+ * downloading. If the pack is complete but the JS callback was paused, KIP
+ * saves the finished region here.
+ */
+export async function reconcileRunningDownload(): Promise<void> {
+  if (!runningJob || !runningPackName || cancelRequested || reconcileInFlight) return;
+  reconcileInFlight = true;
+  try {
+    const job = await readPendingMapPackJob();
+    if (!job) return;
+    const manager = MapLibreGL.offlineManager;
+    const pack = manager?.getPack
+      ? await manager.getPack(job.packName).catch(() => null)
+      : null;
+    if (!pack) return;
+    const status = await pack.status().catch(() => null);
+    if (!isOfflinePackComplete(status)) return;
+
+    const result = await finishPendingMapPack(job).catch(() => null);
+    if (!result || cancelRequested) return;
+
+    useKipStore.getState().upsertOfflineRegion(result.region, result.places);
+    await clearPendingMapPack();
+    useDownloadJob.setState({
+      status: 'done',
+      progressPct: 100,
+      error: null,
+      notice: null,
+      cancelling: false,
+    });
+    void notifyMapDownloadReady(result.region.name).catch(() => {});
+  } catch {
+    // The normal download promise still finishes the job.
+  } finally {
+    reconcileInFlight = false;
+  }
+}
+
+/**
+ * Runs on app start. If a map download was interrupted when the app closed,
+ * KIP starts the same download again with the saved center and radius.
+ */
+export async function resumePendingDownloadIfAny(): Promise<void> {
+  if (runningJob) return;
+  const job = await readPendingMapPackJob().catch(() => null);
+  if (!job) return;
+  const label = `${job.areaName ?? 'Local area'} · ${job.radiusKm} km`;
+  void useDownloadJob.getState().startDownload({
+    center: job.center,
+    radiusKm: job.radiusKm,
+    areaName: job.areaName,
+    countryCode: job.countryCode,
+    label,
+  });
+}

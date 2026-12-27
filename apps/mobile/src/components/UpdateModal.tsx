@@ -25,6 +25,7 @@ import {
   type AppReleaseInfo,
 } from '../services/appUpdater';
 import { TactileButton } from './KipUI';
+import { useUpdatePrompt } from '../features/updates/updatePrompt';
 
 export interface UpdateModalProps {
   visible: boolean;
@@ -57,11 +58,15 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
     try {
       const ota = await checkForOtaUpdate();
       if (ota.isAvailable) {
+        useUpdatePrompt.getState().setAvailable('instant', true);
         setPhase('ota-available');
         return;
       }
       const info = await checkForAppUpdate({ notifyIfAvailable: true });
       setRelease(info);
+      useUpdatePrompt
+        .getState()
+        .setAvailable(info.hasUpdate ? info.latestVersion : null);
       setPhase(info.hasUpdate ? 'available' : 'up-to-date');
     } catch (err) {
       setErrorMsg(
