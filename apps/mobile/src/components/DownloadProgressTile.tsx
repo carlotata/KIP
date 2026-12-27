@@ -15,6 +15,8 @@ export interface DownloadProgressTileProps {
   note?: string;
   cancelling?: boolean;
   onCancel?: () => void;
+  /** Extra bottom space so the tile sits above the floating tab bar. */
+  bottomOffset?: number;
 }
 
 /**
@@ -27,6 +29,7 @@ export function DownloadProgressTile({
   note = 'You can switch apps. The download keeps running in the background.',
   cancelling = false,
   onCancel,
+  bottomOffset = 0,
 }: DownloadProgressTileProps) {
   const { colors } = useKipTheme();
   const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
@@ -40,6 +43,7 @@ export function DownloadProgressTile({
       style={[
         styles.tile,
         {
+          bottom: KIP_SPACING.sm + bottomOffset,
           backgroundColor: colors.shell,
           borderColor: colors.border,
           borderBottomColor: colors.shellShadow,

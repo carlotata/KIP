@@ -19,6 +19,7 @@ import {
   KIP_BORDER_WIDTH,
   KIP_RADII,
   KIP_SPACING,
+  KIP_TAB_BAR_CLEARANCE,
   KIP_TABULAR_NUMS,
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
@@ -862,7 +863,7 @@ export default function KipAiScreen() {
           styles.composerWrap,
           {
             backgroundColor: colors.background,
-            paddingBottom: 12,
+            paddingBottom: 12 + KIP_TAB_BAR_CLEARANCE,
           },
         ]}
       >

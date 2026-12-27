@@ -327,7 +327,10 @@ export default function ActivitiesScreen() {
         renderItem={renderActivityItem}
         contentContainerStyle={[
           styles.listContent,
-          { paddingBottom: KIP_SPACING.xl },
+          {
+            paddingBottom:
+              KIP_SPACING.xl + 68 + Math.max(insets.bottom, 0),
+          },
         ]}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={

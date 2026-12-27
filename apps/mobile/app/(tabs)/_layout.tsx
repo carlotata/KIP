@@ -81,16 +81,22 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
 
   return (
     <View
+      pointerEvents="box-none"
       style={[
-        styles.dockOuter,
-        {
-          backgroundColor: colors.shell,
-          borderTopColor: colors.border,
-          paddingBottom: Math.max(insets.bottom, 8),
-        },
+        styles.dockOverlay,
+        { paddingBottom: Math.max(insets.bottom, 10) },
       ]}
     >
-      <View style={styles.navRow}>
+      <View
+        style={[
+          styles.navPill,
+          {
+            backgroundColor: colors.shell,
+            borderColor: colors.border,
+            shadowColor: '#000000',
+          },
+        ]}
+      >
         {visibleRoutes.map((route) => {
           const name = route.name as PrimaryTabName;
           const focused = activeRouteName === route.name;
@@ -283,21 +289,32 @@ const styles = StyleSheet.create({
     flex: 1,
     overflow: 'hidden',
   },
-  dockOuter: {
-    width: '100%',
-    borderTopWidth: KIP_HAIRLINE,
+  dockOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 14,
     paddingTop: 6,
-    paddingHorizontal: 8,
+    zIndex: 50,
+    elevation: 20,
   },
-  navRow: {
+  navPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    padding: 4,
+    borderRadius: 28,
+    borderWidth: 1,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 8,
   },
   modeBtn: {
     flex: 1,
     minHeight: 44,
-    borderRadius: 11,
+    borderRadius: 24,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

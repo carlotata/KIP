@@ -25,6 +25,7 @@ import {
   KIP_BORDER_WIDTH,
   KIP_RADII,
   KIP_SPACING,
+  KIP_TAB_BAR_CLEARANCE,
   KIP_TABULAR_NUMS,
   KIP_TOUCH_TARGET,
   KIP_TYPOGRAPHY,
@@ -184,6 +185,7 @@ function splitPlaceLabel(raw: string): { title: string; subtitle: string | null 
 export default function MapScreen() {
   const { colors } = useKipTheme();
   const insets = useSafeAreaInsets();
+  const tabBarClearance = KIP_TAB_BAR_CLEARANCE + Math.max(insets.bottom, 10);
   const router = useRouter();
   const navServiceRef = useRef(new OfflineNavigationService());
 
@@ -2125,13 +2127,14 @@ export default function MapScreen() {
           style={[
             styles.fabColumn,
             {
-              bottom: activeRoute
-                ? isNavigating
-                  ? 144
-                  : routeAlternatives.length > 1
-                    ? 236
-                    : 196
-                : KIP_SPACING.lg,
+              bottom:
+                (activeRoute
+                  ? isNavigating
+                    ? 144
+                    : routeAlternatives.length > 1
+                      ? 236
+                      : 196
+                  : KIP_SPACING.lg) + tabBarClearance,
             },
           ]}
         >
@@ -2229,7 +2232,7 @@ export default function MapScreen() {
       {!downloadMode && !activeRoute && hasDownloadedMap ? (
         <View
           pointerEvents="none"
-          style={[styles.scaleBarWrap, { bottom: KIP_SPACING.lg }]}
+          style={[styles.scaleBarWrap, { bottom: KIP_SPACING.lg + tabBarClearance }]}
         >
           <View
             style={[
@@ -2271,6 +2274,7 @@ export default function MapScreen() {
             'You can switch apps. The download keeps running in the background.'
           }
           cancelling={cancelling}
+          bottomOffset={tabBarClearance}
           onCancel={() => void cancelDownload()}
         />
       ) : null}
@@ -2283,6 +2287,7 @@ export default function MapScreen() {
             {
               backgroundColor: colors.surface,
               borderTopColor: colors.border,
+              paddingBottom: tabBarClearance + KIP_SPACING.lg,
             },
           ]}
         >

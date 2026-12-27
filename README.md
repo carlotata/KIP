@@ -98,7 +98,7 @@ Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, 
 ### v1.0.29
 - Swipe between Map, Timer, Guide, and Packs pages with a full-page slide. Bottom navigation taps also slide the page.
 - Packs and Guide use the plain Timer-style background; removed the guide-line backdrop.
-- Footer navigation is one full-width bar on every page.
+- Bottom navigation is a floating rounded pill overlay on every tab, so the map runs behind it.
 - AI model always loads automatically and stays active (no Unload button); Guide gets full local context (pins, GPS, destination, route, trips).
 - Faster Guide replies: streaming tokens, shorter prompt, last 2 turns, 2048 context, 128-token cap.
 - Update chip shows **Update vX** as soon as an update is found, even when the popup is snoozed.

@@ -102,18 +102,19 @@ export function KipAppSkeleton() {
         </View>
       </View>
 
-      {/* Bottom docked 4-tab navigation bar (matches the real tab bar) */}
+      {/* Floating rounded tab pill (matches the real overlay tab bar) */}
       <View
         style={[
-          styles.dockOuter,
-          {
-            backgroundColor: colors.shell,
-            borderTopColor: colors.border,
-            paddingBottom: Math.max(insets.bottom, 8),
-          },
+          styles.dockOverlay,
+          { paddingBottom: Math.max(insets.bottom, 10) },
         ]}
       >
-        <View style={styles.navRow}>
+        <View
+          style={[
+            styles.navPill,
+            { backgroundColor: colors.shell, borderColor: colors.border },
+          ]}
+        >
           {[0, 1, 2, 3].map((idx) => (
             <Animated.View
               key={idx}
@@ -184,16 +185,21 @@ const styles = StyleSheet.create({
     borderRadius: 23,
     borderWidth: 1,
   },
-  dockOuter: {
-    width: '100%',
-    borderTopWidth: 1,
+  dockOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 14,
     paddingTop: 6,
-    paddingHorizontal: 8,
   },
-  navRow: {
+  navPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    padding: 4,
+    borderRadius: 28,
+    borderWidth: 1,
   },
   tabBone: {
     flex: 1,

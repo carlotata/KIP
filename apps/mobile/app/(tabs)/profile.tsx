@@ -8,6 +8,7 @@ import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
   KIP_RADII,
   KIP_SPACING,
+  KIP_TAB_BAR_CLEARANCE,
   KIP_TABULAR_NUMS,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
@@ -292,7 +293,7 @@ export default function ProfileScreen() {
           styles.content,
           {
             paddingTop: Math.max(insets.top + 12, 18),
-            paddingBottom: Math.max(insets.bottom, 20) + KIP_SPACING.xl,
+            paddingBottom: Math.max(insets.bottom, 20) + KIP_SPACING.xl + KIP_TAB_BAR_CLEARANCE,
           },
         ]}
         showsVerticalScrollIndicator={false}

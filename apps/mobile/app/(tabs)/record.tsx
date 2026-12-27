@@ -8,6 +8,7 @@ import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
   KIP_RADII,
   KIP_SPACING,
+  KIP_TAB_BAR_CLEARANCE,
   KIP_TABULAR_NUMS,
   KIP_TYPOGRAPHY,
 } from '../../src/theme/tokens';
@@ -239,7 +240,7 @@ export default function RecordScreen() {
         {
           backgroundColor: colors.background,
           paddingTop: Math.max(insets.top + 12, 18),
-          paddingBottom: Math.max(insets.bottom, 16),
+          paddingBottom: Math.max(insets.bottom, 16) + KIP_TAB_BAR_CLEARANCE,
         },
       ]}
     >

@@ -285,6 +285,8 @@ export const KIP_HAIRLINE = StyleSheet.hairlineWidth;
 export const KIP_BORDER_WIDTH = 1;
 /** Android Material 3 minimum touch target (48dp). */
 export const KIP_TOUCH_TARGET = 48;
+/** Bottom space a tab screen keeps clear for the floating tab pill overlay. */
+export const KIP_TAB_BAR_CLEARANCE = 68;
 
 export const KIP_TABULAR_NUMS: Pick<TextStyle, 'fontVariant'> = {
   fontVariant: ['tabular-nums'],
