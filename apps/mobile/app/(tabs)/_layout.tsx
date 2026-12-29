@@ -33,9 +33,12 @@ const TAB_ROUTES: Record<PrimaryTabName, '/(tabs)' | '/(tabs)/record' | '/(tabs)
   profile: '/(tabs)/profile',
 };
 
-const SWIPE_MIN_X = 16;
+const SWIPE_MIN_X = 12;
 /** Distance in px from the right edge that starts a swipe on the Map tab. */
 const MAP_EDGE_ZONE = 24;
+/** Slide duration shared by the finger release animation and the tab transition. */
+const SWIPE_DURATION = 240;
+const SWIPE_EASING = Easing.out(Easing.cubic);
 
 /**
  * Matches the landing page's physical handheld mode switcher (MAP / TIMER / AI / PACKS)
@@ -176,12 +179,13 @@ export default function TabsLayout() {
   const currentTabRef = useRef<PrimaryTabName>(currentTab);
   currentTabRef.current = currentTab;
 
+  // swipeX is moved from JS gesture events, so every animation on it stays JS driven.
   const springBack = useCallback(() => {
     Animated.spring(swipeX, {
       toValue: 0,
       tension: 320,
       friction: 24,
-      useNativeDriver: true,
+      useNativeDriver: false,
     }).start();
   }, [swipeX]);
 
@@ -208,8 +212,9 @@ export default function TabsLayout() {
           return true;
         },
         onPanResponderMove: (_evt, gesture) => {
-          // Light resistance so the page follows the finger smoothly.
-          swipeX.setValue(gesture.dx * 0.55);
+          // Follow the finger 1:1, like a pager. Clamp to one page width.
+          const max = widthRef.current;
+          swipeX.setValue(Math.max(-max, Math.min(max, gesture.dx)));
         },
         onPanResponderRelease: (_evt, gesture) => {
           const distance = Math.abs(gesture.dx);
@@ -219,8 +224,15 @@ export default function TabsLayout() {
             const idx = PRIMARY_TABS.indexOf(currentTabRef.current);
             const nextIdx = gesture.dx < 0 ? idx + 1 : idx - 1;
             const nextTab = PRIMARY_TABS[nextIdx];
-            swipeX.setValue(0);
             if (nextTab) {
+              // Keep swipeX where the finger left it. It eases to 0 while the new tab
+              // slides in from the side, so both pages move as one sheet.
+              Animated.timing(swipeX, {
+                toValue: 0,
+                duration: SWIPE_DURATION,
+                easing: SWIPE_EASING,
+                useNativeDriver: false,
+              }).start();
               void Haptics.selectionAsync().catch(() => {});
               router.navigate(TAB_ROUTES[nextTab]);
               return;
@@ -267,8 +279,8 @@ export default function TabsLayout() {
           transitionSpec: {
             animation: 'timing',
             config: {
-              duration: 240,
-              easing: Easing.out(Easing.cubic),
+              duration: SWIPE_DURATION,
+              easing: SWIPE_EASING,
             },
           },
           sceneStyleInterpolator,
