@@ -6,7 +6,7 @@ KIP is an **offline-first** Android pathfinder with a Daylight Trail-Map and tac
 
 After you download a map pack, search, routing, navigation, trip recording and the AI guide work with **no internet**. KIP uses the internet only when you start an online action: download a map pack (or search for an area to download), expand a pasted short Google Maps link, or check for app updates. The Privacy Policy in the app lists each action and its server.
 
-Current version: **v1.0.34**
+Current version: **v1.0.35**
 
 ## What KIP Does
 
@@ -97,6 +97,10 @@ pnpm ota:export     # Export self-hosted OTA update bundle to apps/web/ota/
 Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, Framework Preset: `Other`). It links directly to the latest Android arm64 APK in GitHub Releases. The Android APK workflow (`.github/workflows/android-apk.yml`) runs on every push that changes `apps/mobile/**` or `packages/**`.
 
 ## Update History
+
+### v1.0.35
+- Vibration feedback is off everywhere. Taps, tab switches, swipes, save and alert actions no longer vibrate.
+- Removed the unused `expo-haptics` package.
 
 ### v1.0.34
 - Same-named places in different areas of a pack are no longer merged into one. Alternate names from duplicate entries are kept.
