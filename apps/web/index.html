@@ -6,10 +6,10 @@
     <title>KIP — Offline Maps, GPS Tracker &amp; Private Trail AI</title>
     <meta
       name="description"
-      content="KIP is a 100% offline Android app for maps, turn-by-turn navigation, GPS activity tracking, and a private on-device trail AI."
+      content="KIP is an offline-first Android app for maps, turn-by-turn navigation, GPS activity tracking, and a private on-device trail AI."
     />
     <meta name="theme-color" content="#0B6E4F" />
-    <meta property="og:title" content="KIP — 100% Offline Navigation, GPS Tracker & On-Device AI" />
+    <meta property="og:title" content="KIP — Offline-First Navigation, GPS Tracker & On-Device AI" />
     <meta
       property="og:description"
       content="Offline vector maps, turn-by-turn A* routing, background GPS tracking, and private on-device GGUF AI. Zero accounts, zero cloud servers."
@@ -17,7 +17,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:image" content="./assets/icon.png?v=1011" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="KIP — 100% Offline Pathfinder" />
+    <meta name="twitter:title" content="KIP — Offline-First Pathfinder" />
     <meta
       name="twitter:description"
       content="Offline maps, A* routing, GPS tracker, and on-device llama.cpp AI for Android."
@@ -1173,11 +1173,11 @@
               },
               {
                 heading: '6. Routes are estimates',
-                body: 'KIP builds a simplified on-device routing grid. It does not use real road data and does not give street names, turn-by-turn road guidance or live traffic. Every route is an estimate only. Never treat a KIP route as a safe or legal path.',
+                body: 'KIP builds routes on your phone from a simplified road graph saved with your map pack. It has no live traffic or road closures, and a route can miss a road, a turn or a one-way rule. Every route is an estimate only. Never treat a KIP route as a safe or legal path.',
               },
               {
                 heading: '7. Offline maps and third-party servers',
-                body: 'Map packs, place search and app updates use free community servers such as OpenFreeMap, OpenStreetMap Nominatim, GitHub and Vercel. Those servers can be slow, limited or offline. A download can fail or stop part way. KIP is not responsible for third-party availability, data cost or storage limits.',
+                body: 'Map packs, download area search and app updates use free community servers such as OpenFreeMap, the Overpass API, Photon, OpenStreetMap Nominatim, GitHub and Vercel. Expanding a short Google Maps link also uses Google. Those servers can be slow, limited or offline. A download can fail or stop part way. KIP is not responsible for third-party availability, data cost or storage limits.',
               },
               {
                 heading: '8. Local AI',
@@ -1228,7 +1228,7 @@
               },
               {
                 heading: '4. When the app uses the internet',
-                body: 'A few actions use the internet, and those servers see your IP address and the request: map tiles and map style from OpenFreeMap, place search from OpenStreetMap Nominatim, the app update check and APK file from GitHub, and the update manifest from Vercel. KIP sends no account data and no trip data with those requests.',
+                body: 'A few actions use the internet, and those servers see your IP address and the request: map tiles and map style from OpenFreeMap, roads and places from the Overpass API, area lookup from Photon and OpenStreetMap Nominatim, the app update check and APK file from GitHub, and the update manifest from Vercel. The update check runs when the app starts. If you paste a short Google Maps link, your phone contacts Google to expand it, and Photon or Nominatim if the link has no coordinates. Every other use, such as destination search, routing, navigation, trip recording and the AI guide, stays on your phone and works with no internet. KIP sends no account data and no trip data with those requests.',
               },
               {
                 heading: '5. AI models',

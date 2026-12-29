@@ -49,13 +49,12 @@ import {
 import { TactileButton, TactilePressable } from '../../src/components/KipUI';
 import { KipMapCanvas } from '../../src/components/KipMapCanvas';
 import { OfflineNavigationService } from '../../src/features/navigation/navigationService';
-import { fetchRoadRoutes } from '../../src/features/navigation/roadRouter';
 import { computeLiveNavProgress, haversineMeters } from '../../src/features/navigation/liveNavProgress';
 import { getOfflineDaylightInfo } from '../../src/features/navigation/sunTimes';
 import {
   buildGoogleMapsUrl,
   extractGoogleMapsCoordsFromHtml,
-  matchesOfflinePlaceQuery,
+  rankOfflinePlaceMatches,
   searchPlacesOnline,
   type PlaceSearchResult,
 } from '../../src/features/offline-regions/placeSearch';
@@ -94,6 +93,7 @@ interface CandidateDestination {
   subtitle: string;
   coords: Coordinates;
   distanceMeters?: number | null;
+  altNames?: string[];
 }
 
 function parseCoordinateQuery(raw: string): Coordinates | null {
@@ -262,7 +262,6 @@ export default function MapScreen() {
   const [radiusKm, setRadiusKm] = useState<number>(RADIUS_DEFAULT_KM);
   const [areaSearchQuery, setAreaSearchQuery] = useState('');
   const [areaSearchResults, setAreaSearchResults] = useState<PlaceSearchResult[]>([]);
-  const [onlineCandidates, setOnlineCandidates] = useState<CandidateDestination[]>([]);
   const [routeAlternatives, setRouteAlternatives] = useState<
     NonNullable<typeof activeRoute>[]
   >([]);
@@ -582,38 +581,28 @@ export default function MapScreen() {
       const activeProfile = options?.profileOverride ?? routingProfile;
       setRoutingBusy(true);
       try {
-        // 1. Direct Point A -> Point B road routing (OSRM) with alternatives, sorted shortest-first
-        let routes = await fetchRoadRoutes({
+        // On-device routing only: origin and destination never leave the phone
+        const graph = await loadLocalRoutingGraphForRegion(covering);
+        navServiceRef.current.registerLocalGraph(graph);
+        const rawOffline = await navServiceRef.current.calculateOfflineRoutes({
+          region: covering,
           origin: effectiveOrigin,
           destination: destCoords,
           profile: activeProfile,
-          regionId: covering.id,
         });
-
-        // 2. Seamlessly fall back to local offline routing graph when offline
-        if (routes.length === 0) {
-          const graph = await loadLocalRoutingGraphForRegion(covering);
-          navServiceRef.current.registerLocalGraph(graph);
-          const rawOffline = await navServiceRef.current.calculateOfflineRoutes({
-            region: covering,
-            origin: effectiveOrigin,
-            destination: destCoords,
-            profile: activeProfile,
-          });
-          // Ensure realistic ETA per travel mode (walking ~4.9 km/h, cycling ~15 km/h, driving ~40 km/h)
-          const speedMps =
-            activeProfile === 'walking'
-              ? 1.35
-              : activeProfile === 'cycling'
-                ? 4.2
-                : 11.0;
-          routes = rawOffline.map((r) => ({
-            ...r,
-            profile: activeProfile,
-            durationSeconds: Math.max(60, Math.round(r.distanceMeters / speedMps)),
-          }));
-          routes.sort((a, b) => a.distanceMeters - b.distanceMeters);
-        }
+        // Ensure realistic ETA per travel mode (walking ~4.9 km/h, cycling ~15 km/h, driving ~40 km/h)
+        const speedMps =
+          activeProfile === 'walking'
+            ? 1.35
+            : activeProfile === 'cycling'
+              ? 4.2
+              : 11.0;
+        const routes = rawOffline.map((r) => ({
+          ...r,
+          profile: activeProfile,
+          durationSeconds: Math.max(60, Math.round(r.distanceMeters / speedMps)),
+        }));
+        routes.sort((a, b) => a.distanceMeters - b.distanceMeters);
 
         const best = routes[0] ?? null;
         if (!best) {
@@ -672,55 +661,7 @@ export default function MapScreen() {
     setIsNavigating,
   ]);
 
-  // Debounced live place search inside downloaded regions when typing a destination
-  useEffect(() => {
-    const q = destinationQuery.trim();
-    if (!inputFocused || !hasDownloadedMap || q.length < 2) {
-      setOnlineCandidates([]);
-      return;
-    }
-    const readyRegions = offlineRegions.filter((r) => r.navigationReady);
-    if (readyRegions.length === 0) return;
-
-    const combinedBbox = readyRegions.reduce(
-      (acc, r) => ({
-        minLat: Math.min(acc.minLat, r.bbox.minLat),
-        minLng: Math.min(acc.minLng, r.bbox.minLng),
-        maxLat: Math.max(acc.maxLat, r.bbox.maxLat),
-        maxLng: Math.max(acc.maxLng, r.bbox.maxLng),
-      }),
-      { ...readyRegions[0]!.bbox },
-    );
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void searchPlacesOnline({
-        query: q,
-        bbox: combinedBbox,
-        biasCenter: effectiveOrigin ?? undefined,
-        limit: 8,
-        signal: controller.signal,
-      }).then((hits) => {
-        if (controller.signal.aborted) return;
-        const filtered = hits
-          .filter((h) => readyRegions.some((r) => isPointInsideBbox(h.coords, r.bbox)))
-          .map((h) => ({
-            id: h.id,
-            name: h.name,
-            subtitle: h.subtitle,
-            coords: h.coords,
-          }));
-        setOnlineCandidates(filtered);
-      });
-    }, 300);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [destinationQuery, hasDownloadedMap, inputFocused, offlineRegions]);
-
-  // Debounced place search when framing a new radius in downloadMode
+  // Debounced area search when framing a new radius in downloadMode (online on purpose: needed to find a place to download)
   useEffect(() => {
     const q = areaSearchQuery.trim();
     if (!downloadMode || q.length < 2) {
@@ -773,44 +714,27 @@ export default function MapScreen() {
         name: poi.name,
         subtitle: poi.address ?? poi.category,
         coords,
+        altNames: poi.altNames,
       });
     }
 
-    const q = destinationQuery.trim().toLowerCase();
+    const q = destinationQuery.trim();
     const withDist = (item: CandidateDestination): CandidateDestination => ({
       ...item,
       distanceMeters: effectiveOrigin
         ? Math.round(haversineMeters(effectiveOrigin, item.coords))
         : null,
     });
-    const sortByDist = (a: CandidateDestination, b: CandidateDestination) =>
-      (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity);
 
-    const localMatches = (!q
-      ? list
-      : list.filter((item) => matchesOfflinePlaceQuery(item.name, item.subtitle, q))
-    )
-      .map(withDist)
-      .sort(sortByDist)
-      .slice(0, 6);
-
-    if (!q || onlineCandidates.length === 0) return localMatches;
-    const seen = new Set(localMatches.map((m) => m.name.toLowerCase()));
-    const merged = [...localMatches];
-    for (const hit of onlineCandidates) {
-      if (!seen.has(hit.name.toLowerCase())) {
-        seen.add(hit.name.toLowerCase());
-        merged.push(withDist(hit));
-      }
-    }
-    return merged.sort(sortByDist).slice(0, 8);
+    // Offline only: saved places and places stored in downloaded packs. No network call.
+    const pool = list.map(withDist);
+    return rankOfflinePlaceMatches(pool, q, effectiveOrigin ?? undefined, 8);
   }, [
     destinationQuery,
     effectiveOrigin,
     hasDownloadedMap,
     offlineDestinations,
     offlineRegions,
-    onlineCandidates,
     savedPlaces,
   ]);
 

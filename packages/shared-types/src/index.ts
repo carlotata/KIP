@@ -185,6 +185,8 @@ export interface Destination {
   source: 'offline_index' | 'saved_place' | 'manual_pin' | 'online_search';
   availableOffline: boolean;
   createdAt: number;
+  /** Alternate names from OpenStreetMap (alt_name, old_name, brand, ...). */
+  altNames?: string[];
 }
 
 export interface SavedPlace {

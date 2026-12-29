@@ -2,7 +2,9 @@
 
 > **FIND YOUR WAY. KEEP YOUR JOURNEY.**
 
-KIP is a **100% offline** Android pathfinder with a Daylight Trail-Map and tactile DMG cartridge look. It gives you worldwide offline maps with any radius from **1 km to 500 km**, direct **Current Location -> Destination** routing, an auto-running GPS trip timer, an on-device GGUF AI guide, and private local trip history. There are no accounts and no cloud servers.
+KIP is an **offline-first** Android pathfinder with a Daylight Trail-Map and tactile DMG cartridge look. It gives you worldwide offline maps with any radius from **1 km to 500 km**, direct **Current Location -> Destination** routing, an auto-running GPS trip timer, an on-device GGUF AI guide, and private local trip history. There are no accounts and no KIP servers.
+
+After you download a map pack, search, routing, navigation, trip recording and the AI guide work with **no internet**. KIP uses the internet only when you start an online action: download a map pack (or search for an area to download), expand a pasted short Google Maps link, or check for app updates. The Privacy Policy in the app lists each action and its server.
 
 Current version: **v1.0.32**
 
@@ -10,7 +12,7 @@ Current version: **v1.0.32**
 
 ### Map tab
 - Full-bleed MapLibre vector map with a floating search pill.
-- Search by place name, coordinates, or pasted Google Maps links (full links and short `maps.app.goo.gl` links).
+- Search by place name inside your downloaded packs and saved places (no internet call), coordinates, or pasted Google Maps links (full links work offline; short `maps.app.goo.gl` links need internet).
 - Tap the map inside your downloaded area to set a destination, or paste a link to drop a pinpoint.
 - **+ Pinpoint Mode** with a reticle, link paste, and saved pinpoint management.
 - **Download Area** mode: drag the map, pick any radius from 1 km to 500 km, see the live radius box and size estimate, and tap **FIT** to zoom out and see the whole radius.

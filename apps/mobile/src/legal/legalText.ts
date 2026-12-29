@@ -1,4 +1,4 @@
-export const LEGAL_UPDATED_AT = '26 December 2026';
+export const LEGAL_UPDATED_AT = '29 December 2026';
 
 export interface LegalSection {
   heading: string;
@@ -40,11 +40,11 @@ export const TERMS_SECTIONS: LegalSection[] = [
   },
   {
     heading: '6. Routes are estimates',
-    body: 'KIP builds a simplified on-device routing grid. It does not use real road data and does not give street names, turn-by-turn road guidance or live traffic. Every route is an estimate only. Never treat a KIP route as a safe or legal path.',
+    body: 'KIP builds routes on your phone from a simplified road graph saved with your map pack. It has no live traffic or road closures, and a route can miss a road, a turn or a one-way rule. Every route is an estimate only. Never treat a KIP route as a safe or legal path.',
   },
   {
     heading: '7. Offline maps and third-party servers',
-    body: 'Map packs, place search and app updates use free community servers such as OpenFreeMap, OpenStreetMap Nominatim, GitHub and Vercel. Those servers can be slow, limited or offline. A download can fail or stop part way. KIP is not responsible for third-party availability, data cost or storage limits.',
+    body: 'Map packs, download area search and app updates use free community servers such as OpenFreeMap, the Overpass API, Photon, OpenStreetMap Nominatim, GitHub and Vercel. Expanding a short Google Maps link also uses Google. Those servers can be slow, limited or offline. A download can fail or stop part way. KIP is not responsible for third-party availability, data cost or storage limits.',
   },
   {
     heading: '8. Local AI',
@@ -91,7 +91,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   },
   {
     heading: '4. When the app uses the internet',
-    body: 'A few actions use the internet, and those servers see your IP address and the request: map tiles and map style from OpenFreeMap, place search from OpenStreetMap Nominatim, the app update check and APK file from GitHub, and the update manifest from Vercel. KIP sends no account data and no trip data with those requests.',
+    body: 'A few actions use the internet, and those servers see your IP address and the request: map tiles and map style from OpenFreeMap, roads and places from the Overpass API, area lookup from Photon and OpenStreetMap Nominatim, the app update check and APK file from GitHub, and the update manifest from Vercel. The update check runs when the app starts. If you paste a short Google Maps link, your phone contacts Google to expand it, and Photon or Nominatim if the link has no coordinates. Every other use, such as destination search, routing, navigation, trip recording and the AI guide, stays on your phone and works with no internet. KIP sends no account data and no trip data with those requests.',
   },
   {
     heading: '5. AI models',

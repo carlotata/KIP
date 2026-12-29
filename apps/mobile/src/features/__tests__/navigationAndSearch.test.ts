@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildGoogleMapsUrl,
+  buildOverpassPlacesQuery,
   extractGoogleMapsCoordsFromHtml,
   matchesOfflinePlaceQuery,
+  parseOverpassPlaces,
   parsePhotonFeature,
   rankAndDedupePlaceResults,
+  rankOfflinePlaceMatches,
   type PlaceSearchResult,
 } from '../offline-regions/placeSearch';
 import { parseOsrmRoute } from '../navigation/roadRouter';
@@ -112,6 +115,140 @@ describe('placeSearch - accuracy helpers and Google Maps URL', () => {
       matchesOfflinePlaceQuery('Barangay Lahug Hall', 'Cebu City', 'brgy lahug'),
     ).toBe(true);
     expect(matchesOfflinePlaceQuery('Ayala Center Cebu', 'Cebu City', 'manila')).toBe(false);
+  });
+
+  it('tolerates small typos in offline queries', () => {
+    expect(matchesOfflinePlaceQuery('Osmena Boulevard', 'Cebu City', 'osmenia blvd')).toBe(true);
+    expect(matchesOfflinePlaceQuery('Ayala Center Cebu', 'Cebu City', 'ayla center')).toBe(true);
+    expect(matchesOfflinePlaceQuery('Ayala Center Cebu', 'Cebu City', 'zzzzqqq')).toBe(false);
+  });
+
+  it('matches alternate names stored with the offline place', () => {
+    expect(
+      matchesOfflinePlaceQuery('SM City Cebu', 'Cebu City', 'supermarket', ['SM Supermarket']),
+    ).toBe(true);
+    expect(
+      matchesOfflinePlaceQuery('Cebu IT Park', 'Cebu City', 'i.t. park', ['I.T. Park']),
+    ).toBe(true);
+    expect(matchesOfflinePlaceQuery('SM City Cebu', 'Cebu City', 'manila', ['SM Supermarket'])).toBe(
+      false,
+    );
+  });
+});
+
+describe('placeSearch - offline ranking and pack data', () => {
+  it('ranks a strong relevance match above a nearer weak match, then breaks ties by distance', () => {
+    const origin = { latitude: 10.3157, longitude: 123.8854 };
+    const items = [
+      {
+        id: 'near_weak',
+        name: 'Ayala Mall',
+        subtitle: 'Cebu City',
+        coords: { latitude: 10.316, longitude: 123.8858 },
+      },
+      {
+        id: 'far_exact',
+        name: 'Ayala Center Cebu',
+        subtitle: 'Cebu Business Park, Cebu City',
+        coords: { latitude: 10.345, longitude: 123.905 },
+      },
+    ];
+
+    const ranked = rankOfflinePlaceMatches(items, 'ayala cebu', origin);
+    expect(ranked.map((r) => r.id)).toEqual(['far_exact', 'near_weak']);
+  });
+
+  it('ranks offline places by distance when the query is empty', () => {
+    const origin = { latitude: 10.3157, longitude: 123.8854 };
+    const items = [
+      {
+        id: 'far',
+        name: 'Far Place',
+        subtitle: 'Cebu City',
+        coords: { latitude: 10.4, longitude: 123.95 },
+      },
+      {
+        id: 'near',
+        name: 'Near Place',
+        subtitle: 'Cebu City',
+        coords: { latitude: 10.316, longitude: 123.8858 },
+      },
+    ];
+
+    expect(rankOfflinePlaceMatches(items, '', origin).map((r) => r.id)).toEqual(['near', 'far']);
+  });
+
+  it('builds an Overpass query that covers more place types and more results per pack', () => {
+    const query = buildOverpassPlacesQuery({
+      minLat: 10.2,
+      minLng: 123.8,
+      maxLat: 10.4,
+      maxLng: 124.0,
+    });
+    expect(query).toContain('nwr["name"]["amenity"]');
+    expect(query).toContain('highway"="bus_stop"');
+    expect(query).toContain('historic');
+    expect(query).not.toContain('out center 250');
+    const limitMatch = query.match(/out center (\d+)/);
+    expect(limitMatch ? Number(limitMatch[1]) : 0).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('parses Overpass elements with alternate names, addresses and deduped duplicates', () => {
+    const places = parseOverpassPlaces(
+      [
+        {
+          id: 1,
+          lat: 10.31,
+          lon: 123.88,
+          tags: {
+            name: 'Osmeña Boulevard',
+            alt_name: 'Osmena Boulevard;Mango Avenue',
+            old_name: 'Jones Avenue',
+            highway: 'primary',
+            'addr:street': 'Osmeña Boulevard',
+          },
+        },
+        {
+          id: 2,
+          center: { lat: 10.315, lon: 123.885 },
+          tags: {
+            name: 'Chong Hua Hospital',
+            brand: 'Chong Hua',
+            amenity: 'hospital',
+            'addr:housenumber': '1',
+            'addr:street': 'Don Mariano Cui St',
+          },
+        },
+        {
+          id: 3,
+          lat: 10.32,
+          lon: 123.89,
+          tags: { name: '  ', amenity: 'cafe' },
+        },
+        {
+          id: 4,
+          lat: 10.3101,
+          lon: 123.8801,
+          tags: { name: 'Osmeña Boulevard', alt_name: 'Osmena Blvd', amenity: 'school' },
+        },
+      ],
+      'local_cebu',
+      'Cebu City',
+    );
+
+    expect(places).toHaveLength(2);
+    const blvd = places[0];
+    expect(blvd?.name).toBe('Osmeña Boulevard');
+    expect(blvd?.altNames).toEqual(
+      expect.arrayContaining(['Osmena Boulevard', 'Mango Avenue', 'Jones Avenue', 'Osmena Blvd']),
+    );
+    expect(blvd?.address).toBe('Osmeña Boulevard');
+    expect(blvd?.source).toBe('offline_index');
+
+    const hospital = places[1];
+    expect(hospital?.category).toBe('hospital');
+    expect(hospital?.altNames).toContain('Chong Hua');
+    expect(hospital?.address).toBe('1 Don Mariano Cui St');
   });
 });
 

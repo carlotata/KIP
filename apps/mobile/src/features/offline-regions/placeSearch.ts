@@ -111,20 +111,146 @@ export function extractGoogleMapsCoordsFromHtml(
   return null;
 }
 
+function typoAllowance(token: string): number {
+  if (token.length < 4) return 0;
+  if (token.length <= 6) return 1;
+  return 2;
+}
+
+/** Levenshtein distance, capped at max + 1 so long words stay cheap. */
+function boundedEditDistance(a: string, b: string, max: number): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = new Array<number>(b.length + 1);
+  let curr = new Array<number>(b.length + 1);
+  for (let j = 0; j <= b.length; j += 1) prev[j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    curr[0] = i;
+    let rowMin = curr[0]!;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
+      rowMin = Math.min(rowMin, curr[j]!);
+    }
+    if (rowMin > max) return max + 1;
+    [prev, curr] = [curr, prev];
+  }
+  return prev[b.length]!;
+}
+
+function queryTokenMatches(tok: string, hayTokens: string[], hayText: string): boolean {
+  if (hayText.includes(tok)) return true;
+  const max = typoAllowance(tok);
+  if (max === 0) return false;
+  return hayTokens.some((h) => {
+    if (h.length < 3) return false;
+    const dist = boundedEditDistance(tok, h, max);
+    if (dist <= max) return true;
+    if (h.length > tok.length) {
+      return boundedEditDistance(tok, h.slice(0, tok.length), max) <= max;
+    }
+    return false;
+  });
+}
+
 /**
- * Token- and abbreviation-aware offline place matcher so queries like
- * "sm cebu" or "osmena blvd" match "SM City Cebu" and "Osmeña Boulevard".
+ * Token-, abbreviation-, alias- and typo-aware offline place matcher so queries
+ * like "sm cebu", "osmena blvd" or "osmenia boulevard" match "SM City Cebu"
+ * and "Osmeña Boulevard".
  */
 export function matchesOfflinePlaceQuery(
   name: string,
   subtitle: string,
   query: string,
+  altNames: string[] = [],
 ): boolean {
   const normQuery = normalizeSearchText(query);
   if (!normQuery) return true;
   const tokens = normQuery.split(' ');
-  const haystack = normalizeSearchText(`${name} ${subtitle}`);
-  return tokens.every((tok) => haystack.includes(tok));
+  const haystack = normalizeSearchText([name, subtitle, ...altNames].join(' '));
+  const hayTokens = haystack.split(' ');
+  return tokens.every((tok) => queryTokenMatches(tok, hayTokens, haystack));
+}
+
+function textRelevanceScore(
+  normName: string,
+  normFull: string,
+  normQuery: string,
+  queryTokens: string[],
+): number {
+  if (!normQuery) return 0;
+  if (normName === normQuery) return 100;
+  if (normName.startsWith(normQuery)) return 65;
+  if (queryTokens.every((t) => normName.includes(t))) return 50;
+  if (normName.includes(normQuery)) return 35;
+  if (queryTokens.every((t) => normFull.includes(t))) return 25;
+  const nameTokens = normName.split(' ');
+  if (queryTokens.every((t) => queryTokenMatches(t, nameTokens, normName))) return 40;
+  const fullTokens = normFull.split(' ');
+  if (queryTokens.every((t) => queryTokenMatches(t, fullTokens, normFull))) return 20;
+  return 0;
+}
+
+function distanceBonus(distKm: number): number {
+  if (distKm <= 2) return 35;
+  if (distKm <= 10) return 25;
+  if (distKm <= 50) return 12;
+  if (distKm <= 200) return 2;
+  return -25;
+}
+
+export interface OfflineMatchCandidate {
+  id: string;
+  name: string;
+  subtitle?: string | null;
+  coords: Coordinates;
+  altNames?: string[];
+}
+
+/**
+ * Filters offline places with the typo- and alias-aware matcher, then ranks by
+ * text relevance first and distance second. An empty query ranks by distance.
+ */
+export function rankOfflinePlaceMatches<T extends OfflineMatchCandidate>(
+  items: T[],
+  query: string,
+  biasCenter?: Coordinates,
+  limit?: number,
+): T[] {
+  const normQuery = normalizeSearchText(query);
+  const queryTokens = normQuery ? normQuery.split(' ') : [];
+  const scored = items
+    .filter(
+      (item) =>
+        !normQuery ||
+        matchesOfflinePlaceQuery(item.name, item.subtitle ?? '', query, item.altNames ?? []),
+    )
+    .map((item) => {
+      let score = 0;
+      if (normQuery) {
+        const normName = normalizeSearchText(item.name);
+        const normFull = normalizeSearchText(`${item.name} ${item.subtitle ?? ''}`);
+        score = textRelevanceScore(normName, normFull, normQuery, queryTokens);
+        for (const alt of item.altNames ?? []) {
+          const normAlt = normalizeSearchText(alt);
+          if (!normAlt) continue;
+          score = Math.max(
+            score,
+            Math.round(textRelevanceScore(normAlt, normAlt, normQuery, queryTokens) * 0.9),
+          );
+        }
+      }
+      const distKm = biasCenter ? quickDistanceKm(biasCenter, item.coords) : Infinity;
+      if (biasCenter) score += distanceBonus(distKm);
+      return { item, score, distKm };
+    });
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.distKm - b.distKm;
+  });
+
+  return (limit ? scored.slice(0, limit) : scored).map((s) => s.item);
 }
 
 /**
@@ -161,22 +287,12 @@ export function rankAndDedupePlaceResults(
     const normFull = normalizeSearchText(`${item.name} ${item.subtitle}`);
     let score = 0;
 
-    if (normQuery) {
-      if (normName === normQuery) score += 100;
-      else if (normName.startsWith(normQuery)) score += 65;
-      else if (queryTokens.length > 0 && queryTokens.every((t) => normName.includes(t))) score += 50;
-      else if (normName.includes(normQuery)) score += 35;
-      else if (queryTokens.length > 0 && queryTokens.every((t) => normFull.includes(t))) score += 25;
+    if (normQuery && queryTokens.length > 0) {
+      score = textRelevanceScore(normName, normFull, normQuery, queryTokens);
     }
 
     const distKm = biasCenter ? quickDistanceKm(biasCenter, item.coords) : Infinity;
-    if (biasCenter) {
-      if (distKm <= 2) score += 35;
-      else if (distKm <= 10) score += 25;
-      else if (distKm <= 50) score += 12;
-      else if (distKm <= 200) score += 2;
-      else score -= 25;
-    }
+    if (biasCenter) score += distanceBonus(distKm);
 
     return { item, score, distKm };
   });
@@ -402,10 +518,145 @@ interface OverpassResponse {
   elements?: OverpassElement[];
 }
 
+const OVERPASS_PLACE_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
+
+/** Maximum places requested for one downloaded pack. */
+export const OVERPASS_PLACE_LIMIT = 1500;
+
+/** OSM tags that hold alternate or former names for a place. */
+const ALT_NAME_TAGS = [
+  'alt_name',
+  'old_name',
+  'short_name',
+  'official_name',
+  'loc_name',
+  'brand',
+  'name:en',
+];
+
+const CATEGORY_TAGS = [
+  'amenity',
+  'shop',
+  'tourism',
+  'leisure',
+  'place',
+  'historic',
+  'healthcare',
+  'office',
+  'craft',
+  'railway',
+  'public_transport',
+  'natural',
+  'highway',
+  'building',
+];
+
 /**
- * Fetches named POIs inside a bounding box in a single Overpass API request
+ * Builds the Overpass query for the searchable places of one offline pack.
+ * Covers nodes, ways and relations so malls, hospitals and parks that are
+ * mapped as areas are included too.
+ */
+export function buildOverpassPlacesQuery(bbox: BoundingBox): string {
+  const south = bbox.minLat.toFixed(5);
+  const west = bbox.minLng.toFixed(5);
+  const north = bbox.maxLat.toFixed(5);
+  const east = bbox.maxLng.toFixed(5);
+  const box = `(${south},${west},${north},${east})`;
+  return `[out:json][timeout:25];(
+    nwr["name"]["amenity"]${box};
+    nwr["name"]["shop"]${box};
+    nwr["name"]["tourism"]${box};
+    nwr["name"]["leisure"]${box};
+    nwr["name"]["place"]${box};
+    nwr["name"]["historic"]${box};
+    nwr["name"]["healthcare"]${box};
+    nwr["name"]["office"]${box};
+    nwr["name"]["craft"]${box};
+    nwr["name"]["natural"~"^(peak|beach|bay|cape|island|mountain_range|water|glacier)$"]${box};
+    nwr["name"]["railway"~"^(station|halt|tram_stop)$"]${box};
+    nwr["name"]["highway"="bus_stop"]${box};
+    nwr["name"]["public_transport"="station"]${box};
+    nwr["name"]["building"~"^(hotel|commercial|retail|civic|transportation|public|school|university|college|hospital)$"]${box};
+  );out center ${OVERPASS_PLACE_LIMIT};`;
+}
+
+/**
+ * Turns Overpass elements into offline Destination rows. Keeps alternate and
+ * former names and merges duplicates that share the same name.
+ */
+export function parseOverpassPlaces(
+  elements: OverpassElement[],
+  regionId: string,
+  areaLabel: string,
+): Destination[] {
+  const byName = new Map<string, Destination>();
+  const now = Date.now();
+
+  for (const el of elements) {
+    const lat = el.lat ?? el.center?.lat;
+    const lng = el.lon ?? el.center?.lon;
+    const name = el.tags?.name?.trim();
+    if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+    const altNames: string[] = [];
+    for (const tag of ALT_NAME_TAGS) {
+      const raw = el.tags?.[tag];
+      if (!raw) continue;
+      for (const part of raw.split(';')) {
+        const alt = part.trim();
+        if (!alt || alt.toLowerCase() === name.toLowerCase()) continue;
+        if (!altNames.some((existing) => existing.toLowerCase() === alt.toLowerCase())) {
+          altNames.push(alt);
+        }
+      }
+    }
+
+    const key = name.toLowerCase();
+    const existing = byName.get(key);
+    if (existing) {
+      if (existing.altNames && altNames.length > 0) {
+        for (const alt of altNames) {
+          if (!existing.altNames.some((a) => a.toLowerCase() === alt.toLowerCase())) {
+            existing.altNames.push(alt);
+          }
+        }
+      }
+      continue;
+    }
+
+    const category =
+      CATEGORY_TAGS.map((tag) => el.tags?.[tag]).find(Boolean) ?? 'place';
+    const street = [el.tags?.['addr:housenumber'], el.tags?.['addr:street']]
+      .filter(Boolean)
+      .join(' ');
+    const address = street || el.tags?.['addr:city'] || areaLabel;
+
+    const place: Destination = {
+      id: `poi_${regionId}_${el.id}`,
+      name,
+      category,
+      address,
+      latitude: lat!,
+      longitude: lng!,
+      regionId,
+      source: 'offline_index',
+      availableOffline: true,
+      createdAt: now,
+      ...(altNames.length > 0 ? { altNames } : {}),
+    };
+    byName.set(key, place);
+  }
+
+  return [...byName.values()];
+}
+
+/**
+ * Fetches named places inside a bounding box with one Overpass API request
  * so the downloaded offline pack has rich searchable places without hitting
- * Nominatim's 1 req/sec rate limit.
+ * Nominatim's 1 req/sec rate limit. Tries a second mirror if the first fails.
  */
 export async function fetchOverpassPlacesInBbox(
   regionId: string,
@@ -414,81 +665,34 @@ export async function fetchOverpassPlacesInBbox(
   signal?: AbortSignal,
 ): Promise<Destination[]> {
   if (signal?.aborted) return [];
-  const south = bbox.minLat.toFixed(5);
-  const west = bbox.minLng.toFixed(5);
-  const north = bbox.maxLat.toFixed(5);
-  const east = bbox.maxLng.toFixed(5);
+  const query = buildOverpassPlacesQuery(bbox);
 
-  const query = `[out:json][timeout:12];(
-    node["name"]["amenity"](${south},${west},${north},${east});
-    node["name"]["shop"](${south},${west},${north},${east});
-    node["name"]["tourism"](${south},${west},${north},${east});
-    node["name"]["leisure"](${south},${west},${north},${east});
-    node["name"]["place"](${south},${west},${north},${east});
-    way["name"]["shop"~"mall|supermarket|department_store|convenience"](${south},${west},${north},${east});
-    way["name"]["amenity"~"hospital|clinic|pharmacy|fuel|restaurant|cafe|fast_food|bank|marketplace|school|university"](${south},${west},${north},${east});
-    way["name"]["leisure"="park"](${south},${west},${north},${east});
-  );out center 250;`;
+  for (const endpoint of OVERPASS_PLACE_ENDPOINTS) {
+    if (signal?.aborted) return [];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 28_000);
+    signal?.addEventListener('abort', () => controller.abort(), { once: true });
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 11_000);
-  signal?.addEventListener('abort', () => controller.abort(), { once: true });
-
-  try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-        'User-Agent': 'KIP-Offline-Pathfinder/0.2',
-      },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: controller.signal,
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as OverpassResponse;
-    const seen = new Set<string>();
-    const results: Destination[] = [];
-    const now = Date.now();
-
-    for (const el of data.elements ?? []) {
-      const lat = el.lat ?? el.center?.lat;
-      const lng = el.lon ?? el.center?.lon;
-      const name = el.tags?.name?.trim();
-      if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-      const key = name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      const category =
-        el.tags?.amenity ||
-        el.tags?.shop ||
-        el.tags?.tourism ||
-        el.tags?.leisure ||
-        el.tags?.place ||
-        'place';
-      const street = [el.tags?.['addr:housenumber'], el.tags?.['addr:street']]
-        .filter(Boolean)
-        .join(' ');
-      const address = street || el.tags?.['addr:city'] || areaLabel;
-
-      results.push({
-        id: `poi_${regionId}_${el.id}`,
-        name,
-        category,
-        address,
-        latitude: lat!,
-        longitude: lng!,
-        regionId,
-        source: 'offline_index',
-        availableOffline: true,
-        createdAt: now,
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+          'User-Agent': 'KIP-Offline-Pathfinder/0.2',
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: controller.signal,
       });
+      if (!res.ok) continue;
+      const data = (await res.json()) as OverpassResponse;
+      const places = parseOverpassPlaces(data.elements ?? [], regionId, areaLabel);
+      if (places.length > 0) return places;
+    } catch {
+      // Try the next mirror / fallback caller
+    } finally {
+      clearTimeout(timer);
     }
-    return results;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
   }
+  return [];
 }

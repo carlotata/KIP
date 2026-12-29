@@ -32,18 +32,6 @@ interface OsrmResponse {
   routes?: OsrmRoute[];
 }
 
-function mapProfileToOsrm(profile: RoutingProfile): string {
-  switch (profile) {
-    case 'driving':
-      return 'driving';
-    case 'cycling':
-      return 'bike';
-    case 'walking':
-    default:
-      return 'foot';
-  }
-}
-
 function formatOsrmInstruction(step: OsrmStep): string {
   const type = step.maneuver?.type ?? 'continue';
   const mod = step.maneuver?.modifier;
@@ -138,70 +126,5 @@ export function parseOsrmRoute(
   };
 }
 
-/**
- * Fetches real street-following routes (including alternatives) via OSRM when online,
- * sorted by shortest distance first.
- */
-export async function fetchRoadRoutes(params: {
-  origin: Coordinates;
-  destination: Coordinates;
-  waypoints?: Coordinates[];
-  profile: RoutingProfile;
-  regionId: string;
-  signal?: AbortSignal;
-}): Promise<RouteResult[]> {
-  const { origin, destination, waypoints, profile, regionId, signal } = params;
-  const osrmProfile = mapProfileToOsrm(profile);
-  const allStops = [origin, ...(waypoints ?? []), destination];
-  const coords = allStops.map((c) => `${c.longitude},${c.latitude}`).join(';');
-  const wantAlts = !waypoints || waypoints.length === 0;
-  const url = `https://router.project-osrm.org/route/v1/${osrmProfile}/${coords}?overview=full&geometries=geojson&steps=true${wantAlts ? '&alternatives=true' : ''}`;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  signal?.addEventListener('abort', () => controller.abort(), { once: true });
-
-  try {
-    const res = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'KIP-Offline-Pathfinder/0.2',
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as OsrmResponse;
-    if (data.code !== 'Ok' || !Array.isArray(data.routes)) return [];
-
-    const parsed: RouteResult[] = [];
-    for (let i = 0; i < data.routes.length; i++) {
-      const r = parseOsrmRoute(
-        { code: 'Ok', routes: [data.routes[i]!] },
-        profile,
-        regionId,
-      );
-      if (r) {
-        parsed.push({ ...r, id: `osrm_${Date.now()}_${i}` });
-      }
-    }
-    // Always sort by shortest distance first
-    parsed.sort((a, b) => a.distanceMeters - b.distanceMeters);
-    return parsed.map((r, idx) => ({ ...r, isAlternative: idx > 0 }));
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function fetchRoadRoute(params: {
-  origin: Coordinates;
-  destination: Coordinates;
-  waypoints?: Coordinates[];
-  profile: RoutingProfile;
-  regionId: string;
-  signal?: AbortSignal;
-}): Promise<RouteResult | null> {
-  const routes = await fetchRoadRoutes(params);
-  return routes[0] ?? null;
-}
+// Route calculation is on-device only (see offline-regions/routing). KIP does not
+// call a remote routing server, so origin and destination stay on the phone.
