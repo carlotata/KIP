@@ -4,7 +4,6 @@ import * as Location from 'expo-location';
 import type { BoundingBox, Coordinates, Destination, OfflineRegion } from '@kip/shared-types';
 import type { OfflineRoutingGraph } from '@kip/routing-core';
 import {
-  buildLocalRoutingGraphForBbox,
   createLocalAreaRegionDraft,
   fetchLocalPlacesInBbox,
   getMaxZoomForRadius,
@@ -19,7 +18,12 @@ import {
   offlinePackDownloadedBytes,
   type OfflinePackProgress,
 } from './mapPackStatus';
-import { fetchOsmRoadGraphForBbox } from './osmRoadGraph';
+import {
+  classifyRoutingGraph,
+  fetchOsmRoadGraphForBbox,
+  REAL_OSM_GRAPH_VERSION,
+  type RoutingGraphType,
+} from './osmRoadGraph';
 
 /**
  * Safety guards only. They never mark a pack ready; they report failure.
@@ -36,16 +40,16 @@ function getLocalGraphFilePath(regionId: string): string {
 }
 
 /**
- * Builds and saves the offline routing graph for a downloaded radius.
- * Attempts to fetch real OpenStreetMap roads via Overpass first (zero server cost),
- * and falls back to the deterministic local grid if Overpass is unreachable.
+ * Fetches and saves the real OpenStreetMap road graph for a downloaded radius.
+ * Returns null when the road data could not be fetched. It never saves a fake
+ * grid as a routing graph.
  */
 export async function buildAndSaveLocalRoutingGraph(
   regionId: string,
   bbox: BoundingBox,
-): Promise<OfflineRoutingGraph> {
-  const osmGraph = await fetchOsmRoadGraphForBbox(regionId, bbox).catch(() => null);
-  const graph = osmGraph ?? buildLocalRoutingGraphForBbox(regionId, bbox);
+): Promise<OfflineRoutingGraph | null> {
+  const graph = await fetchOsmRoadGraphForBbox(regionId, bbox).catch(() => null);
+  if (!graph) return null;
 
   try {
     if (FileSystem.documentDirectory) {
@@ -59,14 +63,18 @@ export async function buildAndSaveLocalRoutingGraph(
       );
     }
   } catch {
-    // The graph is still usable from memory; loadLocalRoutingGraphForRegion rebuilds it.
+    // The graph is still usable from memory for this download.
   }
   return graph;
 }
 
+/**
+ * Loads the saved real road graph for a region. Returns null when the file is
+ * missing, broken, or an old fake grid from an earlier app version.
+ */
 export async function loadLocalRoutingGraphForRegion(
   region: OfflineRegion,
-): Promise<OfflineRoutingGraph> {
+): Promise<OfflineRoutingGraph | null> {
   try {
     if (FileSystem.documentDirectory) {
       const filePath = getLocalGraphFilePath(region.id);
@@ -76,17 +84,45 @@ export async function loadLocalRoutingGraphForRegion(
         const parsed = JSON.parse(raw) as OfflineRoutingGraph;
         if (
           parsed?.format === 'kip-graph-v1' &&
+          parsed.version === REAL_OSM_GRAPH_VERSION &&
           Array.isArray(parsed.nodes) &&
-          parsed.nodes.length > 0
+          parsed.nodes.length > 0 &&
+          Array.isArray(parsed.edges) &&
+          parsed.edges.length > 0
         ) {
           return parsed;
         }
       }
     }
   } catch {
-    // Fallback to local bbox graph
+    // Treat a broken file as missing road data.
   }
-  return buildLocalRoutingGraphForBbox(region.id, region.bbox);
+  return null;
+}
+
+/**
+ * Tells which kind of routing graph is saved on disk for a pack. Reads only
+ * the start of the file, where the format and version keys are.
+ */
+export async function getRoutingGraphTypeForRegion(
+  regionId: string,
+): Promise<RoutingGraphType> {
+  try {
+    if (!FileSystem.documentDirectory) return 'missing';
+    const filePath = getLocalGraphFilePath(regionId);
+    const info = await FileSystem.getInfoAsync(filePath);
+    if (!info.exists || info.isDirectory) return 'missing';
+    const head = await FileSystem.readAsStringAsync(filePath, {
+      encoding: FileSystem.EncodingType.UTF8,
+      position: 0,
+      length: 1024,
+    });
+    const format = head.includes('"format":"kip-graph-v1"') ? 'kip-graph-v1' : null;
+    const version = /"version":"([^"]*)"/.exec(head)?.[1];
+    return classifyRoutingGraph({ format, version });
+  } catch {
+    return 'missing';
+  }
 }
 
 export interface DownloadedLocalPackResult {
@@ -188,6 +224,12 @@ export async function downloadLocalRadiusMapPack(params: {
     buildAndSaveLocalRoutingGraph(draft.id, draft.bbox),
   ]);
 
+  if (!routingGraph) {
+    throw new Error(
+      'Could not download the road data for navigation. Check your connection and try again.',
+    );
+  }
+
   if (packResult.ok) {
     onProgress?.(100);
   }
@@ -231,14 +273,17 @@ function buildDownloadedRegion(params: {
         updatedAt: now,
       };
     }
+    const graphOk =
+      routingGraph.version === 'osm-overpass-v1' &&
+      routingGraph.nodes.length > 0 &&
+      routingGraph.edges.length > 0;
     return {
       ...res,
       localPath: `maplibre://${draft.id}/${res.type}`,
       downloadedBytes: res.expectedBytes,
       verifiedSha256: null,
-      status: routingGraph.nodes.length > 0 ? ('ready' as const) : ('failed' as const),
-      errorMessage:
-        routingGraph.nodes.length > 0 ? null : 'The local routing graph is empty.',
+      status: graphOk ? ('ready' as const) : ('failed' as const),
+      errorMessage: graphOk ? null : 'The local routing graph is empty.',
       updatedAt: now,
     };
   });
@@ -299,6 +344,8 @@ export async function finishPendingMapPack(job: {
     fetchLocalPlacesInBbox(draft.id, draft.bbox, job.areaName ?? draft.name),
     buildAndSaveLocalRoutingGraph(draft.id, draft.bbox),
   ]);
+
+  if (!routingGraph) return null;
 
   // Best effort: the style is also fetched on demand for ready regions.
   await cacheMapStyleOnDevice().catch(() => null);

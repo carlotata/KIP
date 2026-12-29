@@ -32,7 +32,15 @@ import {
   downloadGgufModel,
   getSharedLocalAiEngine,
 } from '../../src/features/ai/modelManager';
-import { removeOfflineMapPack } from '../../src/features/offline-regions/mapPackDownloader';
+import {
+  getRoutingGraphTypeForRegion,
+  removeOfflineMapPack,
+} from '../../src/features/offline-regions/mapPackDownloader';
+import {
+  describeRoutingGraphType,
+  isPackRouteReady,
+  type RoutingGraphType,
+} from '../../src/features/offline-regions/osmRoadGraph';
 import {
   maybeOpenUpdatePrompt,
   useUpdatePrompt,
@@ -44,6 +52,18 @@ import {
   type NotificationPermState,
 } from '../../src/services/notifications';
 import { getCurrentAppVersion } from '../../src/services/appUpdater';
+
+function formatGraphBadge(
+  navigationReady: boolean,
+  graphType: RoutingGraphType | undefined,
+): { label: string; tone: 'success' | 'accent' | 'danger' } {
+  if (graphType === 'fallback_grid' || graphType === 'missing') {
+    return { label: 'No routes', tone: 'danger' };
+  }
+  return isPackRouteReady(navigationReady, graphType)
+    ? { label: 'Ready', tone: 'success' }
+    : { label: 'Incomplete', tone: 'accent' };
+}
 
 function formatModelStatus(status: AIModelStatus): {
   label: string;
@@ -83,6 +103,7 @@ export default function ProfileScreen() {
     actions: KipDialogAction[];
   } | null>(null);
   const [notifPerm, setNotifPerm] = useState<NotificationPermState>('undetermined');
+  const [graphTypes, setGraphTypes] = useState<Record<string, RoutingGraphType>>({});
 
   const settings = useKipStore((s) => s.settings);
   const updateSettings = useKipStore((s) => s.updateSettings);
@@ -123,6 +144,24 @@ export default function ProfileScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const regionIdsKey = offlineRegions.map((r) => r.id).join('|');
+  useEffect(() => {
+    let cancelled = false;
+    const regions = useKipStore.getState().offlineRegions;
+    if (regions.length === 0) {
+      setGraphTypes({});
+      return;
+    }
+    void Promise.all(
+      regions.map(async (r) => [r.id, await getRoutingGraphTypeForRegion(r.id)] as const),
+    ).then((entries) => {
+      if (!cancelled) setGraphTypes(Object.fromEntries(entries));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [regionIdsKey]);
 
   const handleEnableNotifications = async () => {
     const granted = await requestNotificationPermission();
@@ -255,7 +294,13 @@ export default function ProfileScreen() {
   };
 
   const appVersion = getCurrentAppVersion();
-  const readyRegions = offlineRegions.filter((r) => r.navigationReady).length;
+  const readyRegions = offlineRegions.filter((r) =>
+    isPackRouteReady(r.navigationReady, graphTypes[r.id]),
+  ).length;
+  const hasNoRoadPacks = offlineRegions.some((r) => {
+    const type = graphTypes[r.id];
+    return type === 'fallback_grid' || type === 'missing';
+  });
   const loadedModels = aiModels.filter(
     (m) => m.status === 'installed' || m.status === 'loaded',
   ).length;
@@ -345,6 +390,11 @@ export default function ProfileScreen() {
           title="Downloaded Areas"
           actionLabel="+ ADD"
           onAction={() => router.push('/onboarding')}
+          footer={
+            hasNoRoadPacks
+              ? "Packs that show 'Rough estimates' or 'No road data' cannot route on real roads. Delete them and download again with internet."
+              : undefined
+          }
         >
           {offlineRegions.length === 0 ? (
             <SetupRow
@@ -355,19 +405,23 @@ export default function ProfileScreen() {
               onPress={() => router.push('/onboarding')}
             />
           ) : (
-            offlineRegions.map((region, index) => (
+            offlineRegions.map((region, index) => {
+              const graphType = graphTypes[region.id];
+              const badge = formatGraphBadge(region.navigationReady, graphType);
+              return (
               <SetupRow
                 key={region.id}
                 title={region.name}
-                subtitle={`${(region.totalBytes / 1_000_000).toFixed(1)} MB`}
+                subtitle={`${(region.totalBytes / 1_000_000).toFixed(1)} MB · ${
+                  graphType
+                    ? describeRoutingGraphType(graphType)
+                    : 'Checking road data...'
+                }`}
                 icon={<DownloadIcon size={16} color={colors.primary} />}
                 last={index === offlineRegions.length - 1}
                 accessory={
                   <View style={styles.rowAccessory}>
-                    <KipBadge
-                      label={region.navigationReady ? 'Ready' : 'Incomplete'}
-                      tone={region.navigationReady ? 'success' : 'accent'}
-                    />
+                    <KipBadge label={badge.label} tone={badge.tone} />
                     <TactilePressable
                       onPress={() => void handleDeleteRegion(region.id)}
                       accessibilityLabel={`Remove ${region.name}`}
@@ -378,7 +432,8 @@ export default function ProfileScreen() {
                   </View>
                 }
               />
-            ))
+              );
+            })
           )}
         </SetupPanel>
 

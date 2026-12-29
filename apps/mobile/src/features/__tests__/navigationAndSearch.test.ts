@@ -11,7 +11,13 @@ import {
   type PlaceSearchResult,
 } from '../offline-regions/placeSearch';
 import { computeLiveNavProgress } from '../navigation/liveNavProgress';
-import { parseOsmRoadGraph } from '../offline-regions/osmRoadGraph';
+import {
+  buildOverpassRoadQuery,
+  classifyRoutingGraph,
+  describeRoutingGraphType,
+  isPackRouteReady,
+  parseOsmRoadGraph,
+} from '../offline-regions/osmRoadGraph';
 import { buildActivityGpx } from '../tracking/gpxExport';
 
 describe('placeSearch - parsePhotonFeature', () => {
@@ -357,6 +363,75 @@ describe('parseOsmRoadGraph', () => {
     expect(graph?.edges).toHaveLength(4); // 2 segments * 2 directions
     expect(graph?.edges[0]?.streetName).toBe('Osmeña Blvd');
     expect(graph?.edges[0]?.allowedProfiles).toEqual(['walking', 'cycling', 'driving']);
+  });
+
+  it('tells a real road graph from an old fallback grid and a missing graph', () => {
+    expect(classifyRoutingGraph({ format: 'kip-graph-v1', version: 'osm-overpass-v1', nodes: [{}], edges: [{}] })).toBe('real_roads');
+    expect(classifyRoutingGraph({ format: 'kip-graph-v1', version: '1.0.0', nodes: [{}], edges: [{}] })).toBe('fallback_grid');
+    expect(classifyRoutingGraph(null)).toBe('missing');
+    expect(classifyRoutingGraph({ format: 'other' })).toBe('missing');
+
+    expect(describeRoutingGraphType('real_roads')).toBe('Real roads');
+    expect(describeRoutingGraphType('fallback_grid')).toBe('Rough estimates (fallback grid)');
+    expect(describeRoutingGraphType('missing')).toBe('No road data');
+  });
+
+  it('marks a pack ready to route only when it has real roads', () => {
+    expect(isPackRouteReady(true, 'real_roads')).toBe(true);
+    expect(isPackRouteReady(false, 'real_roads')).toBe(false);
+    expect(isPackRouteReady(true, 'fallback_grid')).toBe(false);
+    expect(isPackRouteReady(true, 'missing')).toBe(false);
+    // While the graph type is still loading, keep the saved flag.
+    expect(isPackRouteReady(true, undefined)).toBe(true);
+    expect(isPackRouteReady(false, undefined)).toBe(false);
+  });
+
+  it('keeps local roads and footpaths in the Overpass query for large areas', () => {
+    const query = buildOverpassRoadQuery({
+      minLat: 10.0,
+      minLng: 123.0,
+      maxLat: 11.0,
+      maxLng: 124.0,
+    });
+    expect(query).toContain('residential');
+    expect(query).toContain('footway');
+    expect(query).toContain('steps');
+  });
+
+  it('drops a whole road when the node budget is full instead of cutting it in half', () => {
+    const graph = parseOsmRoadGraph(
+      'local_cap',
+      { minLat: 10.30, minLng: 123.87, maxLat: 10.33, maxLng: 123.90 },
+      {
+        elements: [
+          { type: 'node', id: 1, lat: 10.310, lon: 123.880 },
+          { type: 'node', id: 2, lat: 10.312, lon: 123.880 },
+          { type: 'node', id: 3, lat: 10.314, lon: 123.880 },
+          { type: 'node', id: 4, lat: 10.316, lon: 123.880 },
+          { type: 'node', id: 5, lat: 10.318, lon: 123.880 },
+          {
+            type: 'way',
+            id: 100,
+            nodes: [1, 2, 3],
+            tags: { highway: 'residential', name: 'Kept St' },
+          },
+          {
+            type: 'way',
+            id: 200,
+            nodes: [4, 5],
+            tags: { highway: 'residential', name: 'Dropped St' },
+          },
+        ],
+      },
+      3,
+    );
+
+    expect(graph).not.toBeNull();
+    expect(graph?.nodes).toHaveLength(3);
+    expect(graph?.edges).toHaveLength(4);
+    expect(
+      graph?.edges.every((e) => e.from !== 'n_4' && e.to !== 'n_4' && e.from !== 'n_5' && e.to !== 'n_5'),
+    ).toBe(true);
   });
 });
 

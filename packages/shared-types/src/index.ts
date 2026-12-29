@@ -172,6 +172,10 @@ export interface RouteResult {
   isAlternative: boolean;
   calculatedOffline: boolean;
   calculatedAt: number;
+  /** Straight connector leg in meters from the real origin to the first road node. */
+  startConnectorMeters?: number;
+  /** Straight connector leg in meters from the last road node to the real destination. */
+  endConnectorMeters?: number;
 }
 
 export interface Destination {

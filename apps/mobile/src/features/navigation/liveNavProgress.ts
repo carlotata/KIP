@@ -108,6 +108,13 @@ export function computeLiveNavProgress(
   }
   const closestDist = bestDistToSeg;
 
+  // The short straight start/end legs join the real position to the road.
+  // They are not roads, so the off-route check ignores them.
+  const lastSegmentIndex = pts.length - 2;
+  const onConnectorLeg =
+    ((route.startConnectorMeters ?? 0) > 1 && bestSegIdx === 0) ||
+    ((route.endConnectorMeters ?? 0) > 1 && bestSegIdx === lastSegmentIndex);
+
   const ratio =
     route.distanceMeters > 0
       ? Math.min(1.5, remaining / route.distanceMeters)
@@ -141,7 +148,7 @@ export function computeLiveNavProgress(
     remainingDurationSeconds,
     activeInstruction,
     distanceToNextTurnMeters,
-    offRouteDistanceMeters: Math.round(closestDist),
+    offRouteDistanceMeters: onConnectorLeg ? 0 : Math.round(closestDist),
     arrived: false,
   };
 }

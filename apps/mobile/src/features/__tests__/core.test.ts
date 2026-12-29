@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { OfflineRegion, OfflineResource } from '@kip/shared-types';
 import { computeRegionReadiness, hydrateRegionStatus } from '../offline-regions/readiness';
+import { parseOsmRoadGraph } from '../offline-regions/osmRoadGraph';
 import {
-  buildLocalRoutingGraphForBbox,
   clampRadiusKm,
   computeRadiusBoundingBox,
   createLocalAreaRegionDraft,
@@ -192,7 +192,22 @@ describe('KIP mobile 100% offline core subsystems', () => {
     expect(covering?.id).toBe(downloaded.id);
 
     const nav = new OfflineNavigationService();
-    nav.registerLocalGraph(buildLocalRoutingGraphForBbox(downloaded.id, downloaded.bbox));
+    const roadGraph = parseOsmRoadGraph(downloaded.id, downloaded.bbox, {
+      elements: [
+        { type: 'node', id: 1, lat: 30.2674, lon: -97.7431 },
+        { type: 'node', id: 2, lat: 30.2780, lon: -97.7415 },
+        { type: 'node', id: 3, lat: 30.2870, lon: -97.7380 },
+        { type: 'node', id: 4, lat: 30.2948, lon: -97.7350 },
+        {
+          type: 'way',
+          id: 100,
+          nodes: [1, 2, 3, 4],
+          tags: { highway: 'residential', name: 'Congress Ave' },
+        },
+      ],
+    });
+    expect(roadGraph).not.toBeNull();
+    nav.registerLocalGraph(roadGraph!);
     const routes = await nav.calculateOfflineRoutes({
       region: downloaded,
       origin: austinCenter,
@@ -201,12 +216,10 @@ describe('KIP mobile 100% offline core subsystems', () => {
     });
     expect(routes.length).toBeGreaterThan(0);
     expect(routes[0]!.distanceMeters).toBeGreaterThan(1000);
-    // The simplified grid must not pretend to know real street names.
-    const grid = buildLocalRoutingGraphForBbox(downloaded.id, downloaded.bbox);
-    expect(grid.edges.every((e) => e.streetName === null)).toBe(true);
-    expect(
-      routes[0]!.maneuvers.every((m) => m.streetName === null && !/Route/.test(m.instruction)),
-    ).toBe(true);
+    // The route starts at the real position, follows the road, and ends at the destination.
+    expect(routes[0]!.geometry[0]).toEqual(austinCenter);
+    expect(routes[0]!.geometry[routes[0]!.geometry.length - 1]).toEqual(nearbyDest);
+    expect(routes[0]!.maneuvers.some((m) => m.streetName === 'Congress Ave')).toBe(true);
 
     // Far destination outside the downloaded 15 km radius (e.g. Dallas) is cleanly rejected
     const outsideDest = { latitude: 32.7767, longitude: -96.797 };

@@ -191,6 +191,8 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
   private readonly graph: OfflineRoutingGraph;
   private readonly nodeMap = new Map<string, GraphNode>();
   private readonly adjacency = new Map<string, GraphEdge[]>();
+  /** Nodes that have at least one edge usable for a profile (for snapping). */
+  private readonly routableNodes = new Map<RoutingProfile, Set<string>>();
 
   constructor(graph: OfflineRoutingGraph) {
     this.graph = graph;
@@ -202,6 +204,15 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
       const list = this.adjacency.get(edge.from);
       if (list) {
         list.push(edge);
+      }
+      for (const profile of edge.allowedProfiles) {
+        let set = this.routableNodes.get(profile);
+        if (!set) {
+          set = new Set<string>();
+          this.routableNodes.set(profile, set);
+        }
+        set.add(edge.from);
+        set.add(edge.to);
       }
     }
   }
@@ -238,13 +249,16 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
       );
     }
 
-    const startNode = this.findNearestNode(origin, maxSnapDistanceMeters);
-    const endNode = this.findNearestNode(destination, maxSnapDistanceMeters);
+    // Snap only to nodes that have a usable edge for this travel mode, so a
+    // walking route never snaps to a motorway-only node.
+    const candidates = this.routableNodes.get(profile);
+    const startNode = this.findNearestNode(origin, maxSnapDistanceMeters, candidates);
+    const endNode = this.findNearestNode(destination, maxSnapDistanceMeters, candidates);
 
     if (!startNode || !endNode) {
       throw new OfflineRoutingError(
         'SNAP_TOO_FAR',
-        `No routable road node found within ${maxSnapDistanceMeters}m of the selected points.`,
+        `No routable road node for "${profile}" found within ${maxSnapDistanceMeters}m of the selected points.`,
       );
     }
 
@@ -257,24 +271,31 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
     }
 
     const routes: RouteResult[] = [
-      this.buildRouteResult(primaryEdges, startNode, profile, false, 0),
+      this.buildRouteResult(primaryEdges, startNode, profile, false, 0, origin, destination),
     ];
 
     if (maxAlternatives > 0 && primaryEdges.length > 1) {
       const penalized = new Set<string>(primaryEdges.map((e) => e.id));
       const altEdges = this.runAStar(startNode.id, endNode.id, profile, penalized, 1.85);
       if (altEdges && !this.sameEdgeSequence(primaryEdges, altEdges)) {
-        routes.push(this.buildRouteResult(altEdges, startNode, profile, true, 1));
+        routes.push(
+          this.buildRouteResult(altEdges, startNode, profile, true, 1, origin, destination),
+        );
       }
     }
 
     return routes;
   }
 
-  private findNearestNode(point: Coordinates, maxDistMeters: number): GraphNode | null {
+  private findNearestNode(
+    point: Coordinates,
+    maxDistMeters: number,
+    candidates: Set<string> | undefined,
+  ): GraphNode | null {
     let best: GraphNode | null = null;
     let bestDist = Infinity;
     for (const node of this.graph.nodes) {
+      if (candidates && !candidates.has(node.id)) continue;
       const d = haversineDistanceMeters(point, node);
       if (d < bestDist) {
         bestDist = d;
@@ -369,12 +390,27 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
     profile: RoutingProfile,
     isAlternative: boolean,
     index: number,
+    origin: Coordinates,
+    destination: Coordinates,
   ): RouteResult {
+    const defaultSpeed = Math.max(0.5, DEFAULT_PROFILE_SPEED_MPS[profile]);
+    const startConnectorMeters = haversineDistanceMeters(origin, startNode);
+    const lastEdge = edges.length > 0 ? edges[edges.length - 1] : undefined;
+    const endNode = lastEdge ? (this.nodeMap.get(lastEdge.to) ?? startNode) : startNode;
+    const endConnectorMeters = haversineDistanceMeters(endNode, destination);
+
+    // The geometry starts at the real origin and ends at the real destination.
+    // The first and last segments are short straight legs to and from the road.
     const geometry: Coordinates[] = [
-      { latitude: startNode.latitude, longitude: startNode.longitude },
+      { latitude: origin.latitude, longitude: origin.longitude },
     ];
-    let totalDistance = 0;
-    let totalDuration = 0;
+    if (startConnectorMeters > 1) {
+      geometry.push({ latitude: startNode.latitude, longitude: startNode.longitude });
+    }
+
+    let totalDistance = startConnectorMeters + endConnectorMeters;
+    let totalDuration =
+      (startConnectorMeters + endConnectorMeters) / defaultSpeed;
 
     const maneuvers: RouteManeuver[] = [];
     let prevBearing: number | null = null;
@@ -397,9 +433,9 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
           type: 'depart',
           instruction: formatInstruction('depart', edge.streetName),
           streetName: edge.streetName,
-          distanceMeters: edge.distanceMeters,
-          durationSeconds: segDuration,
-          location: { latitude: fromNode.latitude, longitude: fromNode.longitude },
+          distanceMeters: Math.round(startConnectorMeters + edge.distanceMeters),
+          durationSeconds: startConnectorMeters / defaultSpeed + segDuration,
+          location: { latitude: origin.latitude, longitude: origin.longitude },
           bearingAfter: bearing,
         });
       } else {
@@ -426,14 +462,34 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
       prevBearing = bearing;
     }
 
+    if (edges.length === 0) {
+      // Origin and destination snap to the same road node.
+      const bearing = initialBearingDegrees(origin, destination);
+      maneuvers.push({
+        index: 0,
+        type: 'depart',
+        instruction: formatInstruction('depart', null),
+        streetName: null,
+        distanceMeters: Math.round(startConnectorMeters),
+        durationSeconds: startConnectorMeters / defaultSpeed,
+        location: { latitude: origin.latitude, longitude: origin.longitude },
+        bearingAfter: bearing,
+      });
+      prevBearing = bearing;
+    }
+
+    if (endConnectorMeters > 1) {
+      geometry.push({ latitude: destination.latitude, longitude: destination.longitude });
+    }
+
     const lastPt = geometry[geometry.length - 1]!;
     maneuvers.push({
       index: maneuvers.length,
       type: 'arrive',
       instruction: formatInstruction('arrive', null),
       streetName: null,
-      distanceMeters: 0,
-      durationSeconds: 0,
+      distanceMeters: Math.round(endConnectorMeters),
+      durationSeconds: endConnectorMeters / defaultSpeed,
       location: lastPt,
       bearingAfter: prevBearing ?? 0,
     });
@@ -443,13 +499,15 @@ export class KipLocalGraphRouter implements OfflineRoutingEngine {
       profile,
       regionId: this.graph.regionId,
       engine: 'kip-local-graph',
-      distanceMeters: totalDistance,
+      distanceMeters: Math.round(totalDistance),
       durationSeconds: totalDuration,
       geometry,
       maneuvers,
       isAlternative,
       calculatedOffline: true,
       calculatedAt: Date.now(),
+      startConnectorMeters: Math.round(startConnectorMeters),
+      endConnectorMeters: Math.round(endConnectorMeters),
     };
   }
 }
@@ -464,16 +522,23 @@ export interface OffRouteCheckResult {
 /**
  * Checks whether the current GPS position has deviated beyond `thresholdMeters`
  * from the active route geometry, and estimates remaining route distance.
+ * When the closest route part is the straight start or end connector leg, the
+ * position does not count as off-route. Those legs are not roads.
  */
 export function evaluateRouteProgress(
   currentLocation: Coordinates,
   routeGeometry: Coordinates[],
   offRouteThresholdMeters = 40,
+  options: { skipStartConnector?: boolean; skipEndConnector?: boolean } = {},
 ): OffRouteCheckResult {
   const { distanceMeters, nearestSegmentIndex } = distanceToPolylineMeters(
     currentLocation,
     routeGeometry,
   );
+  const lastSegmentIndex = routeGeometry.length - 2;
+  const onConnectorLeg =
+    (options.skipStartConnector && nearestSegmentIndex === 0) ||
+    (options.skipEndConnector && nearestSegmentIndex === lastSegmentIndex);
 
   let remaining = 0;
   if (nearestSegmentIndex >= 0 && nearestSegmentIndex < routeGeometry.length - 1) {
@@ -487,7 +552,7 @@ export function evaluateRouteProgress(
   }
 
   return {
-    isOffRoute: distanceMeters > offRouteThresholdMeters,
+    isOffRoute: !onConnectorLeg && distanceMeters > offRouteThresholdMeters,
     distanceFromRouteMeters: distanceMeters,
     nearestSegmentIndex,
     remainingDistanceMeters: remaining,

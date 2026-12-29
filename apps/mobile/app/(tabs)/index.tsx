@@ -268,6 +268,7 @@ export default function MapScreen() {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const lastSpokenRef = useRef<string | null>(null);
   const lastRerouteAtRef = useRef(0);
+  const navStartedAtRef = useRef(0);
   const [tripSummary, setTripSummary] = useState<{
     destinationName: string;
     destinationCoords: Coordinates | null;
@@ -580,6 +581,12 @@ export default function MapScreen() {
       try {
         // On-device routing only: origin and destination never leave the phone
         const graph = await loadLocalRoutingGraphForRegion(covering);
+        if (!graph) {
+          setNotice(
+            'This map area has no real road data. Delete the area and download it again with internet.',
+          );
+          return;
+        }
         navServiceRef.current.registerLocalGraph(graph);
         const rawOffline = await navServiceRef.current.calculateOfflineRoutes({
           region: covering,
@@ -640,6 +647,8 @@ export default function MapScreen() {
   const handleStartNavigation = useCallback(async () => {
     if (!activeRoute || !activeDestinationCoords) return;
     const destLabel = activeDestinationName ?? 'Destination';
+    navStartedAtRef.current = Date.now();
+    lastRerouteAtRef.current = 0;
     navServiceRef.current.startNavigation(
       activeRoute,
       activeDestinationCoords,
@@ -766,6 +775,9 @@ export default function MapScreen() {
       return;
     }
     const now = Date.now();
+    // Grace time at the start: the first fix can be off by a few blocks and
+    // must not trigger a reroute loop right after Start.
+    if (now - navStartedAtRef.current < 15_000) return;
     if (now - lastRerouteAtRef.current < 15_000) return;
     lastRerouteAtRef.current = now;
     setNotice('Off route — recalculating...');

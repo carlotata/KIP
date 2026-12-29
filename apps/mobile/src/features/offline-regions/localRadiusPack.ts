@@ -5,8 +5,6 @@ import type {
   OfflineRegion,
   RoutingProfile,
 } from '@kip/shared-types';
-import { haversineDistanceMeters } from '@kip/activity-core';
-import type { GraphEdge, GraphNode, OfflineRoutingGraph } from '@kip/routing-core';
 import { hydrateRegionStatus } from './readiness';
 import { MAP_STYLE_URL, MAP_STYLE_VERSION } from '../../config/mapStyle';
 import { fetchOverpassPlacesInBbox, searchPlacesOnline } from './placeSearch';
@@ -213,81 +211,6 @@ export function findCoveringDownloadedRegion(
     }
   }
   return null;
-}
-
-/**
- * Generates a connected local routing graph inside any downloaded radius bounding box,
- * fully offline (no live street API). The graph is a simplified grid with no street
- * names, so its routes are estimates, not real road guidance. Points outside the
- * downloaded bbox are still refused.
- */
-export function buildLocalRoutingGraphForBbox(
-  regionId: string,
-  bbox: BoundingBox,
-  gridSteps = 11,
-): OfflineRoutingGraph {
-  const steps = Math.max(5, Math.min(19, gridSteps));
-  const nodes: GraphNode[] = [];
-  const latSpan = bbox.maxLat - bbox.minLat;
-  const lngSpan = bbox.maxLng - bbox.minLng;
-
-  for (let r = 0; r < steps; r++) {
-    for (let c = 0; c < steps; c++) {
-      nodes.push({
-        id: `n_${r}_${c}`,
-        latitude: bbox.minLat + (latSpan * r) / (steps - 1),
-        longitude: bbox.minLng + (lngSpan * c) / (steps - 1),
-      });
-    }
-  }
-
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const edges: GraphEdge[] = [];
-
-  const connect = (aId: string, bId: string) => {
-    const a = byId.get(aId);
-    const b = byId.get(bId);
-    if (!a || !b) return;
-    const dist = Math.max(15, Math.round(haversineDistanceMeters(a, b)));
-    // No street names: the grid is not real road data.
-    edges.push({
-      id: `e_${aId}_${bId}`,
-      from: aId,
-      to: bId,
-      distanceMeters: dist,
-      streetName: null,
-      allowedProfiles: ALL_PROFILES,
-    });
-    edges.push({
-      id: `e_${bId}_${aId}`,
-      from: bId,
-      to: aId,
-      distanceMeters: dist,
-      streetName: null,
-      allowedProfiles: ALL_PROFILES,
-    });
-  };
-
-  for (let r = 0; r < steps; r++) {
-    for (let c = 0; c < steps; c++) {
-      const cur = `n_${r}_${c}`;
-      if (c + 1 < steps) connect(cur, `n_${r}_${c + 1}`);
-      if (r + 1 < steps) connect(cur, `n_${r + 1}_${c}`);
-      if (r + 1 < steps && c + 1 < steps) connect(cur, `n_${r + 1}_${c + 1}`);
-      if (r + 1 < steps && c - 1 >= 0) connect(cur, `n_${r + 1}_${c - 1}`);
-    }
-  }
-
-  return {
-    format: 'kip-graph-v1',
-    regionId,
-    version: '1.0.0',
-    attribution: '© OpenStreetMap contributors',
-    bbox,
-    supportedProfiles: ALL_PROFILES,
-    nodes,
-    edges,
-  };
 }
 
 /**

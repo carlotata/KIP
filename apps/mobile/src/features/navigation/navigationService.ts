@@ -101,7 +101,11 @@ export class OfflineNavigationService {
       return { session: null, justArrived: false };
     }
 
-    const progress = evaluateRouteProgress(sample, this.activeSession.route.geometry, 40);
+    const route = this.activeSession.route;
+    const progress = evaluateRouteProgress(sample, route.geometry, 40, {
+      skipStartConnector: (route.startConnectorMeters ?? 0) > 1,
+      skipEndConnector: (route.endConnectorMeters ?? 0) > 1,
+    });
     const arrival = this.arrivalDetector.evaluate(sample);
 
     this.activeSession = {
