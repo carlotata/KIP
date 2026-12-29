@@ -292,7 +292,7 @@ export function buildLocalRoutingGraphForBbox(
 
 /**
  * Fetches named places inside the user's chosen radius during download (while online)
- * using a single Overpass API query (up to 120 real POIs) with Photon fallback so the
+ * using a single Overpass API query (up to 1500 real POIs, two mirrors) with Photon fallback so the
  * user can search local places offline anywhere in the world without hitting
  * Nominatim's 1 req/sec rate limit. Never blocks download if offline or unavailable.
  */

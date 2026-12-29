@@ -143,14 +143,17 @@ function queryTokenMatches(tok: string, hayTokens: string[], hayText: string): b
   const max = typoAllowance(tok);
   if (max === 0) return false;
   return hayTokens.some((h) => {
-    if (h.length < 3) return false;
-    const dist = boundedEditDistance(tok, h, max);
-    if (dist <= max) return true;
-    if (h.length > tok.length) {
-      return boundedEditDistance(tok, h.slice(0, tok.length), max) <= max;
-    }
-    return false;
+    // A typo match must start with the same letter so short words like "park"
+    // do not match unrelated words like "mark".
+    if (h.length < 3 || h[0] !== tok[0]) return false;
+    if (boundedEditDistance(tok, h, max) <= max) return true;
+    return h.length > tok.length && boundedEditDistance(tok, h.slice(0, tok.length), max) <= max;
   });
+}
+
+function textMatchesQuery(normText: string, queryTokens: string[]): boolean {
+  const tokens = normText.split(' ');
+  return queryTokens.every((tok) => queryTokenMatches(tok, tokens, normText));
 }
 
 /**
@@ -167,9 +170,7 @@ export function matchesOfflinePlaceQuery(
   const normQuery = normalizeSearchText(query);
   if (!normQuery) return true;
   const tokens = normQuery.split(' ');
-  const haystack = normalizeSearchText([name, subtitle, ...altNames].join(' '));
-  const hayTokens = haystack.split(' ');
-  return tokens.every((tok) => queryTokenMatches(tok, hayTokens, haystack));
+  return textMatchesQuery(normalizeSearchText([name, subtitle, ...altNames].join(' ')), tokens);
 }
 
 function textRelevanceScore(
@@ -184,10 +185,8 @@ function textRelevanceScore(
   if (queryTokens.every((t) => normName.includes(t))) return 50;
   if (normName.includes(normQuery)) return 35;
   if (queryTokens.every((t) => normFull.includes(t))) return 25;
-  const nameTokens = normName.split(' ');
-  if (queryTokens.every((t) => queryTokenMatches(t, nameTokens, normName))) return 40;
-  const fullTokens = normFull.split(' ');
-  if (queryTokens.every((t) => queryTokenMatches(t, fullTokens, normFull))) return 20;
+  if (textMatchesQuery(normName, queryTokens)) return 40;
+  if (textMatchesQuery(normFull, queryTokens)) return 20;
   return 0;
 }
 
@@ -200,7 +199,6 @@ function distanceBonus(distKm: number): number {
 }
 
 export interface OfflineMatchCandidate {
-  id: string;
   name: string;
   subtitle?: string | null;
   coords: Coordinates;
@@ -219,36 +217,34 @@ export function rankOfflinePlaceMatches<T extends OfflineMatchCandidate>(
 ): T[] {
   const normQuery = normalizeSearchText(query);
   const queryTokens = normQuery ? normQuery.split(' ') : [];
-  const scored = items
-    .filter(
-      (item) =>
-        !normQuery ||
-        matchesOfflinePlaceQuery(item.name, item.subtitle ?? '', query, item.altNames ?? []),
-    )
-    .map((item) => {
-      let score = 0;
-      if (normQuery) {
-        const normName = normalizeSearchText(item.name);
-        const normFull = normalizeSearchText(`${item.name} ${item.subtitle ?? ''}`);
-        score = textRelevanceScore(normName, normFull, normQuery, queryTokens);
-        for (const alt of item.altNames ?? []) {
-          const normAlt = normalizeSearchText(alt);
-          if (!normAlt) continue;
-          score = Math.max(
-            score,
-            Math.round(textRelevanceScore(normAlt, normAlt, normQuery, queryTokens) * 0.9),
-          );
-        }
-      }
-      const distKm = biasCenter ? quickDistanceKm(biasCenter, item.coords) : Infinity;
-      if (biasCenter) score += distanceBonus(distKm);
-      return { item, score, distKm };
-    });
+  const scored: Array<{ item: T; score: number; distKm: number }> = [];
 
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return a.distKm - b.distKm;
-  });
+  for (const item of items) {
+    // Normalize each place once per query instead of once per scoring step.
+    const normName = normalizeSearchText(item.name);
+    const subtitle = item.subtitle ?? '';
+    const normFull = subtitle ? normalizeSearchText(`${item.name} ${subtitle}`) : normName;
+    let score = 0;
+
+    if (normQuery) {
+      const altTexts = (item.altNames ?? []).map(normalizeSearchText).filter(Boolean);
+      const matches = [normFull, ...altTexts].some((text) => textMatchesQuery(text, queryTokens));
+      if (!matches) continue;
+      score = textRelevanceScore(normName, normFull, normQuery, queryTokens);
+      for (const alt of altTexts) {
+        score = Math.max(
+          score,
+          Math.round(textRelevanceScore(alt, alt, normQuery, queryTokens) * 0.9),
+        );
+      }
+    }
+
+    const distKm = biasCenter ? quickDistanceKm(biasCenter, item.coords) : Infinity;
+    if (biasCenter) score += distanceBonus(distKm);
+    scored.push({ item, score, distKm });
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.distKm - b.distKm);
 
   return (limit ? scored.slice(0, limit) : scored).map((s) => s.item);
 }
@@ -526,6 +522,9 @@ const OVERPASS_PLACE_ENDPOINTS = [
 /** Maximum places requested for one downloaded pack. */
 export const OVERPASS_PLACE_LIMIT = 1500;
 
+/** Total time budget for the Overpass place lookup, shared by all mirrors. */
+const OVERPASS_PLACE_TIMEOUT_MS = 20_000;
+
 /** OSM tags that hold alternate or former names for a place. */
 const ALT_NAME_TAGS = [
   'alt_name',
@@ -565,7 +564,7 @@ export function buildOverpassPlacesQuery(bbox: BoundingBox): string {
   const north = bbox.maxLat.toFixed(5);
   const east = bbox.maxLng.toFixed(5);
   const box = `(${south},${west},${north},${east})`;
-  return `[out:json][timeout:25];(
+  return `[out:json][timeout:18];(
     nwr["name"]["amenity"]${box};
     nwr["name"]["shop"]${box};
     nwr["name"]["tourism"]${box};
@@ -592,14 +591,17 @@ export function parseOverpassPlaces(
   regionId: string,
   areaLabel: string,
 ): Destination[] {
-  const byName = new Map<string, Destination>();
+  // Same name and same ~100 m cell counts as a duplicate. Same-named places in
+  // other towns stay separate.
+  const byKey = new Map<string, Destination>();
   const now = Date.now();
 
   for (const el of elements) {
     const lat = el.lat ?? el.center?.lat;
     const lng = el.lon ?? el.center?.lon;
     const name = el.tags?.name?.trim();
-    if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (!name || lat === undefined || lng === undefined) continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
     const altNames: string[] = [];
     for (const tag of ALT_NAME_TAGS) {
@@ -614,14 +616,13 @@ export function parseOverpassPlaces(
       }
     }
 
-    const key = name.toLowerCase();
-    const existing = byName.get(key);
+    const key = `${name.toLowerCase()}|${lat.toFixed(3)},${lng.toFixed(3)}`;
+    const existing = byKey.get(key);
     if (existing) {
-      if (existing.altNames && altNames.length > 0) {
-        for (const alt of altNames) {
-          if (!existing.altNames.some((a) => a.toLowerCase() === alt.toLowerCase())) {
-            existing.altNames.push(alt);
-          }
+      for (const alt of altNames) {
+        const list = (existing.altNames ??= []);
+        if (!list.some((a) => a.toLowerCase() === alt.toLowerCase())) {
+          list.push(alt);
         }
       }
       continue;
@@ -639,18 +640,18 @@ export function parseOverpassPlaces(
       name,
       category,
       address,
-      latitude: lat!,
-      longitude: lng!,
+      latitude: lat,
+      longitude: lng,
       regionId,
       source: 'offline_index',
       availableOffline: true,
       createdAt: now,
       ...(altNames.length > 0 ? { altNames } : {}),
     };
-    byName.set(key, place);
+    byKey.set(key, place);
   }
 
-  return [...byName.values()];
+  return [...byKey.values()];
 }
 
 /**
@@ -666,11 +667,14 @@ export async function fetchOverpassPlacesInBbox(
 ): Promise<Destination[]> {
   if (signal?.aborted) return [];
   const query = buildOverpassPlacesQuery(bbox);
+  // One deadline for all mirrors so a slow server cannot hold a finished pack open.
+  const deadline = Date.now() + OVERPASS_PLACE_TIMEOUT_MS;
 
   for (const endpoint of OVERPASS_PLACE_ENDPOINTS) {
-    if (signal?.aborted) return [];
+    const remaining = deadline - Date.now();
+    if (signal?.aborted || remaining <= 0) return [];
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 28_000);
+    const timer = setTimeout(() => controller.abort(), remaining);
     signal?.addEventListener('abort', () => controller.abort(), { once: true });
 
     try {

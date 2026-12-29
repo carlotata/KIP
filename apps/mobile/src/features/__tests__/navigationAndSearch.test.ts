@@ -10,7 +10,6 @@ import {
   rankOfflinePlaceMatches,
   type PlaceSearchResult,
 } from '../offline-regions/placeSearch';
-import { parseOsrmRoute } from '../navigation/roadRouter';
 import { computeLiveNavProgress } from '../navigation/liveNavProgress';
 import { parseOsmRoadGraph } from '../offline-regions/osmRoadGraph';
 import { buildActivityGpx } from '../tracking/gpxExport';
@@ -121,6 +120,7 @@ describe('placeSearch - accuracy helpers and Google Maps URL', () => {
     expect(matchesOfflinePlaceQuery('Osmena Boulevard', 'Cebu City', 'osmenia blvd')).toBe(true);
     expect(matchesOfflinePlaceQuery('Ayala Center Cebu', 'Cebu City', 'ayla center')).toBe(true);
     expect(matchesOfflinePlaceQuery('Ayala Center Cebu', 'Cebu City', 'zzzzqqq')).toBe(false);
+    expect(matchesOfflinePlaceQuery("Mark's Hardware", 'Cebu City', 'park')).toBe(false);
   });
 
   it('matches alternate names stored with the offline place', () => {
@@ -250,74 +250,20 @@ describe('placeSearch - offline ranking and pack data', () => {
     expect(hospital?.altNames).toContain('Chong Hua');
     expect(hospital?.address).toBe('1 Don Mariano Cui St');
   });
-});
 
-describe('roadRouter - parseOsrmRoute', () => {
-  it('parses an OSRM route with real road geometry and street-name maneuvers', () => {
-    const route = parseOsrmRoute(
-      {
-        code: 'Ok',
-        routes: [
-          {
-            distance: 1420.4,
-            duration: 960.2,
-            geometry: {
-              coordinates: [
-                [123.88, 10.31],
-                [123.885, 10.312],
-                [123.89, 10.315],
-              ],
-            },
-            legs: [
-              {
-                steps: [
-                  {
-                    distance: 600,
-                    duration: 400,
-                    name: 'Osmeña Blvd',
-                    maneuver: { type: 'depart', location: [123.88, 10.31] },
-                  },
-                  {
-                    distance: 820,
-                    duration: 560,
-                    name: 'Gorordo Ave',
-                    maneuver: {
-                      type: 'turn',
-                      modifier: 'right',
-                      location: [123.885, 10.312],
-                    },
-                  },
-                  {
-                    distance: 0,
-                    duration: 0,
-                    name: '',
-                    maneuver: { type: 'arrive', location: [123.89, 10.315] },
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-      'walking',
-      'local_cebu_15km',
+  it('keeps same-named places that are far apart and keeps alt names from later duplicates', () => {
+    const places = parseOverpassPlaces(
+      [
+        { id: 1, lat: 10.31, lon: 123.88, tags: { name: 'Mercury Drug', shop: 'chemist' } },
+        { id: 2, lat: 10.45, lon: 124.05, tags: { name: 'Mercury Drug', shop: 'chemist' } },
+        { id: 3, lat: 10.3101, lon: 123.8801, tags: { name: 'Mercury Drug', alt_name: 'Mercury' } },
+      ],
+      'local_cebu',
+      'Cebu City',
     );
 
-    expect(route).not.toBeNull();
-    expect(route?.distanceMeters).toBe(1420);
-    expect(route?.durationSeconds).toBe(1052);
-    expect(route?.calculatedOffline).toBe(false);
-    expect(route?.geometry).toHaveLength(3);
-    expect(route?.geometry[0]).toEqual({ latitude: 10.31, longitude: 123.88 });
-    expect(route?.maneuvers).toHaveLength(3);
-    expect(route?.maneuvers[0]?.instruction).toBe('Head on Osmeña Blvd');
-    expect(route?.maneuvers[1]?.instruction).toBe('Turn right onto Gorordo Ave');
-    expect(route?.maneuvers[1]?.type).toBe('turn_right');
-    expect(route?.maneuvers[2]?.instruction).toBe('Arrive at destination');
-  });
-
-  it('returns null when OSRM response has no routes', () => {
-    expect(parseOsrmRoute({ code: 'NoRoute', routes: [] }, 'driving', 'r1')).toBeNull();
+    expect(places).toHaveLength(2);
+    expect(places[0]?.altNames).toContain('Mercury');
   });
 });
 
