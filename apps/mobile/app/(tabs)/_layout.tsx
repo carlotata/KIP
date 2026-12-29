@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { Tabs, useRouter, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import { KIP_FONTS, KIP_HAIRLINE, KIP_RADII, KIP_SPACING, KIP_TOUCH_TARGET } from '../../src/theme/tokens';
@@ -50,14 +49,6 @@ const TAB_LABELS: Record<PrimaryTabName, string> = {
   ai: 'Guide',
   profile: 'Packs',
 };
-
-function triggerTabHaptic() {
-  try {
-    void Haptics.selectionAsync();
-  } catch {
-    // Gracefully ignore in unsupported simulator environments
-  }
-}
 
 function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
   const { colors } = useKipTheme();
@@ -109,7 +100,6 @@ function CartridgeTabBar({ state, navigation }: BottomTabBarProps) {
             <Pressable
               key={route.key}
               onPress={() => {
-                triggerTabHaptic();
                 const event = navigation.emit({
                   type: 'tabPress',
                   target: route.key,
@@ -233,7 +223,6 @@ export default function TabsLayout() {
                 easing: SWIPE_EASING,
                 useNativeDriver: false,
               }).start();
-              void Haptics.selectionAsync().catch(() => {});
               router.navigate(TAB_ROUTES[nextTab]);
               return;
             }

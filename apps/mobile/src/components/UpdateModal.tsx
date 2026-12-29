@@ -6,7 +6,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { useKipTheme } from '../theme/ThemeProvider';
 import {
   KIP_RADII,
@@ -87,7 +86,6 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
   const handleApplyOta = async () => {
     setPhase('ota-applying');
     setErrorMsg(null);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const res = await fetchAndApplyOtaUpdate();
     if (!res.ok) {
       setErrorMsg(res.error ?? 'Update failed.');
@@ -101,7 +99,6 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
     setPhase('downloading');
     setProgress(0);
     setErrorMsg(null);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     const res = await downloadAndInstallApkUpdate(url, (fraction) => {
       setProgress(fraction);
@@ -111,11 +108,9 @@ export function UpdateModal({ visible, onClose }: UpdateModalProps) {
 
     if (res.ok) {
       setPhase('installer-opened');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } else {
       setErrorMsg(res.error ?? 'Update failed.');
       setPhase('error');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     }
   };
 

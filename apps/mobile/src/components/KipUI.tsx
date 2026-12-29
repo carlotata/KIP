@@ -14,7 +14,6 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKipTheme } from '../theme/ThemeProvider';
 import {
@@ -31,23 +30,6 @@ import { ChevronRightIcon } from './KipIcons';
 
 const KIP_FAVICON = require('../../assets/kip/favicon.png');
 
-export type KipHapticKind = 'selection' | 'light' | 'medium' | 'none';
-
-function fireHaptic(kind: KipHapticKind) {
-  if (kind === 'none') return;
-  try {
-    if (kind === 'selection') {
-      void Haptics.selectionAsync();
-    } else if (kind === 'light') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } else if (kind === 'medium') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
-  } catch {
-    // Haptics gracefully no-op on unsupported simulators/environments
-  }
-}
-
 /* -------------------------------------------------------------------------- */
 /*  TactilePressable (Material 3 Expressive Spring Physics)                   */
 /* -------------------------------------------------------------------------- */
@@ -58,7 +40,6 @@ export interface TactilePressableProps {
   onLongPress?: (event: GestureResponderEvent) => void;
   disabled?: boolean;
   scaleTo?: number;
-  haptic?: KipHapticKind;
   hitSlop?: number | Insets;
   accessibilityRole?: 'button' | 'link' | 'tab' | 'menuitem' | 'switch' | 'radio';
   accessibilityLabel?: string;
@@ -79,7 +60,6 @@ export function TactilePressable({
   onLongPress,
   disabled = false,
   scaleTo = 0.96,
-  haptic = 'none',
   hitSlop,
   accessibilityRole = 'button',
   accessibilityLabel,
@@ -126,10 +106,9 @@ export function TactilePressable({
   const handlePress = useCallback(
     (e: GestureResponderEvent) => {
       if (disabled) return;
-      fireHaptic(haptic);
       onPress?.(e);
     },
-    [disabled, haptic, onPress],
+    [disabled, onPress],
   );
 
   return (
@@ -225,7 +204,6 @@ export function LargeTitleHeader({
         ) : onRightAction && (rightActionLabel || rightActionIcon) ? (
           <TactilePressable
             onPress={onRightAction}
-            haptic="light"
             scaleTo={0.94}
             accessibilityRole="button"
             accessibilityLabel={
@@ -318,10 +296,7 @@ export function InsetGroupedSection({
           )}
           {actionLabel && onAction ? (
             <Pressable
-              onPress={() => {
-                fireHaptic('selection');
-                onAction();
-              }}
+              onPress={onAction}
               hitSlop={12}
               accessibilityRole="button"
               accessibilityLabel={actionLabel}
@@ -405,7 +380,6 @@ export interface InsetRowProps {
   tintTitle?: boolean;
   onPress?: () => void;
   disabled?: boolean;
-  haptic?: KipHapticKind;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
@@ -424,7 +398,6 @@ export function InsetRow({
   tintTitle = false,
   onPress,
   disabled = false,
-  haptic = 'selection',
   accessibilityLabel,
   accessibilityHint,
   style,
@@ -521,7 +494,6 @@ export function InsetRow({
     <Pressable
       onPress={() => {
         if (disabled) return;
-        fireHaptic(haptic);
         onPress();
       }}
       onPressIn={() => {
@@ -618,7 +590,6 @@ export interface FloatingCapsuleButtonProps {
   accessibilityHint?: string;
   active?: boolean;
   disabled?: boolean;
-  haptic?: KipHapticKind;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -629,7 +600,6 @@ export function FloatingCapsuleButton({
   accessibilityHint,
   active = false,
   disabled = false,
-  haptic = 'light',
   style,
 }: FloatingCapsuleButtonProps) {
   const { colors } = useKipTheme();
@@ -638,7 +608,6 @@ export function FloatingCapsuleButton({
       onPress={onPress}
       disabled={disabled}
       scaleTo={0.9}
-      haptic={haptic}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
@@ -682,7 +651,6 @@ export interface TactileButtonProps {
   disabled?: boolean;
   fullWidth?: boolean;
   pill?: boolean;
-  haptic?: KipHapticKind;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
@@ -700,7 +668,6 @@ export function TactileButton({
   disabled = false,
   fullWidth = false,
   pill = true,
-  haptic,
   accessibilityLabel,
   accessibilityHint,
   style,
@@ -708,10 +675,6 @@ export function TactileButton({
 }: TactileButtonProps) {
   const { colors } = useKipTheme();
   const isDisabled = disabled || loading;
-
-  const resolvedHaptic: KipHapticKind =
-    haptic ??
-    (variant === 'primary' || variant === 'destructive' ? 'medium' : 'light');
 
   const palette = {
     primary: {
@@ -757,7 +720,6 @@ export function TactileButton({
       onPress={onPress}
       disabled={isDisabled}
       scaleTo={0.96}
-      haptic={resolvedHaptic}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -836,7 +798,6 @@ export function SegmentedControl<T extends string>({
             key={opt.value}
             onPress={() => {
               if (!selected) {
-                fireHaptic('selection');
                 onChange(opt.value);
               }
             }}
@@ -976,10 +937,7 @@ export function SectionHeader({
       </View>
       {actionLabel && onAction ? (
         <Pressable
-          onPress={() => {
-            fireHaptic('selection');
-            onAction();
-          }}
+          onPress={onAction}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={actionLabel}

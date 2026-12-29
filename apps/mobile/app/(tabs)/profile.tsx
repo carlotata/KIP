@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AIModelSpec, AIModelStatus } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
@@ -128,16 +127,10 @@ export default function ProfileScreen() {
   const handleEnableNotifications = async () => {
     const granted = await requestNotificationPermission();
     setNotifPerm(granted ? 'granted' : 'denied');
-    void Haptics.notificationAsync(
-      granted
-        ? Haptics.NotificationFeedbackType.Success
-        : Haptics.NotificationFeedbackType.Warning,
-    );
   };
 
   const handleModelPress = async (model: AIModelSpec) => {
     setAiStatusNote(null);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
     if (model.status === 'downloading') {
       await cancelGgufDownload(model.id);
@@ -228,7 +221,6 @@ export default function ProfileScreen() {
                 await removeOfflineMapPack(target);
               }
               removeOfflineRegion(regionId);
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             })();
           },
         },
@@ -260,7 +252,6 @@ export default function ProfileScreen() {
       createdAt: now,
       updatedAt: now,
     });
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
   const appVersion = getCurrentAppVersion();
@@ -321,7 +312,6 @@ export default function ProfileScreen() {
               if (!updateChecked) void maybeOpenUpdatePrompt();
               openUpdatePrompt();
             }}
-            haptic="light"
             accessibilityLabel={
               updateAvailable ? `Install ${updateLabel}` : 'Check for app updates'
             }

@@ -285,7 +285,6 @@ export default function ActivitiesScreen() {
 
                 <TactilePressable
                   onPress={() => removeActivity(item.id)}
-                  haptic="light"
                   accessibilityLabel={`Delete ${item.title}`}
                   contentStyle={{
                     width: 36,
@@ -350,7 +349,6 @@ export default function ActivitiesScreen() {
               rightAccessory={
                 <TactilePressable
                   onPress={() => router.replace('/(tabs)/record')}
-                  haptic="light"
                   accessibilityLabel="Back to timer"
                   contentStyle={[
                     styles.backBtn,

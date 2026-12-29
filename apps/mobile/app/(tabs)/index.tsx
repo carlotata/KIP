@@ -17,7 +17,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
-import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import type { ActivityRecord, Coordinates } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
@@ -554,7 +553,6 @@ export default function MapScreen() {
       // Strict Gate: Never route unless user downloaded a local offline map first
       if (!hasDownloadedMap) {
         setNotice('Download your local map area first before routing.');
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         return;
       }
 
@@ -574,7 +572,6 @@ export default function MapScreen() {
         setNotice(
           'Destination is outside your downloaded map radius. Tap "Download Area" to drag & add that local area.',
         );
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         return;
       }
 
@@ -619,7 +616,6 @@ export default function MapScreen() {
         setInputFocused(false);
         Keyboard.dismiss();
         setActiveRoute(best, destName, destCoords, Boolean(options?.preserveNavigation));
-        void Haptics.selectionAsync();
       } catch (err) {
         setNotice(
           err instanceof Error
@@ -652,7 +648,6 @@ export default function MapScreen() {
     setIsNavigating(true);
     setRecenterNonce((n) => n + 1);
     await ensureAutoTimerRunning(destLabel);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }, [
     activeDestinationCoords,
     activeDestinationName,
@@ -831,7 +826,6 @@ export default function MapScreen() {
       updatedAt: now,
       deletedAt: null,
     });
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setNotice(existing ? `Updated "${finalName}" location.` : `Saved "${finalName}".`);
     setSaveModalTarget(null);
   }, [addSavedPlace, removeSavedPlace, saveModalTarget, savePlaceName, savedPlaces, userId]);
@@ -959,7 +953,6 @@ export default function MapScreen() {
         }
         setPinpointLinkInput('');
         Keyboard.dismiss();
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         setNotice(
           resolved.name
             ? `Located "${splitPlaceLabel(resolved.name).title}".`
@@ -1016,7 +1009,6 @@ export default function MapScreen() {
       setPinpointLinkInput('');
       setPinpointMode(true);
       setRecenterNonce((n) => n + 1);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setNotice(
         resolved.name
           ? `Located "${splitPlaceLabel(resolved.name).title}". Tap Save to keep it.`
@@ -1041,7 +1033,6 @@ export default function MapScreen() {
     // Only + Pinpoint Mode allows placing a pinpoint by tapping the map
     if (pinpointMode && !downloadMode && !isNavigating) {
       setPinpointCoords(coords);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
 
@@ -1080,7 +1071,6 @@ export default function MapScreen() {
           const destLabel = activeDestinationName ?? 'Destination';
           setNotice(`Arrived at ${destLabel}`);
           void notifyArrivalConfirmed(destLabel);
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           navServiceRef.current.stopNavigation();
           setActiveRoute(null);
 
@@ -1144,7 +1134,6 @@ export default function MapScreen() {
     setInputFocused(false);
     Keyboard.dismiss();
     setNotice(null);
-    void Haptics.selectionAsync();
   };
 
   const activeDragTarget =
@@ -1164,7 +1153,6 @@ export default function MapScreen() {
     if (downloading) return;
     setNotice(null);
     resetDownloadJob();
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     const region = await startDownload({
       center: activeDragTarget,
@@ -1180,7 +1168,6 @@ export default function MapScreen() {
     }
 
     setDownloadMode(false);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
   // Hard gate fallback if user cleared all maps in settings
@@ -1399,7 +1386,6 @@ export default function MapScreen() {
                       setAreaSearchQuery(item.name);
                       setAreaSearchResults([]);
                       Keyboard.dismiss();
-                      void Haptics.selectionAsync();
                     }}
                     style={({ pressed }) => [
                       styles.suggestionRow,
@@ -1562,7 +1548,6 @@ export default function MapScreen() {
                   }
                   setPinpointCoords(effectiveOrigin);
                   setRecenterNonce((n) => n + 1);
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 }}
               />
               <TactileButton
@@ -1845,7 +1830,6 @@ export default function MapScreen() {
                         )
                       }
                       onLongPress={() => {
-                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                         setManagePlaceTarget({
                           id: place.id,
                           name: place.name,
@@ -2078,7 +2062,6 @@ export default function MapScreen() {
                 setPinpointLinkInput('');
                 setPinpointMode(true);
               }}
-              haptic="light"
               accessibilityLabel="Open Pinpoint Mode"
               contentStyle={[
                 styles.mapFab,
@@ -2097,7 +2080,6 @@ export default function MapScreen() {
                 setDragCenter(mapCenterRef.current ?? effectiveOrigin);
                 setDownloadMode(true);
               }}
-              haptic="light"
               accessibilityLabel="Download offline map area"
               contentStyle={[
                 styles.mapFab,
@@ -2109,7 +2091,6 @@ export default function MapScreen() {
           ) : null}
           <TactilePressable
             onPress={() => setResetHeadingNonce((n) => n + 1)}
-            haptic="light"
             accessibilityLabel="Reset map north-up and auto-center"
             contentStyle={[
               styles.mapFab,
@@ -2123,12 +2104,10 @@ export default function MapScreen() {
             onLongPress={() => {
               if (!currentLocation) return;
               const gpsStr = `${currentLocation.latitude.toFixed(5)}, ${currentLocation.longitude.toFixed(5)}`;
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               void Share.share({
                 message: `My current GPS location: ${gpsStr} (https://maps.google.com/?q=${gpsStr.replace(/\s+/g, '')})`,
               }).catch(() => {});
             }}
-            haptic="light"
             accessibilityLabel="Recenter on current GPS location. Long press to share coordinates."
             contentStyle={[
               styles.mapFab,

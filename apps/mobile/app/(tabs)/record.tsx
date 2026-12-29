@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import type { ActivityRecord } from '@kip/shared-types';
 import { useKipTheme } from '../../src/theme/ThemeProvider';
 import {
@@ -179,7 +178,6 @@ export default function RecordScreen() {
     }
     const processor = getActiveTrackProcessor();
     const now = Date.now();
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (activeActivity.status === 'recording') {
       processor?.pause(now);
       setActiveActivity({
@@ -226,7 +224,6 @@ export default function RecordScreen() {
       };
 
       saveCompletedActivity(completed);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setElapsedMs(0);
       setMovingMs(0);
       setLiveDistanceM(0);
@@ -282,7 +279,6 @@ export default function RecordScreen() {
         </View>
         <TactilePressable
           onPress={() => router.push('/(tabs)/activities')}
-          haptic="selection"
           accessibilityLabel="Open saved trip logs"
           contentStyle={[
             styles.logsChip,

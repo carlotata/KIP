@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
-import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Coordinates } from '@kip/shared-types';
 import { haversineDistanceMeters } from '@kip/activity-core';
@@ -223,7 +222,6 @@ export default function OnboardingScreen() {
     setStatusMsg(null);
     resetDownloadJob();
     acceptLegalTerms();
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     // Do not save a placeholder as the area name.
     const usableAreaName =
@@ -240,9 +238,6 @@ export default function OnboardingScreen() {
     });
 
     if (!region) {
-      if (mountedRef.current) {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      }
       return;
     }
 
@@ -252,7 +247,6 @@ export default function OnboardingScreen() {
     if (!mountedRef.current) return;
 
     completeOnboarding();
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace('/(tabs)');
   };
 
@@ -367,7 +361,6 @@ export default function OnboardingScreen() {
                   setSearchQuery(item.name);
                   setSearchResults([]);
                   Keyboard.dismiss();
-                  void Haptics.selectionAsync();
                 }}
                 style={({ pressed }) => [
                   styles.searchResultRow,
@@ -448,7 +441,6 @@ export default function OnboardingScreen() {
             <View style={styles.locateBtnAnchor}>
               <TactilePressable
                 onPress={() => void locateCurrentArea()}
-                haptic="light"
                 accessibilityLabel="Center map on my current GPS location"
                 contentStyle={[
                   styles.locateBtn,
