@@ -6,7 +6,7 @@ KIP is an **offline-first** Android pathfinder with a Daylight Trail-Map and tac
 
 After you download a map pack, search, routing, navigation, trip recording and the AI guide work with **no internet**. KIP uses the internet only when you start an online action: download a map pack (or search for an area to download), expand a pasted short Google Maps link, or check for app updates. The Privacy Policy in the app lists each action and its server.
 
-Current version: **v1.0.35**
+Current version: **v1.0.36**
 
 ## What KIP Does
 
@@ -97,6 +97,12 @@ pnpm ota:export     # Export self-hosted OTA update bundle to apps/web/ota/
 Deployed on Vercel at `https://kipways.vercel.app` (Root Directory: `apps/web`, Framework Preset: `Other`). It links directly to the latest Android arm64 APK in GitHub Releases. The Android APK workflow (`.github/workflows/android-apk.yml`) runs on every push that changes `apps/mobile/**` or `packages/**`.
 
 ## Update History
+
+### v1.0.36
+- Offline routes follow real OpenStreetMap roads. A pack with no real road graph fails to download instead of saving a fake grid.
+- Routes start at your real position and end at the real destination. The straight start and end legs no longer count as off-route, so navigation stops the off-route recalculation loop.
+- Walking routes snap to a node that has a walking edge. Local roads and footpaths are kept for all radii. The road graph node cap is raised and drops whole roads when full.
+- The Packs screen shows if each pack has real roads (`Real roads`), an old fallback grid (`Rough estimates (fallback grid)`), or no graph file (`No road data`). Packs with no usable roads show a red `No routes` badge, and a footer note tells you to delete and download them again.
 
 ### v1.0.35
 - Vibration feedback is off everywhere. Taps, tab switches, swipes, save and alert actions no longer vibrate.
